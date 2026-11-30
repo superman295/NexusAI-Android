@@ -8,24 +8,24 @@ plugins {
 }
 
 android {
-    namespace = "com.phoneuse"
+    namespace = "com.nexusai"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.phoneuse.advanced"
+        applicationId = "com.nexusai.android"
         minSdk = 30
         targetSdk = 36
-        versionCode = 112
-        versionName = "3.1.3"
+        versionCode = 1
+        versionName = "1.0.0"
         // The documented target device class is ARM64 (Galaxy A54); limiting native OCR libraries avoids
         // shipping large x86/armeabi ML Kit binaries users cannot execute.
         ndk { abiFilters += listOf("arm64-v8a") }
     }
 
-    // The release key stays outside the repository: in ~/.openphoneuse/keystore.properties on the maintainer's
+    // The release key stays outside the repository: in ~/.opennexusai/keystore.properties on the maintainer's
     // machine, or in RELEASE_* environment variables in the release workflow. A build without either stays unsigned.
     val releaseKeys = Properties().apply {
-        val file = File(System.getProperty("user.home"), ".openphoneuse/keystore.properties")
+        val file = File(System.getProperty("user.home"), ".opennexusai/keystore.properties")
         if (file.isFile) file.inputStream().use { load(it) }
         mapOf(
             "storeFile" to "RELEASE_STORE_FILE",

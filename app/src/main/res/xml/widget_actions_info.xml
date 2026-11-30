@@ -12,5 +12,5 @@
     android:resizeMode="horizontal|vertical"
     android:updatePeriodMillis="1800000"
     android:widgetCategory="home_screen"
-    android:configure="com.phoneuse.widget.QuickActionsConfigActivity"
+    android:configure="com.nexusai.widget.QuickActionsConfigActivity"
     android:widgetFeatures="reconfigurable|configuration_optional" />

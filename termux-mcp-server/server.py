@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-OpenPhoneUse Advanced — Authenticated Localhost Termux MCP & Command Bridge Server.
+NEXUS AI — Authenticated Localhost Termux MCP & Command Bridge Server.
 
 Binds strictly to 127.0.0.1 (never exposed publicly) and requires Bearer token authentication.
 Provides:
@@ -605,7 +605,7 @@ def create_server(host: str, port: int, token: str, workspace_root: str) -> Thre
                         "result": {
                             "protocolVersion": PROTOCOL_VERSION,
                             "capabilities": {"tools": {}},
-                            "serverInfo": {"name": "openphoneuse-termux-mcp", "version": SERVER_VERSION},
+                            "serverInfo": {"name": "opennexusai-termux-mcp", "version": SERVER_VERSION},
                         },
                     },
                     headers={"Mcp-Session-Id": sid},
@@ -667,16 +667,16 @@ def load_or_create_token(token_file: Path) -> str:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="OpenPhoneUse Advanced Termux MCP & Bridge Server")
+    parser = argparse.ArgumentParser(description="NEXUS AI Termux MCP & Bridge Server")
     parser.add_argument("--host", default="127.0.0.1", help="Loopback bind host (default 127.0.0.1)")
     parser.add_argument("--port", type=int, default=18765, help="Port (default 18765)")
     parser.add_argument("--workspace", default=os.path.expanduser("~"), help="Default working directory")
-    parser.add_argument("--token-file", default=os.path.expanduser("~/.openphoneuse-mcp/token"), help="Bearer token file")
+    parser.add_argument("--token-file", default=os.path.expanduser("~/.opennexusai-mcp/token"), help="Bearer token file")
     args = parser.parse_args()
 
     token = os.environ.get("OPENPHONEUSE_MCP_TOKEN") or load_or_create_token(Path(args.token_file))
     srv = create_server(args.host, args.port, token, args.workspace)
-    print(f"OpenPhoneUse Termux MCP Server listening on http://{args.host}:{args.port}")
+    print(f"NEXUS AI Termux MCP Server listening on http://{args.host}:{args.port}")
     print(f"MCP Endpoint: http://{args.host}:{args.port}/mcp")
     print(f"Token file:   {args.token_file}")
     try:

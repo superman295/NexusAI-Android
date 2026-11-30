@@ -14,5 +14,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "PhoneUse"
+rootProject.name = "NexusAI"
 include(":app")

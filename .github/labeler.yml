@@ -5,21 +5,21 @@
 safety-review:
   - changed-files:
       - any-glob-to-any-file:
-          - app/src/main/java/com/phoneuse/agent/**
-          - app/src/main/java/com/phoneuse/risk/**
-          - app/src/main/java/com/phoneuse/security/**
-          - app/src/main/java/com/phoneuse/auth/**
-          - app/src/main/java/com/phoneuse/service/**
-          - app/src/main/java/com/phoneuse/phone/**
-          - app/src/main/java/com/phoneuse/connectors/**
-          - app/src/main/java/com/phoneuse/mcp/**
-          - app/src/main/java/com/phoneuse/app/*Gate.kt
-          - app/src/main/java/com/phoneuse/overlay/OverlayUserGate.kt
-          - app/src/main/java/com/phoneuse/ui/chat/ConfirmCopy.kt
-          - app/src/main/java/com/phoneuse/ui/chat/CardViews.kt
+          - app/src/main/java/com/nexusai/agent/**
+          - app/src/main/java/com/nexusai/risk/**
+          - app/src/main/java/com/nexusai/security/**
+          - app/src/main/java/com/nexusai/auth/**
+          - app/src/main/java/com/nexusai/service/**
+          - app/src/main/java/com/nexusai/phone/**
+          - app/src/main/java/com/nexusai/connectors/**
+          - app/src/main/java/com/nexusai/mcp/**
+          - app/src/main/java/com/nexusai/app/*Gate.kt
+          - app/src/main/java/com/nexusai/overlay/OverlayUserGate.kt
+          - app/src/main/java/com/nexusai/ui/chat/ConfirmCopy.kt
+          - app/src/main/java/com/nexusai/ui/chat/CardViews.kt
           - app/src/main/AndroidManifest.xml
-          - app/src/test/java/com/phoneuse/agent/**
-          - app/src/test/java/com/phoneuse/risk/**
+          - app/src/test/java/com/nexusai/agent/**
+          - app/src/test/java/com/nexusai/risk/**
           - app/build.gradle.kts
           - app/proguard-rules.pro
           - build.gradle.kts

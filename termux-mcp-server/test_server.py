@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""End-to-end tests for OpenPhoneUse Advanced Termux MCP & Bridge Server."""
+"""End-to-end tests for NEXUS AI Termux MCP & Bridge Server."""
 
 from __future__ import annotations
 

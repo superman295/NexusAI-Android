@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://joungminsung.github.io/OpenPhoneUse/sitemap.xml
+Sitemap: https://joungminsung.github.io/NEXUS AI/sitemap.xml

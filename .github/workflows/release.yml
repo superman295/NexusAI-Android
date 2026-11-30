@@ -100,13 +100,13 @@ jobs:
           test "$cert" = "$EXPECTED_CERT"
           built="$("$tools/aapt2" dump badging "$apk" | sed -n "s/^package: .* versionName='\([^']*\)'.*/\1/p")"
           test "$built" = "$VERSION"
-          cp "$apk" OpenPhoneUse.apk
-          sha256sum OpenPhoneUse.apk > OpenPhoneUse.apk.sha256
+          cp "$apk" NEXUS AI.apk
+          sha256sum NEXUS AI.apk > NEXUS AI.apk.sha256
 
       - name: Draft the release
         if: inputs.check_only != true
         run: |
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
-            --title "OpenPhoneUse $TAG" --notes-file "$RUNNER_TEMP/notes.md" \
-            OpenPhoneUse.apk OpenPhoneUse.apk.sha256
+            --title "NEXUS AI $TAG" --notes-file "$RUNNER_TEMP/notes.md" \
+            NEXUS AI.apk NEXUS AI.apk.sha256
           echo "Draft $TAG created. Read it on the Releases page, then publish it." >> "$GITHUB_STEP_SUMMARY"

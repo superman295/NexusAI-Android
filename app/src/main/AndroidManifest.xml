@@ -69,7 +69,7 @@
     </queries>
 
     <application
-        android:name=".PhoneUseApp"
+        android:name=".NexusAIApp"
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -80,7 +80,7 @@
             android:name=".ui.MainActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation|uiMode|fontScale"
             android:exported="true"
-            android:theme="@style/Theme.PhoneUse"
+            android:theme="@style/Theme.NexusAI"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -89,7 +89,7 @@
         </activity>
 
         <service
-            android:name=".service.PhoneUseAccessibilityService"
+            android:name=".service.NexusAIAccessibilityService"
             android:exported="false"
             android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
@@ -103,7 +103,7 @@
                 android:resource="@xml/accessibility_config" />
         </service>
         <service
-            android:name=".assist.PhoneUseVoiceService"
+            android:name=".assist.NexusAIVoiceService"
             android:exported="true"
             android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
@@ -118,7 +118,7 @@
         </service>
 
         <service
-            android:name=".assist.PhoneUseSessionService"
+            android:name=".assist.NexusAISessionService"
             android:exported="true"
             android:permission="android.permission.BIND_VOICE_INTERACTION" />
 
@@ -148,7 +148,7 @@
 
         <!-- Notification history for the digest; runs only once the user grants notification access. -->
         <service
-            android:name=".phone.PhoneUseNotificationListener"
+            android:name=".phone.NexusAINotificationListener"
             android:exported="true"
             android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
@@ -207,7 +207,7 @@
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
-        <!-- Home-screen widgets (com.phoneuse.widget). The system delivers widget updates, so the receivers are
+        <!-- Home-screen widgets (com.nexusai.widget). The system delivers widget updates, so the receivers are
              exported; every tap that starts something carries a LaunchToken that is checked before acting. -->
         <receiver
             android:name=".widget.AskBarWidgetReceiver"
@@ -291,7 +291,7 @@
             android:exported="true"
             android:label="@string/widget_actions_label"
             android:taskAffinity=""
-            android:theme="@style/Theme.PhoneUse"
+            android:theme="@style/Theme.NexusAI"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />

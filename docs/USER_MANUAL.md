@@ -1,4 +1,4 @@
-# Manual de Utilização — OpenPhoneUse Advanced 3.1
+# Manual de Utilização — NEXUS AI 3.1
 
 ### Limite dinâmico de ferramentas (2.0.1)
 
@@ -20,27 +20,27 @@ Na aba **Status**, escolha o nível de autonomia: **Supervisionado** reduz etapa
 `agent_team_benchmark` compara um agente individual com a equipe coletiva na mesma tarefa real, mas executa a tarefa duas vezes e pode consumir bastante API; por isso exige confirmação. Informe `required_keywords` que representem evidência correta (por exemplo, `tests passed`, nome de arquivo, valor esperado). O resultado é comparativo, não uma medida universal de inteligência.
 
 ## 1. Instalação no Samsung Galaxy A54 (Android 17, ARM64)
-1. Baixe `OpenPhoneUse-Advanced-v3.0.0-release.apk` na página de **Releases** do GitHub.
+1. Baixe `NEXUS AI-Advanced-v3.0.0-release.apk` na página de **Releases** do GitHub.
 2. Instale o APK no aparelho (habilite *Instalar apps desconhecidos* se solicitado).
-   - O identificador é `com.phoneuse.advanced`, portanto ele **coexiste** com o OpenPhoneUse original (`com.phoneuse`) sem sobrescrever seus dados.
+   - O identificador é `com.nexusai.android`, portanto ele **coexiste** com o NEXUS AI original (`com.nexusai`) sem sobrescrever seus dados.
 3. Abra o app, configure seu provedor de IA (OpenAI, Anthropic, Google Gemini, OpenRouter ou OpenAI-compatible) em **Configurações**.
-4. Se desejar automação visual de tela, ative o serviço de acessibilidade **OpenPhoneUse Advanced** em *Configurações do Android -> Acessibilidade*.
+4. Se desejar automação visual de tela, ative o serviço de acessibilidade **NEXUS AI** em *Configurações do Android -> Acessibilidade*.
 
 ## 2. Configurando a Ponte Direta e o Servidor MCP no Termux (Sem Root)
 No Termux, execute:
 ```bash
 pkg update && pkg install -y git python
-git clone https://github.com/superman295/OpenPhoneUse-Advanced.git
-cd OpenPhoneUse-Advanced/termux-mcp-server
+git clone https://github.com/superman295/NEXUS AI-Advanced.git
+cd NEXUS AI-Advanced/termux-mcp-server
 bash install.sh
 ```
-O instalador habilita `allow-external-apps = true` no `~/.termux/termux.properties`, gera um token seguro em `~/.openphoneuse-mcp/token` (`chmod 600`) e instala o comando `termux-mcp`.
+O instalador habilita `allow-external-apps = true` no `~/.termux/termux.properties`, gera um token seguro em `~/.opennexusai-mcp/token` (`chmod 600`) e instala o comando `termux-mcp`.
 
 Para iniciar o servidor local (escuta apenas em `127.0.0.1:18765`):
 ```bash
 termux-mcp
 ```
-No app **OpenPhoneUse Advanced**:
+No app **NEXUS AI**:
 1. Abra o menu lateral -> **Advanced Hub** -> aba **Termux**.
 2. Cole o Bearer Token exibido pelo instalador e toque em **Save & Test**.
 3. Opcionalmente, adicione `http://127.0.0.1:18765/mcp` em **Configurações -> Conectores (MCP)** com o mesmo token.

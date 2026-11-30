@@ -1,6 +1,6 @@
 # Promo film
 
-A 46-second film for OpenPhoneUse. It is one HTML page, `promo.src.html`, rendered to video frame by frame. Every frame is a pure function of a virtual clock, so the render does not depend on how fast the machine is, and the same page can be previewed live in a browser.
+A 46-second film for NEXUS AI. It is one HTML page, `promo.src.html`, rendered to video frame by frame. Every frame is a pure function of a virtual clock, so the render does not depend on how fast the machine is, and the same page can be previewed live in a browser.
 
 | File | What it is |
 |---|---|

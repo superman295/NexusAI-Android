@@ -29,16 +29,16 @@ jobs:
       - name: Download the release files
         run: |
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
-            --pattern OpenPhoneUse.apk --pattern OpenPhoneUse.apk.sha256
+            --pattern NEXUS AI.apk --pattern NEXUS AI.apk.sha256
 
       - name: Checksum file matches the APK
-        run: sha256sum --check --strict OpenPhoneUse.apk.sha256
+        run: sha256sum --check --strict NEXUS AI.apk.sha256
 
       - name: APK is signed with the project's key
         run: |
           tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
           echo "BUILD_TOOLS=$tools" >> "$GITHUB_ENV"
-          "$tools/apksigner" verify --print-certs OpenPhoneUse.apk > certs.txt 2>&1
+          "$tools/apksigner" verify --print-certs NEXUS AI.apk > certs.txt 2>&1
           cat certs.txt
           cert="$(grep -m1 -oE 'certificate SHA-256 digest: [0-9a-f]{64}' certs.txt | grep -oE '[0-9a-f]{64}' || true)"
           echo "certificate: $cert"
@@ -46,7 +46,7 @@ jobs:
 
       - name: Version matches the tag
         run: |
-          version="$("$BUILD_TOOLS/aapt2" dump badging OpenPhoneUse.apk \
+          version="$("$BUILD_TOOLS/aapt2" dump badging NEXUS AI.apk \
             | sed -n "s/^package: .* versionName='\([^']*\)'.*/\1/p")"
           echo "versionName: $version, tag: $TAG"
           test "v$version" = "$TAG"

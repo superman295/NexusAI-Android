@@ -1,4 +1,4 @@
-# Relatório de Testes e Limitações Reais — OpenPhoneUse Advanced 3.1
+# Relatório de Testes e Limitações Reais — NEXUS AI 3.1
 
 ## Validação 3.1.3 — entrega final desta rodada (2026-11-30)
 
@@ -43,8 +43,8 @@ Limitações remanescentes: sem validação física no Galaxy A54, sem provedor 
 | `:app:testDebugUnitTest` | **1.674 testes, 0 falhas, 0 erros, 1 skipped** | `app/build/test-results/testDebugUnitTest` |
 | `:app:lintDebug` | **Aprovado** | `app/build/reports/lint-results-debug.html` |
 | `:app:lintRelease` | **Aprovado** | `app/build/reports/lint-results-release.html` |
-| `:app:assembleRelease` assinado | **Aprovado** | `dist/OpenPhoneUse-Advanced-v3.1.0-release.apk` |
-| SHA-256 do APK final | `ade2951dd22439211d2780fd09bf0dfc1aba50c679ed2026fefde50c0a777b74` | `dist/OpenPhoneUse.apk.sha256` |
+| `:app:assembleRelease` assinado | **Aprovado** | `dist/NEXUS AI-Advanced-v3.1.0-release.apk` |
+| SHA-256 do APK final | `ade2951dd22439211d2780fd09bf0dfc1aba50c679ed2026fefde50c0a777b74` | `dist/NEXUS AI.apk.sha256` |
 | Assinatura V2 | Certificado SHA-256 `a4a61ec5a3e000c8a1abc722cb34c3b904ba7e7fb43fc5c96dc48dc10c379a4a` preservado | `apksigner verify --print-certs` |
 | Interface redesenhada | **Compilada e verificada visualmente em emulador Android durante desenvolvimento** | screenshots locais `/tmp/opua-home.png`, `/tmp/opua-drawer.png`, `/tmp/opua-dark.png` (revisão visual pré-entrega) |
 
@@ -64,7 +64,7 @@ Limitações: screenshots de pré-entrega foram capturados antes da microcorreç
 
 ## 2. Testes que Exigem Emulador ou Dispositivo Físico (Samsung Galaxy A54 ARM64 / Android 17)
 Os itens abaixo **não podem ser executados em VM headless sem dispositivo Android físico** e devem ser validados diretamente no Galaxy A54:
-1. Instalação real do APK (`com.phoneuse.advanced`) coexistindo ao lado do `com.phoneuse` v0.0.8.
+1. Instalação real do APK (`com.nexusai.android`) coexistindo ao lado do `com.nexusai` v0.0.8.
 2. Concessão de `AccessibilityService` e execução visual na tela do Android 17.
 3. Execução do `termux-mcp-server/install.sh` e `termux-mcp` dentro do app Termux real + permissão `com.termux.permission.RUN_COMMAND`.
 4. Comportamento de `AutonomousTaskService` (Foreground Service `dataSync`) sob Doze Mode / otimização de bateria da One UI Samsung com a tela desligada.
@@ -84,7 +84,7 @@ Foram adicionados e executados testes unitários para automação avançada, web
 
 Resultado local final: **1.656 testes executados, 0 falhas, 0 erros, 1 skipped**; `lintDebug` aprovado e `assembleRelease` assinado aprovado. Foram adicionados testes de seleção dinâmica com mais de 128 ferramentas registradas, cobrindo conversa simples, visão, programação, MCP, multiagentes, deduplicação, descoberta dinâmica e redução controlada do limite. Também foi adicionado teste de carregamento MCP sob demanda: um "Olá" não consulta nem expõe ferramentas MCP; `discover` carrega o servidor habilitado posteriormente.
 
-APK release 2.0.1 ARM64: `OpenPhoneUse-Advanced-v2.0.1-release.apk`; SHA-256 `4475045410532c88a222ef4676db84cb4b44dfde688ecf8ee4707fcb5a34a3d7`; certificado V2 SHA-256 `a4a61ec5a3e000c8a1abc722cb34c3b904ba7e7fb43fc5c96dc48dc10c379a4a`, o mesmo da versão 2.0.0, preservando compatibilidade de atualização.
+APK release 2.0.1 ARM64: `NEXUS AI-Advanced-v2.0.1-release.apk`; SHA-256 `4475045410532c88a222ef4676db84cb4b44dfde688ecf8ee4707fcb5a34a3d7`; certificado V2 SHA-256 `a4a61ec5a3e000c8a1abc722cb34c3b904ba7e7fb43fc5c96dc48dc10c379a4a`, o mesmo da versão 2.0.0, preservando compatibilidade de atualização.
 
 
 ## 6. Validação da versão 3.0.0 — inteligência coletiva

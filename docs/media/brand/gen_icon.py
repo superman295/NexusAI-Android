@@ -56,7 +56,7 @@ if __name__ == '__main__':
     if len(sys.argv) > 1: SW, DOT = float(sys.argv[1]), float(sys.argv[2])
     for name, dark, note in (('icon', True, 'neon glass'), ('icon-light', False, 'paper glass')):
         d = defs('', dark); BG, FG = parts('', dark)
-        w(f'{name}.svg', f'<!-- OpenPhoneUse, {note}: a phone outline touched by the agent. -->\n<g clip-path="url(#tile)">\n{BG}\n{FG}\n</g>', d)
+        w(f'{name}.svg', f'<!-- NEXUS AI, {note}: a phone outline touched by the agent. -->\n<g clip-path="url(#tile)">\n{BG}\n{FG}\n</g>', d)
         # Adaptive layers: the 1024 tile is the 72dp visible window of the 108dp canvas.
         w(f'{name}-bg.svg', BG, d, '-256 -256 1536 1536', 432)
         w(f'{name}-fg.svg', FG, d, '-256 -256 1536 1536', 432)

@@ -1,14 +1,14 @@
 #!/data/data/com.termux/files/usr/bin/bash
 set -euo pipefail
 
-echo "=== OpenPhoneUse Advanced — Termux MCP Server Installer ==="
+echo "=== NEXUS AI — Termux MCP Server Installer ==="
 
 if command -v pkg >/dev/null 2>&1; then
     pkg update -y
     pkg install -y python git
 fi
 
-INSTALL_DIR="$HOME/.openphoneuse-mcp"
+INSTALL_DIR="$HOME/.opennexusai-mcp"
 mkdir -p "$INSTALL_DIR"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -36,14 +36,14 @@ BIN_DIR="${PREFIX:-/usr/local}/bin"
 mkdir -p "$BIN_DIR"
 cat > "$BIN_DIR/termux-mcp" <<'EOF'
 #!/usr/bin/env bash
-exec python3 "$HOME/.openphoneuse-mcp/server.py" "$@"
+exec python3 "$HOME/.opennexusai-mcp/server.py" "$@"
 EOF
 chmod +x "$BIN_DIR/termux-mcp"
 
 echo ""
 echo "Installation complete!"
 echo "1. Start the server in Termux:   termux-mcp"
-echo "2. In OpenPhoneUse Advanced -> Hub -> Termux / MCP Servers:"
+echo "2. In NEXUS AI -> Hub -> Termux / MCP Servers:"
 echo "   - Termux Bridge URL: http://127.0.0.1:18765"
 echo "   - MCP Server URL:    http://127.0.0.1:18765/mcp"
 echo "   - Bearer Token:      $TOKEN"

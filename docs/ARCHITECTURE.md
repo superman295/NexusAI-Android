@@ -1,7 +1,7 @@
-# OpenPhoneUse architecture
+# NEXUS AI architecture
 
 This note explains how a request becomes taps on the phone. Paths below are relative to
-`app/src/main/java/com/phoneuse/`.
+`app/src/main/java/com/nexusai/`.
 
 ![Architecture](media/architecture.svg)
 

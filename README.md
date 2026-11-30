@@ -4,17 +4,17 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/brand/icon-512.png">
     <source media="(prefers-color-scheme: light)" srcset="docs/media/brand/icon-light-512.png">
-    <img src="docs/media/brand/icon-light-512.png" alt="OpenPhoneUse icon: a phone outline in a blue to orange gradient, with a dot near its lower right corner" width="128" height="128">
+    <img src="docs/media/brand/icon-light-512.png" alt="NEXUS AI icon: a phone outline in a blue to orange gradient, with a dot near its lower right corner" width="128" height="128">
   </picture>
 </p>
 
 <div align="center">
 
-# OpenPhoneUse
+# NEXUS AI
 
-**OpenPhoneUse is an open-source Android app that lets an AI agent operate your phone like a person: it reads the screen, then taps, types, scrolls and moves between apps, entirely on the phone with no PC, root, ADB or Shizuku.**
+**NEXUS AI is an open-source Android app that lets an AI agent operate your phone like a person: it reads the screen, then taps, types, scrolls and moves between apps, entirely on the phone with no PC, root, ADB or Shizuku.**
 
-<a href="https://github.com/joungminsung/openphoneuse/releases/latest/download/OpenPhoneUse.apk"><img src="https://img.shields.io/badge/Download_APK-Android_11%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Download the APK" height="44"></a>
+<a href="https://github.com/joungminsung/opennexusai/releases/latest/download/NEXUS AI.apk"><img src="https://img.shields.io/badge/Download_APK-Android_11%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Download the APK" height="44"></a>
 
 ![Platform](https://img.shields.io/badge/platform-Android%2011%2B-3DDC84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.4-7F52FF?logo=kotlin&logoColor=white)
@@ -22,15 +22,15 @@
 ![Tests](https://img.shields.io/badge/unit%20tests-1351%20passing-brightgreen)
 [![Benchmark](https://img.shields.io/badge/benchmark-94.5%2F100-orange)](#benchmark)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![Website](https://img.shields.io/badge/website-joungminsung.github.io%2FOpenPhoneUse-ff5a2a)](https://joungminsung.github.io/OpenPhoneUse/)
-[![Downloads](https://img.shields.io/github/downloads/joungminsung/openphoneuse/total?label=downloads&color=3DDC84)](https://github.com/joungminsung/openphoneuse/releases)
-![Views](https://hits.sh/github.com/joungminsung/openphoneuse.svg?label=views&color=4c8bf5)
+[![Website](https://img.shields.io/badge/website-joungminsung.github.io%2FNEXUS AI-ff5a2a)](https://joungminsung.github.io/NEXUS AI/)
+[![Downloads](https://img.shields.io/github/downloads/joungminsung/opennexusai/total?label=downloads&color=3DDC84)](https://github.com/joungminsung/opennexusai/releases)
+![Views](https://hits.sh/github.com/joungminsung/opennexusai.svg?label=views&color=4c8bf5)
 
-<a href="docs/media/film.mp4"><img src="docs/media/film-hero.gif" alt="Excerpt from the 46-second OpenPhoneUse film" width="800"></a>
+<a href="docs/media/film.mp4"><img src="docs/media/film-hero.gif" alt="Excerpt from the 46-second NEXUS AI film" width="800"></a>
 
 <sub><a href="docs/media/film.mp4"><b>Watch the 46-second film</b></a> (MP4, no sound, in English). An edited motion piece built from real screenshots of the app.</sub>
 
-[Demo](#demo) · [What it can do](#what-it-can-do) · [Install](#install) · [How it works](#how-it-works) · [Safety](#safety-and-privacy) · [Benchmark](#benchmark) · [Comparison](#how-openphoneuse-compares) · [FAQ](#faq) · [Contributing](#contributing)
+[Demo](#demo) · [What it can do](#what-it-can-do) · [Install](#install) · [How it works](#how-it-works) · [Safety](#safety-and-privacy) · [Benchmark](#benchmark) · [Comparison](#how-opennexusai-compares) · [FAQ](#faq) · [Contributing](#contributing)
 
 </div>
 
@@ -38,7 +38,7 @@
 
 ## An Android AI agent that uses your phone for you
 
-Ask in plain language, for example *"Get my phone ready for bed: turn on dark mode, set an alarm for 6:30 AM, and turn on Do Not Disturb"*. OpenPhoneUse reads what is on the screen, decides what to do, and works through your apps the way you would. It is a **phone use agent**, the mobile counterpart of a computer use agent: a **mobile GUI agent** that does not need apps to ship an integration.
+Ask in plain language, for example *"Get my phone ready for bed: turn on dark mode, set an alarm for 6:30 AM, and turn on Do Not Disturb"*. NEXUS AI reads what is on the screen, decides what to do, and works through your apps the way you would. It is a **phone use agent**, the mobile counterpart of a computer use agent: a **mobile GUI agent** that does not need apps to ship an integration.
 
 - **Runs on the phone alone.** No PC, root, ADB or Shizuku. You turn on one accessibility service and sign in to a model.
 - **Works in the apps you already have.** It reads the accessibility tree and a screenshot, so drawn content such as games, maps and charts works too.
@@ -47,7 +47,7 @@ Ask in plain language, for example *"Get my phone ready for bed: turn on dark mo
 
 **Benchmark: 94.5 / 100** on 31 graded tasks in 9 categories, with a median of 42 seconds per task (GPT-6.1 Terra with fast mode, on an Android emulator, 2026-11-03, one run on a build from before this release). [See how it is graded](#benchmark).
 
-**[Download the APK](https://github.com/joungminsung/openphoneuse/releases/latest/download/OpenPhoneUse.apk)** or read the [install steps](#install).
+**[Download the APK](https://github.com/joungminsung/opennexusai/releases/latest/download/NEXUS AI.apk)** or read the [install steps](#install).
 
 ## Demo
 
@@ -96,13 +96,13 @@ In apps that support two-finger gestures, the agent can pinch to zoom, adjust it
 
 <table>
 <tr>
-<td align="center" width="170"><a href="https://github.com/joungminsung/openphoneuse/releases/latest/download/OpenPhoneUse.apk"><img src="docs/media/download-qr.png" alt="QR code that downloads the APK" width="140"></a></td>
-<td><a href="https://github.com/joungminsung/openphoneuse/releases/latest/download/OpenPhoneUse.apk"><img src="https://img.shields.io/badge/Download_APK-Android_11%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Download the APK" height="44"></a><br><br><b>On your phone:</b> tap the button.<br><b>On a computer:</b> scan the code with your phone's camera.<br><br><sub>Always the latest version, about 70 MB. <a href="https://github.com/joungminsung/openphoneuse/releases">All versions and checksums</a>.</sub></td>
+<td align="center" width="170"><a href="https://github.com/joungminsung/opennexusai/releases/latest/download/NEXUS AI.apk"><img src="docs/media/download-qr.png" alt="QR code that downloads the APK" width="140"></a></td>
+<td><a href="https://github.com/joungminsung/opennexusai/releases/latest/download/NEXUS AI.apk"><img src="https://img.shields.io/badge/Download_APK-Android_11%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Download the APK" height="44"></a><br><br><b>On your phone:</b> tap the button.<br><b>On a computer:</b> scan the code with your phone's camera.<br><br><sub>Always the latest version, about 70 MB. <a href="https://github.com/joungminsung/opennexusai/releases">All versions and checksums</a>.</sub></td>
 </tr>
 </table>
 
-1. **Install the APK.** Open the downloaded file and allow installs from that source when Android asks. It is not on the Play Store. If Android says the app was not installed, uninstall any earlier test build first. Google Play Protect may show "App scan recommended" and then "Harmful app blocked". Google does not say why; OpenPhoneUse asks for strong access, such as accessibility control. Decide for yourself: compare the APK with the `OpenPhoneUse.apk.sha256` file in the release, read the source, or build it yourself. To go ahead, choose the option to install anyway, and leave Play Protect on.
-2. **Turn on control:** **Settings → Accessibility → OpenPhoneUse** → on. On Android 13 and newer, a sideloaded APK usually has this switch greyed out by "restricted settings"; if so, go to **Settings → Apps → OpenPhoneUse → ⋮ (top right) → Allow restricted settings**, then turn it on again.
+1. **Install the APK.** Open the downloaded file and allow installs from that source when Android asks. It is not on the Play Store. If Android says the app was not installed, uninstall any earlier test build first. Google Play Protect may show "App scan recommended" and then "Harmful app blocked". Google does not say why; NEXUS AI asks for strong access, such as accessibility control. Decide for yourself: compare the APK with the `NEXUS AI.apk.sha256` file in the release, read the source, or build it yourself. To go ahead, choose the option to install anyway, and leave Play Protect on.
+2. **Turn on control:** **Settings → Accessibility → NEXUS AI** → on. On Android 13 and newer, a sideloaded APK usually has this switch greyed out by "restricted settings"; if so, go to **Settings → Apps → NEXUS AI → ⋮ (top right) → Allow restricted settings**, then turn it on again.
 3. **Sign in:** in the app's Settings, choose **Continue with ChatGPT** to use your plan, paste an OpenAI, Claude, Grok or Gemini API key, or enter an OpenAI-compatible server under **Other**.
 4. **Ask for something**, for example "Turn on Do Not Disturb" or "Compare the current price of the AirPods Pro 3 at Amazon, Best Buy and Walmart".
 
@@ -132,7 +132,7 @@ The main model (GPT-6.1 Terra with fast mode by default) makes every decision. R
 | Text from web pages, notifications and other apps is data, not commands | Once a run has read such text it is "tainted": sends always confirm, new memories are saved only as guesses, and `forget` asks first. |
 | Secrets stay sealed | Tokens and API keys are encrypted with an Android Keystore key (`SecretBox`) and never logged. Verification codes in notifications are masked. |
 
-**What leaves the phone:** what a task needs goes to the model provider you chose: your messages, the compressed screen text and screenshots, and whatever a tool reads for the task, such as file names, contacts, calendar events, photos, texts, notifications, your location or saved memories. Place searches go to OpenStreetMap's Nominatim, and maps load OpenStreetMap tiles. Services you connect yourself receive what is sent to them. There is no OpenPhoneUse server.
+**What leaves the phone:** what a task needs goes to the model provider you chose: your messages, the compressed screen text and screenshots, and whatever a tool reads for the task, such as file names, contacts, calendar events, photos, texts, notifications, your location or saved memories. Place searches go to OpenStreetMap's Nominatim, and maps load OpenStreetMap tiles. Services you connect yourself receive what is sent to them. There is no NEXUS AI server.
 
 Found a hole? Please report it privately: [SECURITY.md](SECURITY.md).
 
@@ -186,11 +186,11 @@ It needs a debug build with a signed-in model, the accessibility service on and 
 
 </details>
 
-## How OpenPhoneUse compares
+## How NEXUS AI compares
 
 There are several ways to automate an Android phone. They make different trade-offs; this table is about approaches, not specific projects, and "varies" means it depends on the tool.
 
-| | OpenPhoneUse | PC/ADB-driven agents | Shizuku or root automation | Tasker-style macros | Vendor assistants |
+| | NEXUS AI | PC/ADB-driven agents | Shizuku or root automation | Tasker-style macros | Vendor assistants |
 |---|---|---|---|---|---|
 | Runs on the phone alone | Yes | No, a PC drives the phone | Yes, after setup | Yes | Yes |
 | Needs a PC, ADB or root | No | PC and ADB | Shizuku (started via ADB or root) or root | No for most actions | No |
@@ -199,15 +199,15 @@ There are several ways to automate an Android phone. They make different trade-o
 | Choice of model | ChatGPT plan, OpenAI API, Claude, Grok, Gemini, any OpenAI-compatible API | Varies | Varies | None | The vendor's own |
 | Open source | Yes (MIT) | Often | Varies | Mostly no | No |
 
-PC-driven agents are great for research and for running many devices; macros are great for fixed, repeatable jobs. OpenPhoneUse aims at the case in between: a single phone, almost any app, a request in plain words, and no extra hardware.
+PC-driven agents are great for research and for running many devices; macros are great for fixed, repeatable jobs. NEXUS AI aims at the case in between: a single phone, almost any app, a request in plain words, and no extra hardware.
 
 ## FAQ
 
-### What is OpenPhoneUse?
-OpenPhoneUse is an open-source Android app that lets an AI agent operate your phone like a person. It reads the screen through Android's AccessibilityService, sees a screenshot of it, and taps, types, scrolls and switches apps to finish a task you describe in plain language. It is the "computer use" idea applied to Android, running on the phone itself.
+### What is NEXUS AI?
+NEXUS AI is an open-source Android app that lets an AI agent operate your phone like a person. It reads the screen through Android's AccessibilityService, sees a screenshot of it, and taps, types, scrolls and switches apps to finish a task you describe in plain language. It is the "computer use" idea applied to Android, running on the phone itself.
 
 ### What is a phone use agent?
-A phone use agent is an AI that completes tasks on a smartphone by operating its user interface, the way a person does, instead of calling app-specific APIs. It looks at the screen, decides on an action (tap, type, scroll, open an app), checks the result and repeats until the task is done. OpenPhoneUse is an open-source phone use agent that runs on the Android phone itself.
+A phone use agent is an AI that completes tasks on a smartphone by operating its user interface, the way a person does, instead of calling app-specific APIs. It looks at the screen, decides on an action (tap, type, scroll, open an app), checks the result and repeats until the task is done. NEXUS AI is an open-source phone use agent that runs on the Android phone itself.
 
 ### Is it safe?
 It is built to ask first. Payments and security changes always show a confirmation card you must tap; deleting asks unless you asked for that one recoverable item, and sending asks unless you named the recipient and the text yourself; the model never types passwords, and text from web pages or other apps can never trigger an unconfirmed action. Secrets are encrypted with the Android Keystore. It is still an agent acting on your real phone, so watch what it does on accounts that matter.
@@ -230,10 +230,10 @@ On the 31-task benchmark the median task took 42 seconds and the whole suite 45 
 In almost any app. It reads the accessibility tree that most apps expose and also sees a screenshot, so drawn content such as games, maps and charts works too. The exception is apps that block screen capture, such as some banking, ticketing and payment apps: it refuses to operate them and tells you to do that part yourself. It also hands password entry back to you.
 
 ### Can it run in the background while I use another app?
-Not invisibly. Without shell privileges (ADB or root) Android gives an app no hidden second screen to work on, so OpenPhoneUse operates the screen in front of you, with an overlay that shows progress and a stop button. With split-screen, or on an unfolded foldable, you can keep using the other half while it works.
+Not invisibly. Without shell privileges (ADB or root) Android gives an app no hidden second screen to work on, so NEXUS AI operates the screen in front of you, with an overlay that shows progress and a stop button. With split-screen, or on an unfolded foldable, you can keep using the other half while it works.
 
 ### Does it send my screen to the cloud?
-Only to the model provider you chose, and only while a task needs the screen: the compressed screen text and a screenshot go with each step. There is no OpenPhoneUse server, no analytics and no account with us.
+Only to the model provider you chose, and only while a task needs the screen: the compressed screen text and a screenshot go with each step. There is no NEXUS AI server, no analytics and no account with us.
 
 ### What does it cost?
 The app is free and MIT-licensed. Model usage is paid to your provider: signing in with ChatGPT uses your ChatGPT plan's usage, and an API key is billed per token. Fast mode uses OpenAI's priority tier, so it uses your plan faster or can cost more on the API.
@@ -253,13 +253,13 @@ No. Install the APK from Releases or build it yourself.
 ## Build from source
 
 ```bash
-git clone https://github.com/joungminsung/openphoneuse.git
-cd openphoneuse
+git clone https://github.com/joungminsung/opennexusai.git
+cd opennexusai
 ./gradlew testDebugUnitTest   # JVM unit tests, no device needed
 ./gradlew assembleDebug       # APK: app/build/outputs/apk/debug/app-debug.apk
 ```
 
-You need JDK 17 or newer and the Android SDK (Android Studio's bundled JBR works). The Android package id is `com.phoneuse`.
+You need JDK 17 or newer and the Android SDK (Android Studio's bundled JBR works). The Android package id is `com.nexusai`.
 
 ## Contributing
 
@@ -267,7 +267,7 @@ Issues and pull requests are welcome. Read **[CONTRIBUTING.md](CONTRIBUTING.md)*
 
 **Add a tool module in 5 steps:**
 
-1. Create `app/src/main/java/com/phoneuse/agent/<Name>Module.kt` implementing `ToolModule`. Copy `DeviceInfoModule.kt`, the template.
+1. Create `app/src/main/java/com/nexusai/agent/<Name>Module.kt` implementing `ToolModule`. Copy `DeviceInfoModule.kt`, the template.
 2. Override `offered` or `userText` if needed (tools offered only sometimes; outputs that are the user's own data).
 3. Add one line to `ToolRegistry.modules`, just above `ConnectorModule`.
 4. Test it with `ToolExecutor(..., registry = { ToolRegistry.modules(it) + MyModule(fake) })`.
@@ -277,17 +277,17 @@ You can also add a [benchmark task](CONTRIBUTING.md#add-a-benchmark-task) or a t
 
 ## License
 
-[MIT](LICENSE). OpenPhoneUse is an independent project and is not affiliated with or endorsed by OpenAI, Anthropic, xAI, Google or Samsung. Use it with your own accounts and at your own risk.
+[MIT](LICENSE). NEXUS AI is an independent project and is not affiliated with or endorsed by OpenAI, Anthropic, xAI, Google or Samsung. Use it with your own accounts and at your own risk.
 
 ## Citation
 
-If you use OpenPhoneUse in research or a product, please cite it ([CITATION.cff](CITATION.cff)):
+If you use NEXUS AI in research or a product, please cite it ([CITATION.cff](CITATION.cff)):
 
 ```bibtex
-@software{openphoneuse,
+@software{opennexusai,
   author = {joungminsung},
-  title  = {OpenPhoneUse: an open-source phone-use AI agent that runs on the Android phone itself},
-  url    = {https://github.com/joungminsung/openphoneuse},
+  title  = {NEXUS AI: an open-source phone-use AI agent that runs on the Android phone itself},
+  url    = {https://github.com/joungminsung/opennexusai},
   year   = {2026},
   license = {MIT}
 }
