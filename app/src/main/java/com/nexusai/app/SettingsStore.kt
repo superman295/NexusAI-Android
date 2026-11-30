@@ -109,6 +109,13 @@ class SettingsStore internal constructor(
     /** Autonomy depth: 1 supervised/short, 2 balanced, 3 prolonged. Affects step budget, not safety gates. */
     val autonomyLevel: Flow<Int> = store.data.map { it[AUTONOMY_LEVEL] ?: 2 }
 
+    /** When true, agents without an explicit provider reuse the active authenticated connection officially configured in the app. */
+    val shareConnectionWithAgents: Flow<Boolean> = store.data.map { it[SHARE_CONNECTION_WITH_AGENTS] ?: true }
+
+    suspend fun setShareConnectionWithAgents(enabled: Boolean) {
+        store.edit { it[SHARE_CONNECTION_WITH_AGENTS] = enabled }
+    }
+
     suspend fun setAutonomyLevel(level: Int) {
         store.edit { it[AUTONOMY_LEVEL] = level.coerceIn(1, 3) }
     }
@@ -589,6 +596,7 @@ class SettingsStore internal constructor(
         private val MODEL_FALLBACK = booleanPreferencesKey("model_fallback")
         private val MAX_TOOLS_PER_MODEL = intPreferencesKey("max_tools_per_model")
         private val AUTONOMY_LEVEL = intPreferencesKey("autonomy_level")
+        private val SHARE_CONNECTION_WITH_AGENTS = booleanPreferencesKey("share_connection_with_agents")
         private val ECONOMY_MODE = booleanPreferencesKey("economy_mode")
         private val APP_LANGUAGE = stringPreferencesKey("app_language")
         private val FEATURE_MANUAL_MODE = booleanPreferencesKey("feature_manual_mode")

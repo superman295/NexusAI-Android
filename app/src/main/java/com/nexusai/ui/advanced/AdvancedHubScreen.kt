@@ -354,6 +354,14 @@ private fun StatusTab() {
                     Text(hubTr("Tool schema budget", "Limite de ferramentas enviadas"), style = MaterialTheme.typography.labelLarge)
                     Text(hubTr("Provider/model", "Provedor/modelo") + ": $currentProvider / $currentModel", style = MaterialTheme.typography.bodySmall)
                     Text(hubTr("Effective cap: $effectiveToolLimit. The full registry remains available through runtime discovery instead of being sent at once.", "Limite efetivo: $effectiveToolLimit. O registro completo continua disponível por descoberta em execução, sem ser enviado de uma vez."), style = MaterialTheme.typography.bodySmall)
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Text(hubTr("Share connection with agents", "Compartilhar conexão com os agentes"), modifier = Modifier.weight(1f))
+                        Switch(
+                            checked = shareConnection,
+                            onCheckedChange = { enabled -> scope.launch { AppGraph.settings.setShareConnectionWithAgents(enabled) } },
+                        )
+                    }
+                    Text(hubTr("When enabled, an agent without its own provider reuses the app's authenticated connection; model overrides can still differ. Disable it to require explicit per-agent providers.", "Quando ativado, um agente sem provedor próprio reutiliza a conexão autenticada do aplicativo; os modelos ainda podem ser diferentes. Desative para exigir provedores explícitos por agente."), style = MaterialTheme.typography.bodySmall)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
                             value = toolLimitInput,
@@ -722,6 +730,7 @@ private fun BackgroundTab() {
 private fun AgentsTab() {
     val scope = rememberCoroutineScope()
     val cfg by AppGraph.multiAgent.settings.collectAsState()
+    val shareConnection by AppGraph.settings.shareConnectionWithAgents.collectAsState(initial = true)
 
     LaunchedEffect(Unit) { AppGraph.multiAgent.load() }
 

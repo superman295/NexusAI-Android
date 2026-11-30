@@ -691,6 +691,9 @@ class AgentRunner(
                             run {
                                 val specialistExecutor = com.nexusai.agent.SpecialistAgentExecutor(
                                     modelFactory = { profile, complexity ->
+                                        if (profile.providerOverride.isBlank() && !settings.shareConnectionWithAgents.first()) {
+                                            throw IllegalStateException("shared agent connection is disabled; configure an explicit provider for ${profile.id}")
+                                        }
                                         val targetBackend = if (profile.providerOverride.isBlank()) {
                                             backend
                                         } else {
