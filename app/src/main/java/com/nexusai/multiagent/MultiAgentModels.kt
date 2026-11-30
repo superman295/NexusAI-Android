@@ -59,7 +59,7 @@ data class AgentMessage(
 @Serializable
 data class MultiAgentSettings(
     val singleAgentMode: Boolean = false,
-    val maxConcurrentAgents: Int = 2, // Tuned for Galaxy A54 ARM64 memory/battery
+    val maxConcurrentAgents: Int = 3, // NEXUS supports one individual agent or up to three simultaneous specialists
     val profiles: List<AgentProfile> = defaultProfiles(),
 ) {
     companion object {
@@ -105,13 +105,6 @@ data class MultiAgentSettings(
                 name = "Executor",
                 instructions = "Execute Termux commands, manage background processes, invoke MCP servers, and operate GitHub workflows safely.",
                 allowedTools = listOf("termux_", "ssh_", "mcp__", "github_", "zip_", "unzip_", "bg_"),
-            ),
-            AgentProfile(
-                id = "android_specialist",
-                role = AgentRole.ANDROID_SPECIALIST,
-                name = "Especialista Android",
-                instructions = "Operate the Android UI via AccessibilityService only when visual control is genuinely required, holding the exclusive UI mutex.",
-                allowedTools = listOf("tap", "long_press", "type_text", "scroll", "swipe", "pinch", "rotate", "two_finger_swipe", "press_key", "open_app", "open_uri", "batch", "get_screen", "screenshot", "wait", "list_apps", "vision_find", "vision_verify", "vision_digest"),
             ),
         )
     }

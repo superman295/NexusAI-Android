@@ -13,19 +13,11 @@ internal object ToolRegistry {
             asks = d.gate, userAskedCall = d.userAskedCall, userAskedAlarm = d.userAskedAlarm, userAskedTimer = d.userAskedTimer,
         )
         return listOfNotNull(
-            d.screen,
             FileModule(d.files, d.confirming),
             UserModule(d.gate),
             MemoryModule(d.memory, d.gate) { d.historyTainted || d.runTainted() },
-            phone,
             RoutineModule(d.routines),
-            // show_card measures a places card from this run's get_location fix.
-            ReplyModule { phone.lastLocation },
-            MessagingModule(d.messaging, d.gate, d.userFixedSend, d.userAskedDelete),
             PlanModule(),
-            VisionIntelligenceModule(d.device),
-            ControlsModule(d.phone?.controls),
-            PeopleModule(d.phone?.callLog, d.phone?.contactAdder, d.gate, d.userGaveContact),
             ConnectorModule(d.connectors, d.confirming),
         )
     }

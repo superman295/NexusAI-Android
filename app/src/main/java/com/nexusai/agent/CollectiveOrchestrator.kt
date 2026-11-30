@@ -25,9 +25,9 @@ class CollectiveOrchestrator(
         val cfg = coordinator.load()
         val enabled = cfg.profiles.filter { it.enabled }
         val complexity = complexity(objective)
-        val configuredCap = if (cfg.singleAgentMode) 1 else cfg.maxConcurrentAgents.coerceIn(1, 4)
+        val configuredCap = if (cfg.singleAgentMode) 1 else cfg.maxConcurrentAgents.coerceIn(1, 3)
         val cap = (if (maxAgents > 0) maxAgents else when {
-            complexity >= 8 -> 4
+            complexity >= 8 -> 3
             complexity >= 5 -> 3
             complexity >= 3 -> 2
             else -> 1

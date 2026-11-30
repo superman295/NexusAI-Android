@@ -160,7 +160,7 @@ internal class MultiAgentAndMemoryModule(
                 "Automatically plan and execute a complex objective with the most suitable enabled specialist agents. Runs bounded parallel collaboration, retrieves collective memory, performs independent review, optionally autocorrects once, verifies evidence, and stores the successful or failed strategy persistently. Use for complex work instead of manually choosing agent_delegate tasks.",
                 obj(
                     "objective" to str("Complete objective with project/task context and acceptance criteria."),
-                    "max_agents" to intProp("Maximum simultaneous specialists, 1-4; 0 chooses automatically from complexity and device settings."),
+                    "max_agents" to intProp("Maximum simultaneous specialists, 1-3; 0 chooses automatically from complexity and device settings."),
                     "verify" to boolProp("Run an independent reviewer for non-trivial objectives (default true)."),
                     "auto_correct" to boolProp("Run one bounded correction/verification round when review finds problems (default true)."),
                     required = listOf("objective"),
@@ -172,7 +172,7 @@ internal class MultiAgentAndMemoryModule(
                 obj(
                     "task" to str("Real task to execute in both modes."),
                     "required_keywords" to arr(str("Keyword or evidence expected in a correct answer."), "Deterministic quality checks; include test/build/evidence terms relevant to the task."),
-                    "max_agents" to intProp("Maximum team agents, 1-4 (default 3)."),
+                    "max_agents" to intProp("Maximum team agents, 1-3 (default 3)."),
                     required = listOf("task"),
                 ),
             ),
@@ -191,7 +191,7 @@ internal class MultiAgentAndMemoryModule(
                             "complexity" to intProp("Optional 1-10 complexity used for automatic effort/latency routing; omit for inference."),
                             required = listOf("agent_id", "prompt"),
                         ),
-                        "Delegated specialist tasks (1-4 recommended).",
+                        "Delegated specialist tasks (1-3 recommended).",
                     ),
                     required = listOf("tasks"),
                 ),

@@ -727,7 +727,6 @@ class AgentRunner(
                                     },
                                     moduleFactory = {
                                         listOf(
-                                            deps.screen,
                                             com.nexusai.agent.TermuxModule(AppGraph.termuxBridge, deps.confirming),
                                             com.nexusai.agent.AdvancedFileModule(AppGraph.advancedFiles),
                                             com.nexusai.agent.CodingModule(AppGraph.projects, AppGraph.codingEngine, AppGraph.termuxBridge),

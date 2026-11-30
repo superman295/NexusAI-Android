@@ -55,7 +55,7 @@ class MultiAgentCoordinator(
 
     suspend fun setMaxConcurrentAgents(max: Int) = stateMutex.withLock {
         ensureLoadedLocked()
-        _settings.value = _settings.value.copy(maxConcurrentAgents = max.coerceIn(1, 4))
+        _settings.value = _settings.value.copy(maxConcurrentAgents = max.coerceIn(1, 3))
         saveLocked()
     }
 
@@ -134,7 +134,7 @@ class MultiAgentCoordinator(
         executor: suspend (AgentProfile, DelegatedTask) -> String,
     ): List<DelegatedResult> = coroutineScope {
         val cfg = load()
-        val limit = if (cfg.singleAgentMode) 1 else cfg.maxConcurrentAgents.coerceIn(1, 4)
+        val limit = if (cfg.singleAgentMode) 1 else cfg.maxConcurrentAgents.coerceIn(1, 3)
         val sem = Semaphore(limit)
 
         tasks.map { task ->
@@ -210,10 +210,7 @@ class MultiAgentCoordinator(
                                 migrated = migrated.copy(allowedTools = migrated.allowedTools + "ssh_")
                             }
                             if (migrated.id == "android_specialist") {
-                                val visual = MultiAgentSettings.defaultProfiles().first { it.id == "android_specialist" }.allowedTools
-                                migrated = migrated.copy(
-                                    allowedTools = (migrated.allowedTools + visual).distinct(),
-                                )
+                                migrated = migrated.copy(enabled = false, allowedTools = emptyList())
                             }
                             migrated
                         },
