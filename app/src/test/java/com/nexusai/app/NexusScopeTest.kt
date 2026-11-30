@@ -19,7 +19,7 @@ class NexusScopeTest {
     fun nexusDefaultTeamsAreHeadlessAndCappedAtThree() {
         val profiles = MultiAgentSettings.defaultProfiles()
         assertTrue(profiles.size <= 6)
-        assertTrue(profiles.none { it.requiresUiControl })
+        assertTrue(profiles.none { it.role.requiresUiControl })
         assertTrue(profiles.none { it.id == "android_specialist" })
         assertTrue(MultiAgentSettings().maxConcurrentAgents in 1..3)
     }
