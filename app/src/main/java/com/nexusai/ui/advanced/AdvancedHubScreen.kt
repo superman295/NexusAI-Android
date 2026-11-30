@@ -263,6 +263,7 @@ private fun StatusTab() {
     val modelFallback by AppGraph.settings.modelFallback.collectAsState(initial = false)
     val economyMode by AppGraph.settings.economyMode.collectAsState(initial = false)
     val appLanguage by AppGraph.settings.appLanguage.collectAsState(initial = "auto")
+    val shareConnection by AppGraph.settings.shareConnectionWithAgents.collectAsState(initial = true)
     val tokenPanel by com.nexusai.model.TokenBudgetManager.panel.collectAsState()
     var itpmInput by remember { mutableStateOf("") }
     var tpmInput by remember { mutableStateOf("") }
