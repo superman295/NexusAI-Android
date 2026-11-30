@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="accessibility_service_description">NEXUS AI가 화면을 읽고 대신 조작합니다.</string>
     <!-- 홈 화면 위젯 -->
     <string name="widget_ask_label">물어보기 바</string>
     <string name="widget_ask_description">글이나 말로 할 일을 맡기고, 지금 물어볼 만한 것을 추천받아요</string>

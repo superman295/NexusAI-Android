@@ -86,6 +86,39 @@
 
 
 
+
+        <receiver android:name=".routine.ReminderReceiver" android:exported="false" />
+        <receiver android:name=".app.DailySummaryReceiver" android:exported="false" />
+        <receiver android:name=".routine.RoutineAlarmReceiver" android:exported="false" />
+        <receiver android:name=".routine.GeofenceReceiver" android:exported="false" />
+        <receiver android:name=".routine.RoutineBootReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+        <receiver android:name=".notify.NotifyActionReceiver" android:exported="false" />
+        <receiver android:name=".termux.TermuxResultReceiver" android:exported="false" />
+
+        <service
+            android:name=".background.AutonomousTaskService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
+        <receiver android:name=".proactive.ProactiveReceiver" android:exported="false" />
+        <activity
+            android:name=".routine.RoutineRunActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <!-- Camera attachments: the camera app writes the shot through this provider. -->
         <provider
             android:name="androidx.core.content.FileProvider"
