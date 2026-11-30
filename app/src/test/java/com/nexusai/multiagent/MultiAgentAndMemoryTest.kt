@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicInteger
 class MultiAgentAndMemoryTest {
     @get:Rule val tmp = TemporaryFolder()
 
-    @Test fun multiAgentParallelDispatchSingleModeAndVisualMutex() = runBlocking {
+    @Test fun multiAgentParallelDispatchAndSingleMode() = runBlocking {
         val coord = MultiAgentCoordinator(File(tmp.root, "agents.json"))
         val cfg = coord.load()
         assertEquals(6, cfg.profiles.size)
@@ -31,8 +31,8 @@ class MultiAgentAndMemoryTest {
         val maxUiInFlight = AtomicInteger(0)
         val results = coord.dispatchTasks(
             listOf(
-                MultiAgentCoordinator.DelegatedTask("android_specialist", "UI 1", "tap 1"),
-                MultiAgentCoordinator.DelegatedTask("android_specialist", "UI 2", "tap 2"),
+                MultiAgentCoordinator.DelegatedTask("executor", "Run 1", "build"),
+                MultiAgentCoordinator.DelegatedTask("tester", "Run 2", "test"),
                 MultiAgentCoordinator.DelegatedTask("researcher", "Docs", "search"),
             ),
         ) { profile, task ->
@@ -46,7 +46,7 @@ class MultiAgentAndMemoryTest {
         }
         assertEquals(3, results.size)
         assertTrue(results.all { it.success })
-        assertEquals(1, maxUiInFlight.get())
+        assertEquals(0, maxUiInFlight.get()) // NEXUS has no visual specialist/UI mutex path
 
         // Single-agent mode routes all tasks to supervisor
         coord.setSingleAgentMode(true)
