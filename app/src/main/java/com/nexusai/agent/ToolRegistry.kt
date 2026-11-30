@@ -8,10 +8,6 @@ package com.nexusai.agent
  */
 internal object ToolRegistry {
     fun modules(d: ToolDeps): List<ToolModule> {
-        val phone = PhoneModule(
-            d.phone, d.device, d.confirming, d.runTainted, d.historyTainted,
-            asks = d.gate, userAskedCall = d.userAskedCall, userAskedAlarm = d.userAskedAlarm, userAskedTimer = d.userAskedTimer,
-        )
         return listOfNotNull(
             FileModule(d.files, d.confirming),
             UserModule(d.gate),
