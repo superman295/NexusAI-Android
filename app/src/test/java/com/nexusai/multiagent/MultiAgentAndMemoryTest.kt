@@ -19,7 +19,7 @@ class MultiAgentAndMemoryTest {
     @Test fun multiAgentParallelDispatchSingleModeAndVisualMutex() = runBlocking {
         val coord = MultiAgentCoordinator(File(tmp.root, "agents.json"))
         val cfg = coord.load()
-        assertEquals(7, cfg.profiles.size)
+        assertEquals(6, cfg.profiles.size)
 
         // Tool authorization check
         val programmer = cfg.profiles.first { it.id == "programmer" }

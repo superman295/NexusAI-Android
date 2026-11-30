@@ -18,6 +18,7 @@ internal object ToolRegistry {
             MemoryModule(d.memory, d.gate) { d.historyTainted || d.runTainted() },
             RoutineModule(d.routines),
             PlanModule(),
+            ReplyModule { null },
             ConnectorModule(d.connectors, d.confirming),
         )
     }
