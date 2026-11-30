@@ -1,0 +1,134 @@
+# Changelog — OpenPhoneUse Advanced
+
+All notable changes in **OpenPhoneUse Advanced** relative to upstream [joungminsung/OpenPhoneUse](https://github.com/joungminsung/OpenPhoneUse) (`v0.0.8` / commit `54a3ef0`, MIT License).
+
+## [3.1.3] - 2026-11-30
+
+### Correção final do worker de recuperação
+
+- Removida combinação inválida de trabalho acelerado com restrição de bateria.
+- Promoção foreground do WorkManager passa a declarar tipo `dataSync` no Android 10+.
+
+## [3.1.2] - 2026-11-30
+
+### Correções finais de robustez
+
+- API local valida token logo após os headers, antes de ler corpos grandes/lentos.
+- Workers de recuperação não recolocam tarefas ativas na fila, entram em foreground antes de iniciar o serviço e usam retry quando o Android bloqueia o início.
+- Exportação CSV preserva números negativos estritamente numéricos, mantendo proteção contra fórmulas.
+
+## [3.1.1] - 2026-11-30
+
+### Correções de segurança e fila após revisão
+
+- Corrigida a confiança SSH para gravar somente a host key cuja impressão digital SHA256 foi aprovada.
+- Configuração de IA local passa a remover a chave do provedor compatível anterior para não enviá-la ao servidor local.
+- API local passa a usar pool limitado de conexões, evitando esgotamento de threads antes da autenticação.
+- Exportação CSV neutraliza células externas que comecem como fórmula de planilha.
+- Tarefas autônomas atrasadas/recorrentes passam a agendar despertar WorkManager mesmo sem nova ação do usuário.
+- Compactação de tokens preserva o pedido atual quando capturas de imagem são omitidas e rejeita TPM impossível em vez de esperar indefinidamente.
+
+## [3.1.0] - 2026-11-30
+
+### Interface inspirada no ChatGPT, economia adicional e segundo plano
+
+- Redesenho visual da experiência principal para ficar mais próxima do padrão do ChatGPT móvel: paleta neutra clara/escura, tipografia do sistema, tela inicial com saudação central, sugestões em cartões arredondados, composer em cápsula, barra superior minimalista e menu lateral com busca de conversas.
+- Menu lateral passa a ter busca real de conversas e visual mais limpo, preservando Rotinas, Central avançada, painel de funções da IA, configurações e histórico.
+- Tema escuro/claro aproximado do padrão ChatGPT sem copiar marca, logotipo ou recursos protegidos; todas as funções avançadas do OpenPhoneUse permanecem disponíveis.
+- Otimizações adicionais de tokens: conversas simples reduzem histórico/instruções operacionais; modo econômico reduz orçamento de histórico e imagens, força verbosidade baixa quando suportada e instrui saídas compactas.
+- Execução em segundo plano aprimorada: notificações do serviço autônomo localizadas e recuperação de tarefas persistentes também após reinicialização/atualização do aparelho via WorkManager.
+- Ocultado o cabeçalho “Hoje” quando não há conteúdo real, evitando espaço vazio na home.
+
+## [3.0.1] - 2026-11-30
+
+### Correção de orçamento de tokens, idioma e retrato
+- Adicionado estimador offline e painel de composição da requisição por instruções, conversa, memória, ferramentas, imagens e raciocínio; valores são estimativas conservadoras, não tokenização nativa do provedor.
+- Adicionados limites ITPM/TPM/RPM/RPD por provedor/modelo, fila contábil compartilhada entre agente principal, helper, especialistas e benchmarks, espera por janela de minuto, erro local para orçamento diário esgotado e integração com fallback configurável.
+- Endpoint compatível Groq/qwen recebe padrão conservador de 7.000 ITPM/TPM, 30 RPM e 14.400 RPD; modo econômico aplica limites mais rígidos e reduz o teto de ferramentas para 64.
+- Requisições agora são ajustadas antes do envio: esquemas menos relevantes são adiados para `search_tools`, saídas antigas/memórias/raciocínio são compactados, imagens antigas são omitidas e instruções verbosas recebem compactação central preservando regras de segurança e o trecho operacional final.
+- Conversas simples usam prompt compacto, sem memória/web search e apenas `search_tools` como recuperação sob demanda; ferramentas descobertas durante a conversa passam a ser oferecidas sem reintroduzir todo o registro.
+- Adicionada aba lateral expansível **Funções da IA** no chat com modo automático/manual e interruptores por grupos reais de capacidades; o modo manual bloqueia ferramentas no agente principal e nos especialistas.
+- Adicionado seletor de idioma Automático/Português/English e catálogo offline com 921 textos estáticos traduzidos para português; textos dinâmicos, nomes próprios e algumas mensagens técnicas ainda podem permanecer em inglês.
+- Corrigidos pontos de overflow em retrato no hub: chips de modo/autonomia/idioma, ações SSH, escopos de memória, modo de tarefas e abas do IDE agora podem rolar horizontalmente; campos ITPM/TPM/RPM/RPD ficam empilhados em largura total.
+
+## [3.0.0] - 2026-11-30
+
+### Inteligência coletiva
+- Adicionada orquestração coletiva real (`agent_orchestrate`): avalia complexidade, seleciona especialistas habilitados dentro do limite do aparelho, recupera memória coletiva relevante, executa rodadas paralelas limitadas, faz revisão independente, executa no máximo uma rodada de autocorreção/verificação e persiste estratégias ou falhas para execuções futuras.
+- Adicionado roteamento adaptativo de esforço/latência por complexidade da tarefa e por especialista; overrides de provedor/modelo por tarefa e por perfil continuam disponíveis.
+- `agent_delegate` agora aceita overrides opcionais de provedor/modelo/complexidade por tarefa delegada.
+- Adicionado benchmark operacional (`agent_team_benchmark`) comparando um agente individual contra equipe coletiva na mesma tarefa real fornecida pelo usuário, com pontuação determinística por evidências/palavras exigidas, latência, delta de tokens e tamanho da saída; exige confirmação por consumir API.
+- Memória operacional coletiva agora registra episódios, estratégias bem-sucedidas e padrões de falha da orquestração em escopo persistente, sem enviar memórias inteiras desnecessariamente aos modelos.
+- Planos de codificação (`CodingSessionEngine`) passaram a persistir estado em disco, preservando etapas, falhas consecutivas, assinatura de erro e verificações após encerramento do processo.
+- Adicionados níveis de autonomia Supervisionado/Equilibrado/Prolongado na aba Status, alterando orçamento de etapas e instruções de checkpoint/recuperação sem desativar confirmações ou proteções.
+- Adicionada visão operacional inteligente (`vision_find`, `vision_verify`, `vision_digest`) para localizar elementos, verificar resultado de ações e orientar navegação Android com menos tokens que uma árvore completa.
+- O prompt operacional agora prefere orquestração coletiva em trabalho substancial e verificação visual concisa antes de declarar sucesso.
+
+### Limitações honestas mantidas
+A pontuação do benchmark é comparativa e determinística, não uma medida universal de inteligência. A seleção automática escolhe agentes e esforço/latência; provedores/modelos específicos continuam dependentes de configuração, disponibilidade e overrides. A visão continua limitada pelas regras do Android e não promete controle com tela bloqueada. O aprendizado operacional usa memória lexical/vetorial hashing local, não treinamento ou fine-tuning de modelos.
+
+## [2.0.1] - 2026-11-29
+
+### Correção urgente de excesso de ferramentas
+- Corrigido o erro `'tools': maximum number of items is 128` em provedores compatíveis com OpenAI: as requisições não enviam mais simultaneamente todo o registro de ferramentas nativas, MCP, plugins e agentes.
+- Adicionada seleção dinâmica por tarefa, sem truncamento simples nos primeiros 128 itens: ferramentas centrais e ferramentas relevantes ao contexto são priorizadas e deduplicadas.
+- Adicionada ferramenta interna `search_tools`, permitindo descobrir e ativar ferramentas adicionais durante a execução, inclusive ferramentas MCP carregadas sob demanda.
+- Servidores MCP habilitados agora são conectados sob demanda por consulta/contexto em vez de serem todos consultados no início de cada execução; servidores desativados ou indisponíveis continuam excluídos.
+- Implementados limites configuráveis por provedor/modelo, com teto rígido de 128 para o provedor compatível com OpenAI, e reprocessamento controlado reduzindo o orçamento quando o provedor rejeita excesso de ferramentas.
+- Especialistas multiagentes passaram a ter seleção independente de ferramentas, descoberta dinâmica e retry de excesso por especialista.
+- Adicionado diagnóstico na aba Status mostrando ferramentas registradas, selecionadas e limite efetivamente usado, além de configuração acessível do limite do provedor/modelo atual.
+- Adicionados testes com mais de 128 ferramentas registradas cobrindo conversa simples, visão, programação, MCP, multiagentes, deduplicação, descoberta e respeito ao limite.
+
+## [2.0.0] - 2026-11-29
+
+### Advanced autonomous AI platform
+- Real multi-agent delegation with per-agent provider/model/instructions/token/cost limits, bounded concurrency, file locks, exclusive visual-control mutex, dynamic custom agents, and visual Android specialist support architecture.
+- Persistent advanced background automation with checkpoints, recovery, pause/resume/cancel, priorities, dependencies, initial delay, and recurrence.
+- SSH remote computers through Termux OpenSSH: strict SHA256 host-key pinning, key-only authentication, remote execution, monitoring, SCP transfer, persistent file-queue workers, and bounded batch execution across 2-4 servers.
+- Android diagnostics, adb/logcat helpers, honest Shizuku detection, offline ML Kit OCR, isolated WebView browser automation, and deterministic static project security scanning.
+- Offline semantic scoped memory and persistent selective source-code indexing using deterministic local hashing embeddings (explicitly not neural transformer embeddings).
+- Integrated IDE improvements: backups, syntax validation, in-file search, lightweight syntax highlighting, and basic multi-tab editing.
+- Local/offline model runtime management through Termux Ollama/llama.cpp plus provider fallback opt-in and explicit user-confirmed model benchmarking.
+- Plugin system with validated declarative JSON tools and a trusted catalog of 10 starter extensions.
+- Real document generation: Markdown, HTML, CSV, minimal OOXML DOCX/XLSX/PPTX, and simple PDF.
+- Authenticated loopback local API, operational web panel, inbound agent webhooks, signed outbound webhooks with bounded durable retry queue, task pause/cancel endpoints, agents/security endpoints.
+- Minecraft Bedrock/native mod scaffolding, CMake build command, `.mcaddon` packaging requiring compiled `.so`, and honest LeviLauncher native-library evidence inspection.
+- Setup assistant, operational modes, grouped hub navigation, global feature search, PT-BR/EN main hub controls, API usage summary, audit/security center.
+- Security hardening: prompt-injection sanitization, secret redaction, confirmation gates for risky operations, scoped storage enforcement, symlink/zip protections, Android Keystore credential storage.
+
+### Honest limitations retained
+No root requirement; no false promise of locked-screen visual control. Shizuku direct IPC, full LSP/debugger, neural embeddings, guaranteed LeviLauncher ABI compatibility, distributed consensus workers, wake-word/continuous voice, and complete PT-BR coverage remain documented limitations or future enhancements. Physical Galaxy A54/Termux validation is still required for device-specific behavior.
+
+## [1.0.0] - 2026-11-29
+
+### Identity & Coexistence
+- Separate `applicationId` (`com.phoneuse.advanced`), `versionCode = 100`, `versionName = "1.0.0"`, allowing installation side-by-side with the original `com.phoneuse` v0.0.8 app.
+- Preserved original MIT license, credits, UI, AccessibilityService, providers, routines, widgets, and 1,500+ upstream unit tests.
+
+### Direct Termux Integration (No Root)
+- Added `TermuxCommandBridge` (`http://127.0.0.1:18765` authenticated loopback bridge + `com.termux.RUN_COMMAND` fallback via `TermuxResultReceiver`).
+- Added `TermuxRiskClassifier` with confirmation gating for destructive commands and package installs, plus `TermuxModule` (`termux_exec`, `termux_processes`, `termux_process_logs`, `termux_cancel`, `termux_status`).
+
+### Universal MCP Client & Termux MCP Server
+- Upgraded `McpClient`, `McpServer`, and `Connectors` with legacy SSE fallback, authenticated `http://localhost` / `http://127.0.0.1` support, per-server timeouts, custom headers, and built-in `TERMUX` MCP preset.
+- Built zero-dependency Python 3 `termux-mcp-server/` (`server.py`, `install.sh`, `test_server.py`, `README.md`) exposing 12 tools (shell, files, search, git, tests) strictly bound to `127.0.0.1` with Bearer token auth.
+
+### Advanced File System & Autonomous Coding Environment
+- Added `AdvancedFileTools` & `AdvancedFileModule` (15 tools: multi-file read, line-ranged read, edit, multi-edit, regex grep, symbol search, diff, unified patch, zip/unzip with Zip-Slip protection, project analysis, backups/restore, syntax validation).
+- Added `ProjectWorkspaceStore`, `CodingSessionEngine`, and `CodingModule` (plan tracking, infinite-loop guard, build/test completion gate, Minecraft Bedrock add-on scaffolding & `.mcaddon` packaging).
+
+### Full GitHub Integration & Cloud Compilation
+- Added `GitHubClient` (official REST API v3) and `GitHubModule` (12 tools: repos, branches, file read/commit, compare, PRs, issues, GitHub Actions runs/trigger/job logs/artifact download).
+- Updated `.github/workflows/ci.yml` to upload `OpenPhoneUse-Advanced-debug-apk`.
+
+### Persistent Background Execution
+- Added `AutonomousTaskService` (`foregroundServiceType="dataSync"`), `BackgroundTaskWorker` (WorkManager recovery), `BackgroundTaskStore`, and `BackgroundTaskModule`.
+- Explicitly separates `HEADLESS` (runs with screen off) from `UI_DEPENDENT` (pauses safely to `WAITING_SCREEN_UNLOCK`), with battery guard (<10%), network recovery, checkpoints, and crash recovery.
+
+### Multi-Agent Architecture & Scoped Memory
+- Added `MultiAgentCoordinator` with 7 specialist agents (Supervisor, Programador, Pesquisador, Revisor, Testador, Executor, Especialista Android), Single-Agent cost-saving mode, concurrency limit tuned for Galaxy A54 ARM64, per-file edit locks, and exclusive AccessibilityService visual mutex.
+- Added `ScopedMemoryStore` (Global, Project, Agent, Decisions, Solved Issues) with selective keyword retrieval and JSON export/import.
+
+### UI Hub & Security
+- Added `AdvancedHubScreen` (7 live Compose tabs accessible from the navigation drawer: Projects, Termux, Background, Agents, GitHub, Memory, Security).
+- Added `SecretRedactor`, `PromptInjectionGuard`, and `AuditLogStore` with Android Keystore (`SecretBox`) secret storage.

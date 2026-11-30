@@ -1,0 +1,432 @@
+package com.phoneuse.termux
+
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+
+/**
+ * Direct communication bridge between OpenPhoneUse Advanced and Termux (no root required).
+ *
+ * Supports two authorized transports:
+ * 1. Authenticated localhost HTTP bridge (`127.0.0.1:18765`, Bearer token in SecretBox) — full stdout/stderr/exitCode,
+ *    background processes, live log tailing, cancellation, and multiple concurrent tasks.
+ * 2. Official Termux `com.termux.RUN_COMMAND` Intent API with `PendingIntent` result callback — works even when the
+ *    local HTTP bridge daemon is not running yet.
+ */
+class TermuxCommandBridge(
+    private val context: Context?,
+    private val http: OkHttpClient,
+    private val tokenProvider: suspend () -> String? = { null },
+    private val configProvider: suspend () -> TermuxBridgeConfig = { TermuxBridgeConfig() },
+) {
+    private val json = Json { ignoreUnknownKeys = true }
+
+    private val _history = MutableStateFlow<List<TermuxCommandResult>>(emptyList())
+    val history: StateFlow<List<TermuxCommandResult>> = _history.asStateFlow()
+
+    private val _processes = MutableStateFlow<List<TermuxProcessInfo>>(emptyList())
+    val processes: StateFlow<List<TermuxProcessInfo>> = _processes.asStateFlow()
+
+    suspend fun status(): TermuxStatus = withContext(Dispatchers.IO) {
+        val cfg = configProvider()
+        val installed = isTermuxInstalled()
+        val permGranted = hasRunCommandPermission()
+        val reachable = pingHttpBridge(cfg.bridgeUrl)
+        val active = if (reachable) listProcesses().count { it.running } else 0
+        TermuxStatus(
+            termuxInstalled = installed,
+            runCommandPermissionGranted = permGranted,
+            httpBridgeReachable = reachable,
+            httpBridgeUrl = cfg.bridgeUrl,
+            activeProcesses = active,
+        )
+    }
+
+    suspend fun execute(request: TermuxCommandRequest): TermuxCommandResult = withContext(Dispatchers.IO) {
+        val cfg = configProvider()
+        if (!cfg.enabled) {
+            return@withContext TermuxCommandResult(
+                id = UUID.randomUUID().toString().take(8),
+                command = request.command,
+                workingDir = request.workingDir,
+                exitCode = -1,
+                stdout = "",
+                stderr = "Termux integration is disabled in settings.",
+                transport = "disabled",
+            )
+        }
+        val clampedTimeout = request.timeoutMs.coerceIn(1_000L, TermuxCommandRequest.MAX_TIMEOUT_MS)
+        val effectiveRequest = request.copy(
+            workingDir = request.workingDir.ifBlank { cfg.defaultWorkingDir },
+            timeoutMs = clampedTimeout,
+        )
+
+        val result = when (cfg.mode) {
+            TermuxTransportMode.HTTP_BRIDGE -> executeViaHttp(cfg.bridgeUrl, effectiveRequest)
+            TermuxTransportMode.RUN_COMMAND_INTENT -> executeViaRunCommand(effectiveRequest)
+            TermuxTransportMode.AUTO -> {
+                if (pingHttpBridge(cfg.bridgeUrl)) {
+                    executeViaHttp(cfg.bridgeUrl, effectiveRequest)
+                } else {
+                    executeViaRunCommand(effectiveRequest)
+                }
+            }
+        }
+        recordHistory(result)
+        result
+    }
+
+    suspend fun listProcesses(): List<TermuxProcessInfo> = withContext(Dispatchers.IO) {
+        val cfg = configProvider()
+        val url = cfg.bridgeUrl.trimEnd('/') + "/processes"
+        val req = buildAuthedRequest(url).get().build()
+        try {
+            val client = http.newBuilder().callTimeout(5, TimeUnit.SECONDS).build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@withContext _processes.value
+                val body = resp.body.string()
+                val root = json.parseToJsonElement(body) as? JsonObject ?: return@withContext emptyList()
+                val arr = root["processes"] as? JsonArray ?: return@withContext emptyList()
+                val list = arr.mapNotNull { el ->
+                    val o = el as? JsonObject ?: return@mapNotNull null
+                    TermuxProcessInfo(
+                        id = o.str("id") ?: return@mapNotNull null,
+                        command = o.str("command").orEmpty(),
+                        workingDir = o.str("working_dir").orEmpty(),
+                        pid = (o["pid"] as? JsonPrimitive)?.intOrNull,
+                        running = (o["running"] as? JsonPrimitive)?.booleanOrNull == true,
+                        startedAtMs = (o["started_at_ms"] as? JsonPrimitive)?.longOrNull ?: 0L,
+                        exitCode = (o["exit_code"] as? JsonPrimitive)?.intOrNull,
+                    )
+                }
+                _processes.value = list
+                list
+            }
+        } catch (_: Exception) {
+            _processes.value
+        }
+    }
+
+    suspend fun getProcessLogs(processId: String, tailLines: Int = 200): String = withContext(Dispatchers.IO) {
+        val cfg = configProvider()
+        val url = "${cfg.bridgeUrl.trimEnd('/')}/processes/$processId/logs?tail=${tailLines.coerceIn(1, 2000)}"
+        val req = buildAuthedRequest(url).get().build()
+        try {
+            val client = http.newBuilder().callTimeout(10, TimeUnit.SECONDS).build()
+            client.newCall(req).execute().use { resp ->
+                val body = resp.body.string()
+                if (!resp.isSuccessful) return@withContext "ERROR (HTTP ${resp.code}): $body"
+                val obj = runCatching { json.parseToJsonElement(body) as? JsonObject }.getOrNull()
+                if (obj != null) {
+                    val running = (obj["running"] as? JsonPrimitive)?.booleanOrNull == true
+                    val exitCode = (obj["exit_code"] as? JsonPrimitive)?.intOrNull
+                    val stdout = obj.str("stdout").orEmpty()
+                    val stderr = obj.str("stderr").orEmpty()
+                    buildString {
+                        append("process: ").append(processId)
+                        append(" | status: ").append(if (running) "running" else "exited ($exitCode)")
+                        if (stdout.isNotBlank()) append("\n--- stdout ---\n").append(stdout)
+                        if (stderr.isNotBlank()) append("\n--- stderr ---\n").append(stderr)
+                    }
+                } else {
+                    body
+                }
+            }
+        } catch (e: Exception) {
+            "ERROR: ${e.message}"
+        }
+    }
+
+    suspend fun cancelProcess(processId: String): String = withContext(Dispatchers.IO) {
+        val cfg = configProvider()
+        val url = "${cfg.bridgeUrl.trimEnd('/')}/processes/$processId/cancel"
+        val req = buildAuthedRequest(url).post("{}".toRequestBody(JSON_MEDIA)).build()
+        try {
+            val client = http.newBuilder().callTimeout(10, TimeUnit.SECONDS).build()
+            client.newCall(req).execute().use { resp ->
+                val body = resp.body.string()
+                if (resp.isSuccessful) "Cancelled process $processId: $body"
+                else "ERROR (HTTP ${resp.code}): $body"
+            }
+        } catch (e: Exception) {
+            "ERROR: ${e.message}"
+        }
+    }
+
+    suspend fun pingHttpBridge(bridgeUrl: String? = null): Boolean = withContext(Dispatchers.IO) {
+        val url = (bridgeUrl ?: configProvider().bridgeUrl).trimEnd('/') + "/health"
+        if (!isLoopbackUrl(url)) return@withContext false
+        try {
+            val req = buildAuthedRequest(url).get().build()
+            val client = http.newBuilder()
+                .connectTimeout(1500, TimeUnit.MILLISECONDS)
+                .callTimeout(2500, TimeUnit.MILLISECONDS)
+                .build()
+            client.newCall(req).execute().use { it.isSuccessful }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private suspend fun executeViaHttp(bridgeUrl: String, request: TermuxCommandRequest): TermuxCommandResult {
+        val started = System.currentTimeMillis()
+        val id = UUID.randomUUID().toString().take(8)
+        if (!isLoopbackUrl(bridgeUrl)) {
+            return TermuxCommandResult(
+                id = id,
+                command = request.command,
+                workingDir = request.workingDir,
+                exitCode = -1,
+                stdout = "",
+                stderr = "Refused non-loopback Termux bridge URL ($bridgeUrl). Bridge must bind to 127.0.0.1 or localhost.",
+                transport = "http_bridge",
+            )
+        }
+        val payload = buildJsonObject {
+            put("id", id)
+            put("command", request.command)
+            put("working_dir", request.workingDir)
+            put("timeout_ms", request.timeoutMs)
+            put("background", request.background)
+            if (request.env.isNotEmpty()) {
+                putJsonObject("env") {
+                    request.env.forEach { (k, v) -> put(k, v) }
+                }
+            }
+        }
+        val req = buildAuthedRequest(bridgeUrl.trimEnd('/') + "/exec")
+            .post(payload.toString().toRequestBody(JSON_MEDIA))
+            .build()
+        val client = http.newBuilder()
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(request.timeoutMs + 5_000L, TimeUnit.MILLISECONDS)
+            .callTimeout(request.timeoutMs + 10_000L, TimeUnit.MILLISECONDS)
+            .build()
+        return try {
+            client.newCall(req).execute().use { resp ->
+                val body = resp.body.string()
+                val elapsed = System.currentTimeMillis() - started
+                if (!resp.isSuccessful) {
+                    return TermuxCommandResult(
+                        id = id,
+                        command = request.command,
+                        workingDir = request.workingDir,
+                        exitCode = resp.code,
+                        stdout = "",
+                        stderr = "Termux HTTP bridge error (HTTP ${resp.code}): $body",
+                        durationMs = elapsed,
+                        transport = "http_bridge",
+                    )
+                }
+                val obj = json.parseToJsonElement(body) as JsonObject
+                TermuxCommandResult(
+                    id = obj.str("id") ?: id,
+                    command = request.command,
+                    workingDir = obj.str("working_dir") ?: request.workingDir,
+                    exitCode = (obj["exit_code"] as? JsonPrimitive)?.intOrNull ?: 0,
+                    stdout = obj.str("stdout").orEmpty(),
+                    stderr = obj.str("stderr").orEmpty(),
+                    timedOut = (obj["timed_out"] as? JsonPrimitive)?.booleanOrNull == true,
+                    cancelled = (obj["cancelled"] as? JsonPrimitive)?.booleanOrNull == true,
+                    durationMs = (obj["duration_ms"] as? JsonPrimitive)?.longOrNull ?: elapsed,
+                    transport = "http_bridge",
+                    backgroundPid = (obj["pid"] as? JsonPrimitive)?.intOrNull,
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: IOException) {
+            TermuxCommandResult(
+                id = id,
+                command = request.command,
+                workingDir = request.workingDir,
+                exitCode = -1,
+                stdout = "",
+                stderr = "Failed to connect to Termux HTTP bridge at $bridgeUrl: ${e.message}",
+                durationMs = System.currentTimeMillis() - started,
+                transport = "http_bridge",
+            )
+        }
+    }
+
+    private suspend fun executeViaRunCommand(request: TermuxCommandRequest): TermuxCommandResult {
+        val id = UUID.randomUUID().toString().take(8)
+        val ctx = context ?: return TermuxCommandResult(
+            id = id,
+            command = request.command,
+            workingDir = request.workingDir,
+            exitCode = -1,
+            stdout = "",
+            stderr = "Android context unavailable for RUN_COMMAND intent.",
+            transport = "run_command_intent",
+        )
+        if (!isTermuxInstalled()) {
+            return TermuxCommandResult(
+                id = id,
+                command = request.command,
+                workingDir = request.workingDir,
+                exitCode = -1,
+                stdout = "",
+                stderr = "Termux (com.termux) is not installed on this device.",
+                transport = "run_command_intent",
+            )
+        }
+        if (!hasRunCommandPermission()) {
+            return TermuxCommandResult(
+                id = id,
+                command = request.command,
+                workingDir = request.workingDir,
+                exitCode = -1,
+                stdout = "",
+                stderr = "Permission com.termux.permission.RUN_COMMAND is not granted, and Termux HTTP bridge is not running. Grant RUN_COMMAND or start `termux-mcp` in Termux.",
+                transport = "run_command_intent",
+            )
+        }
+
+        val deferred = TermuxResultReceiver.register(id, request.command, request.workingDir)
+        val started = System.currentTimeMillis()
+        try {
+            val resultIntent = Intent(ctx, TermuxResultReceiver::class.java).apply {
+                action = TermuxResultReceiver.ACTION_RESULT
+                putExtra(TermuxResultReceiver.EXTRA_REQUEST_ID, id)
+            }
+            val flags = PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_UPDATE_CURRENT or
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
+            val pendingIntent = PendingIntent.getBroadcast(ctx, id.hashCode(), resultIntent, flags)
+
+            val shellCommand = if (request.env.isEmpty()) {
+                request.command
+            } else {
+                val exports = request.env.entries.joinToString(" ") { (k, v) ->
+                    val safeVal = v.replace("'", "'\\''")
+                    "$k='$safeVal'"
+                }
+                "$exports ${request.command}"
+            }
+
+            val intent = Intent(ACTION_RUN_COMMAND).apply {
+                setClassName(TERMUX_PACKAGE, TERMUX_RUN_COMMAND_SERVICE)
+                putExtra(EXTRA_COMMAND_PATH, TERMUX_BASH)
+                putExtra(EXTRA_ARGUMENTS, arrayOf("-lc", shellCommand))
+                putExtra(EXTRA_WORKDIR, request.workingDir)
+                putExtra(EXTRA_BACKGROUND, true)
+                putExtra(EXTRA_SESSION_ACTION, "0")
+                putExtra(EXTRA_PENDING_INTENT, pendingIntent)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                ctx.startForegroundService(intent)
+            } else {
+                ctx.startService(intent)
+            }
+
+            val received = withTimeoutOrNull(request.timeoutMs) { deferred.await() }
+            return received ?: TermuxCommandResult(
+                id = id,
+                command = request.command,
+                workingDir = request.workingDir,
+                exitCode = 124,
+                stdout = "",
+                stderr = "Termux RUN_COMMAND timed out after ${request.timeoutMs}ms. Ensure `allow-external-apps=true` is set in ~/.termux/termux.properties.",
+                timedOut = true,
+                durationMs = System.currentTimeMillis() - started,
+                transport = "run_command_intent",
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return TermuxCommandResult(
+                id = id,
+                command = request.command,
+                workingDir = request.workingDir,
+                exitCode = -1,
+                stdout = "",
+                stderr = "Termux RUN_COMMAND failed: ${e.message}",
+                durationMs = System.currentTimeMillis() - started,
+                transport = "run_command_intent",
+            )
+        } finally {
+            TermuxResultReceiver.unregister(id)
+        }
+    }
+
+    fun isTermuxInstalled(): Boolean {
+        val ctx = context ?: return false
+        return try {
+            ctx.packageManager.getPackageInfo(TERMUX_PACKAGE, 0)
+            true
+        } catch (_: PackageManager.NameNotFoundException) {
+            false
+        }
+    }
+
+    fun hasRunCommandPermission(): Boolean {
+        val ctx = context ?: return false
+        return ctx.checkSelfPermission(PERMISSION_RUN_COMMAND) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private suspend fun buildAuthedRequest(url: String): Request.Builder {
+        val builder = Request.Builder().url(url)
+        tokenProvider()?.takeIf { it.isNotBlank() }?.let {
+            builder.header("Authorization", "Bearer $it")
+        }
+        return builder
+    }
+
+    private fun recordHistory(result: TermuxCommandResult) {
+        _history.value = (_history.value + result).takeLast(MAX_HISTORY)
+    }
+
+    private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
+
+    companion object {
+        const val TERMUX_PACKAGE = "com.termux"
+        const val TERMUX_RUN_COMMAND_SERVICE = "com.termux.app.RunCommandService"
+        const val TERMUX_BASH = "/data/data/com.termux/files/usr/bin/bash"
+        const val ACTION_RUN_COMMAND = "com.termux.RUN_COMMAND"
+        const val PERMISSION_RUN_COMMAND = "com.termux.permission.RUN_COMMAND"
+        const val EXTRA_COMMAND_PATH = "com.termux.RUN_COMMAND_PATH"
+        const val EXTRA_ARGUMENTS = "com.termux.RUN_COMMAND_ARGUMENTS"
+        const val EXTRA_WORKDIR = "com.termux.RUN_COMMAND_WORKDIR"
+        const val EXTRA_BACKGROUND = "com.termux.RUN_COMMAND_BACKGROUND"
+        const val EXTRA_SESSION_ACTION = "com.termux.RUN_COMMAND_SESSION_ACTION"
+        const val EXTRA_PENDING_INTENT = "com.termux.RUN_COMMAND_PENDING_INTENT"
+
+        private const val MAX_HISTORY = 100
+        private val JSON_MEDIA = "application/json".toMediaType()
+
+        fun isLoopbackUrl(url: String): Boolean {
+            val lower = url.trim().lowercase()
+            return lower.startsWith("http://127.0.0.1:") ||
+                lower.startsWith("http://localhost:") ||
+                lower == "http://127.0.0.1" ||
+                lower == "http://localhost"
+        }
+    }
+}

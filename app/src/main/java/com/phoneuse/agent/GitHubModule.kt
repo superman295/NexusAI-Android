@@ -1,0 +1,299 @@
+package com.phoneuse.agent
+
+import com.phoneuse.github.GitHubClient
+import com.phoneuse.model.ToolSpec
+import com.phoneuse.risk.RiskCategory
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import java.io.File
+
+/**
+ * Exposes full GitHub REST API v3 & GitHub Actions cloud compilation workflows as native agent tools.
+ */
+internal class GitHubModule(
+    private val client: GitHubClient,
+    private val artifactsDir: File,
+    private val gate: UserGate,
+) : ToolModule {
+    override val specs: List<ToolSpec> get() = SPECS
+
+    override suspend fun run(name: String, args: JsonObject, context: ToolContext): ToolResult {
+        return try {
+            when (name) {
+                "github_list_repos" -> {
+                    val repos = client.listRepos(args.int("per_page") ?: 20)
+                    if (repos.isEmpty()) ok("No repositories found.")
+                    else ok(repos.joinToString("\n") { "${it.fullName} [${if (it.isPrivate) "private" else "public"}] (${it.defaultBranch}) ${it.description}" })
+                }
+                "github_create_repo" -> {
+                    val repoName = args.requireStr("name")
+                    val desc = args.str("description") ?: ""
+                    val private = args.bool("private") ?: true
+                    val summary = "Create GitHub repository\nname: $repoName\nprivate: $private\ndescription: $desc"
+                    if (!gate.confirm(RiskCategory.CHANGE, summary)) declined() else {
+                        val repo = client.createRepo(repoName, desc, private)
+                        ok("Created repo ${repo.fullName}: ${repo.htmlUrl}")
+                    }
+                }
+                "github_create_branch" -> {
+                    val owner = args.requireStr("owner")
+                    val repo = args.requireStr("repo")
+                    val branch = args.requireStr("branch")
+                    val from = args.str("from_branch") ?: "main"
+                    val summary = "Create GitHub branch\nrepo: $owner/$repo\nbranch: $branch\nfrom: $from"
+                    if (!gate.confirm(RiskCategory.CHANGE, summary)) declined() else ok(client.createBranch(owner, repo, branch, from))
+                }
+                "github_get_file" -> {
+                    val (sha, content) = client.getFile(
+                        owner = args.requireStr("owner"),
+                        repo = args.requireStr("repo"),
+                        path = args.requireStr("path"),
+                        ref = args.str("ref"),
+                    )
+                    ok("sha=$sha\n---\n${content.take(24_000)}")
+                }
+                "github_put_file" -> {
+                    val owner = args.requireStr("owner")
+                    val repo = args.requireStr("repo")
+                    val path = args.requireStr("path")
+                    val content = args.requireStr("content")
+                    val message = args.requireStr("message")
+                    val branch = args.str("branch") ?: "main"
+                    val summary = "Write GitHub file\nrepo: $owner/$repo\nbranch: $branch\npath: $path\ncommit: $message\ncontent preview:\n${preview(content)}"
+                    if (!gate.confirm(RiskCategory.CHANGE, summary)) declined() else ok(
+                        client.putFile(owner, repo, path, content, message, branch, args.str("sha")),
+                    )
+                }
+                "github_compare" -> ok(
+                    client.compareRefs(
+                        owner = args.requireStr("owner"),
+                        repo = args.requireStr("repo"),
+                        base = args.requireStr("base"),
+                        head = args.requireStr("head"),
+                    ),
+                )
+                "github_create_pr" -> {
+                    val owner = args.requireStr("owner")
+                    val repo = args.requireStr("repo")
+                    val title = args.requireStr("title")
+                    val body = args.str("body") ?: ""
+                    val head = args.requireStr("head")
+                    val base = args.str("base") ?: "main"
+                    val summary = "Create GitHub pull request\nrepo: $owner/$repo\nhead: $head\nbase: $base\ntitle: $title\nbody preview:\n${preview(body, 1200)}"
+                    if (!gate.confirm(RiskCategory.SEND, summary)) declined() else ok(
+                        client.createPullRequest(owner, repo, title, body, head, base),
+                    )
+                }
+                "github_issues" -> {
+                    val action = args.str("action") ?: "list"
+                    val owner = args.requireStr("owner")
+                    val repo = args.requireStr("repo")
+                    if (action == "create") {
+                        val title = args.requireStr("title")
+                        val body = args.str("body") ?: ""
+                        val summary = "Create GitHub issue\nrepo: $owner/$repo\ntitle: $title\nbody preview:\n${preview(body, 1200)}"
+                        if (!gate.confirm(RiskCategory.SEND, summary)) declined() else ok(client.createIssue(owner, repo, title, body))
+                    } else {
+                        ok(client.listIssues(owner, repo, args.str("state") ?: "open"))
+                    }
+                }
+                "github_actions_runs" -> {
+                    val runs = client.listWorkflowRuns(args.requireStr("owner"), args.requireStr("repo"), args.int("per_page") ?: 10)
+                    if (runs.isEmpty()) ok("No workflow runs found.")
+                    else ok(runs.joinToString("\n") { "run=${it.id} ${it.name} [${it.status}/${it.conclusion ?: "-"}] branch=${it.branch} ${it.htmlUrl}" })
+                }
+                "github_actions_trigger" -> {
+                    val owner = args.requireStr("owner")
+                    val repo = args.requireStr("repo")
+                    val workflow = args.requireStr("workflow_file")
+                    val ref = args.str("ref") ?: "main"
+                    val summary = "Run GitHub Actions workflow\nrepo: $owner/$repo\nworkflow: $workflow\nref: $ref"
+                    if (!gate.confirm(RiskCategory.CHANGE, summary)) declined() else ok(client.triggerWorkflow(owner, repo, workflow, ref))
+                }
+                "github_actions_logs" -> {
+                    val owner = args.requireStr("owner")
+                    val repo = args.requireStr("repo")
+                    val jobId = args.str("job_id")?.toLongOrNull()
+                    val runId = args.str("run_id")?.toLongOrNull()
+                    when {
+                        jobId != null -> ok(client.getJobLogs(owner, repo, jobId))
+                        runId != null -> ok(client.getWorkflowJobs(owner, repo, runId))
+                        else -> fail("Provide run_id (to list jobs) or job_id (to fetch logs).")
+                    }
+                }
+                "github_actions_artifacts" -> {
+                    val owner = args.requireStr("owner")
+                    val repo = args.requireStr("repo")
+                    val artifactId = args.str("artifact_id")?.toLongOrNull()
+                    if (artifactId != null) {
+                        val destName = args.str("filename") ?: "artifact_$artifactId.zip"
+                        val dest = File(artifactsDir, destName)
+                        ok(client.downloadArtifact(owner, repo, artifactId, dest))
+                    } else {
+                        val runId = args.str("run_id")?.toLongOrNull() ?: return fail("run_id or artifact_id is required")
+                        val list = client.listArtifacts(owner, repo, runId)
+                        if (list.isEmpty()) ok("No artifacts for run $runId.")
+                        else ok(list.joinToString("\n") { "artifact=${it.id} name=${it.name} bytes=${it.sizeInBytes} expired=${it.expired}" })
+                    }
+                }
+                else -> fail("unknown tool $name")
+            }
+        } catch (e: Exception) {
+            fail(e.message ?: "GitHub request failed")
+        }
+    }
+
+    private fun ok(text: String) = ToolResult(text, null, null, null)
+    private fun declined() = ToolResult("DECLINED by user", null, null, null)
+    private fun fail(text: String) = ToolResult("ERROR: $text", null, null, null)
+    private fun preview(text: String, max: Int = 1600): String =
+        if (text.length <= max) text else text.take(max) + "\n… truncated ${text.length - max} characters"
+
+    companion object {
+        private fun boolProp(desc: String) = buildJsonObject {
+            put("type", JsonPrimitive("boolean"))
+            put("description", JsonPrimitive(desc))
+        }
+
+        private fun intProp(desc: String) = buildJsonObject {
+            put("type", JsonPrimitive("integer"))
+            put("description", JsonPrimitive(desc))
+        }
+
+        val SPECS: List<ToolSpec> = listOf(
+            ToolSpec(
+                "github_list_repos",
+                "List GitHub repositories accessible with the configured PAT.",
+                obj("per_page" to intProp("Max repos to list (default 20).")),
+            ),
+            ToolSpec(
+                "github_create_repo",
+                "Create a new GitHub repository.",
+                obj(
+                    "name" to str("Repository name."),
+                    "description" to str("Repository description."),
+                    "private" to boolProp("Private repo (default true)."),
+                    required = listOf("name"),
+                ),
+            ),
+            ToolSpec(
+                "github_create_branch",
+                "Create a new branch on a GitHub repository.",
+                obj(
+                    "owner" to str("Repo owner."),
+                    "repo" to str("Repo name."),
+                    "branch" to str("New branch name."),
+                    "from_branch" to str("Base branch (default main)."),
+                    required = listOf("owner", "repo", "branch"),
+                ),
+            ),
+            ToolSpec(
+                "github_get_file",
+                "Read a file directly from a GitHub repository.",
+                obj(
+                    "owner" to str("Repo owner."),
+                    "repo" to str("Repo name."),
+                    "path" to str("File path in repo."),
+                    "ref" to str("Optional branch/tag/SHA."),
+                    required = listOf("owner", "repo", "path"),
+                ),
+            ),
+            ToolSpec(
+                "github_put_file",
+                "Create or update a file and commit it directly to a GitHub branch.",
+                obj(
+                    "owner" to str("Repo owner."),
+                    "repo" to str("Repo name."),
+                    "path" to str("File path in repo."),
+                    "content" to str("Full file text content."),
+                    "message" to str("Commit message."),
+                    "branch" to str("Target branch (default main)."),
+                    "sha" to str("Optional existing file SHA."),
+                    required = listOf("owner", "repo", "path", "content", "message"),
+                ),
+            ),
+            ToolSpec(
+                "github_compare",
+                "Compare two GitHub refs (branches/tags/SHAs) and list changed files.",
+                obj(
+                    "owner" to str("Repo owner."),
+                    "repo" to str("Repo name."),
+                    "base" to str("Base ref."),
+                    "head" to str("Head ref."),
+                    required = listOf("owner", "repo", "base", "head"),
+                ),
+            ),
+            ToolSpec(
+                "github_create_pr",
+                "Open a GitHub Pull Request.",
+                obj(
+                    "owner" to str("Repo owner."),
+                    "repo" to str("Repo name."),
+                    "title" to str("PR title."),
+                    "body" to str("PR description."),
+                    "head" to str("Source branch."),
+                    "base" to str("Target branch (default main)."),
+                    required = listOf("owner", "repo", "title", "head"),
+                ),
+            ),
+            ToolSpec(
+                "github_issues",
+                "List or create GitHub issues.",
+                obj(
+                    "owner" to str("Repo owner."),
+                    "repo" to str("Repo name."),
+                    "action" to str("'list' (default) or 'create'."),
+                    "state" to str("Issue state filter (open/closed/all)."),
+                    "title" to str("Issue title (when action=create)."),
+                    "body" to str("Issue body (when action=create)."),
+                    required = listOf("owner", "repo"),
+                ),
+            ),
+            ToolSpec(
+                "github_actions_runs",
+                "List recent GitHub Actions workflow runs (cloud builds/tests).",
+                obj(
+                    "owner" to str("Repo owner."),
+                    "repo" to str("Repo name."),
+                    "per_page" to intProp("Max runs to list (default 10)."),
+                    required = listOf("owner", "repo"),
+                ),
+            ),
+            ToolSpec(
+                "github_actions_trigger",
+                "Trigger a GitHub Actions workflow_dispatch build in the cloud.",
+                obj(
+                    "owner" to str("Repo owner."),
+                    "repo" to str("Repo name."),
+                    "workflow_file" to str("Workflow filename, e.g. ci.yml."),
+                    "ref" to str("Branch/tag to build (default main)."),
+                    required = listOf("owner", "repo", "workflow_file"),
+                ),
+            ),
+            ToolSpec(
+                "github_actions_logs",
+                "Inspect GitHub Actions jobs for a run_id, or fetch raw build logs for a job_id.",
+                obj(
+                    "owner" to str("Repo owner."),
+                    "repo" to str("Repo name."),
+                    "run_id" to str("Workflow run ID to list jobs."),
+                    "job_id" to str("Job ID to download raw logs."),
+                    required = listOf("owner", "repo"),
+                ),
+            ),
+            ToolSpec(
+                "github_actions_artifacts",
+                "List artifacts for a run_id or download a specific artifact_id (e.g. compiled APK zip).",
+                obj(
+                    "owner" to str("Repo owner."),
+                    "repo" to str("Repo name."),
+                    "run_id" to str("Workflow run ID to list artifacts."),
+                    "artifact_id" to str("Artifact ID to download."),
+                    "filename" to str("Optional local filename for downloaded zip."),
+                    required = listOf("owner", "repo"),
+                ),
+            ),
+        )
+    }
+}

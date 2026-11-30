@@ -1,0 +1,74 @@
+package com.phoneuse.agent
+
+import com.phoneuse.model.ToolSpec
+
+/** Dynamic, task-aware selection of registered tools; no functionality is removed from the executor. */
+object ToolSelection {
+
+    /** True only for small talk/greetings that need no device, memory, project or external capability. */
+    fun simpleConversation(query: String): Boolean {
+        val q = query.trim().lowercase().replace(Regex("[!¡?¿.,;:\\s]+"), " ").trim()
+        if (q.isEmpty() || q.length > 60) return false
+        val simple = setOf(
+            "oi", "ola", "olá", "oi tudo bem", "olá tudo bem", "tudo bem", "bom dia", "boa tarde", "boa noite",
+            "obrigado", "obrigada", "valeu", "hi", "hello", "hey", "good morning", "good afternoon", "good evening",
+            "thanks", "thank you", "how are you", "como vai", "como você está", "como voce esta",
+        )
+        return q in simple || q.startsWith("oi ") && q.length <= 20 || q.startsWith("olá ") && q.length <= 20
+    }
+    const val SEARCH_TOOL = "search_tools"
+
+    private val CORE = setOf(
+        "finish", "ask_user", "update_plan", "get_screen", "list_apps", "delegate", SEARCH_TOOL,
+        "remember", "agent_list", "agent_delegate",
+    )
+
+    val searchSpec = ToolSpec(
+        SEARCH_TOOL,
+        "Discover and activate additional registered tools relevant to a need without sending every tool to the model. Use before saying a capability is unavailable. Returns activated tool names and diagnostics.",
+        schema(required = listOf("query"), props = mapOf("query" to prop("string", "Capability or keywords needed, e.g. ssh, Minecraft, OCR, MCP server, browser, documents."))),
+    )
+
+    fun dedupe(specs: List<ToolSpec>): List<ToolSpec> = specs.distinctBy { it.name }
+
+    fun select(all: List<ToolSpec>, query: String, activated: Set<String>, maxTools: Int): List<ToolSpec> {
+        val unique = dedupe(all)
+        val limit = maxTools.coerceIn(16, 512)
+        val scored = unique.mapNotNull { spec ->
+            val score = score(spec, query) + if (spec.name in activated) 100 else 0
+            if (score > 0 || spec.name in CORE) spec to score else null
+        }.sortedWith(compareByDescending<Pair<ToolSpec, Int>> { it.second }.thenBy { it.first.name })
+        val chosen = LinkedHashMap<String, ToolSpec>()
+        for (spec in unique) if (spec.name in CORE && chosen.size < limit) chosen[spec.name] = spec
+        for ((spec, _) in scored) {
+            if (chosen.size >= limit) break
+            chosen[spec.name] = spec
+        }
+        return chosen.values.toList()
+    }
+
+    fun matches(all: List<ToolSpec>, query: String, maxResults: Int = 24): List<Pair<ToolSpec, Int>> =
+        dedupe(all).mapNotNull { spec ->
+            val s = score(spec, query)
+            if (s > 0) spec to s else null
+        }.sortedWith(compareByDescending<Pair<ToolSpec, Int>> { it.second }.thenBy { it.first.name }).take(maxResults)
+
+    private fun score(spec: ToolSpec, query: String): Int {
+        val q = query.lowercase()
+        if (q.isBlank()) return 0
+        val name = spec.name.lowercase()
+        val text = (spec.name + " " + spec.description).lowercase()
+        var score = 0
+        for (token in q.split(Regex("[^\\p{L}\\p{N}_]+")).filter { it.length >= 3 }.distinct().take(20)) {
+            if (name.contains(token)) score += 8
+            else if (text.contains(token)) score += 3
+        }
+        for (part in name.split('_').filter { it.length >= 3 }) if (q.contains(part)) score += 7
+        return score
+    }
+
+    fun toolLimitError(message: String?): Boolean {
+        val m = message.orEmpty().lowercase()
+        return "tools" in m && ("maximum number" in m || "max" in m && "128" in m || "too many" in m)
+    }
+}
