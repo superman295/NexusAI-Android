@@ -237,8 +237,8 @@ fun DrawerContent(
                     .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(tr("Advanced Hub", "어드밴스드 허브", "Central avançada"), Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.text)
-                Text("3.0", fontSize = 12.sp, color = c.textSub, style = com.nexusai.ui.theme.MonoStyle)
+                Text(tr("NEXUS Workspace", "NEXUS 워크스페이스", "Espaço NEXUS"), Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.text)
+                Text("pro", fontSize = 12.sp, color = c.textSub, style = com.nexusai.ui.theme.MonoStyle)
             }
         }
 

@@ -85,11 +85,12 @@ private enum class HubTab(val en: String, val pt: String) {
 
 
 private enum class HubSection(val en: String, val pt: String, val tabs: List<HubTab>) {
-    OVERVIEW("Overview", "Visão geral", listOf(HubTab.STATUS, HubTab.SETUP)),
-    CREATE("Create", "Criar", listOf(HubTab.PROJECTS, HubTab.IDE, HubTab.GITHUB)),
-    AUTOMATE("Automate", "Automatizar", listOf(HubTab.TERMUX, HubTab.REMOTE, HubTab.BACKGROUND, HubTab.AGENTS)),
-    EXTEND("Extend", "Expandir", listOf(HubTab.PLUGINS, HubTab.API, HubTab.MEMORY)),
-    SYSTEM("System", "Sistema", listOf(HubTab.SECURITY)),
+    PROJECTS("Projects", "Projetos", listOf(HubTab.PROJECTS, HubTab.IDE, HubTab.GITHUB)),
+    AGENTS("Agents", "Agentes", listOf(HubTab.AGENTS)),
+    AUTOMATIONS("Automations", "Automações", listOf(HubTab.TERMUX, HubTab.REMOTE, HubTab.BACKGROUND)),
+    CONNECTIONS("Connections", "Conexões", listOf(HubTab.SETUP, HubTab.PLUGINS, HubTab.API)),
+    MEMORY("Memory", "Memória", listOf(HubTab.MEMORY)),
+    SETTINGS("Settings", "Configurações", listOf(HubTab.STATUS, HubTab.SECURITY)),
     ;
 
     fun label(): String = hubTr(en, pt)
@@ -117,22 +118,22 @@ private data class HubFeature(
 )
 
 private val HUB_FEATURES = listOf(
-    HubFeature(HubSection.OVERVIEW, HubTab.STATUS, "Status diagnostics execution mode API usage", "Status diagnóstico modo de execução consumo de API", "connected permissions errors test repair model cost"),
-    HubFeature(HubSection.OVERVIEW, HubTab.SETUP, "Automatic setup assistant", "Assistente automático de configuração", "termux accessibility github mcp api permissions"),
-    HubFeature(HubSection.CREATE, HubTab.PROJECTS, "Projects checkpoints coding plans", "Projetos checkpoints planos de código", "analyze build test verify minecraft"),
-    HubFeature(HubSection.CREATE, HubTab.IDE, "Static project security audit", "Auditoria estática de segurança do projeto", "hardcoded secrets shell eval weak crypto http exported permissions scan"),
-    HubFeature(HubSection.CREATE, HubTab.IDE, "Offline semantic code index retrieval", "Índice semântico offline de código recuperação", "source chunks embeddings search tokens project dependencies"),
-    HubFeature(HubSection.CREATE, HubTab.IDE, "Code editor files syntax validation", "Editor de código arquivos validação de sintaxe", "write read edit backup json xml project multi tabs syntax highlighting find"),
-    HubFeature(HubSection.CREATE, HubTab.GITHUB, "GitHub repositories pull requests actions artifacts", "GitHub repositórios pull requests actions artefatos", "cloud build workflow issue commit branch"),
-    HubFeature(HubSection.AUTOMATE, HubTab.TERMUX, "Termux terminal processes commands", "Termux terminal processos comandos", "shell python compile install cancel stdout stderr"),
-    HubFeature(HubSection.AUTOMATE, HubTab.REMOTE, "SSH remote computers worker scp monitoring", "SSH computadores remotos worker scp monitoramento", "server vps upload download cpu ram disk persistent"),
-    HubFeature(HubSection.AUTOMATE, HubTab.BACKGROUND, "Persistent autonomous background tasks", "Tarefas autônomas persistentes em segundo plano", "queue checkpoints pause resume cancel battery network"),
-    HubFeature(HubSection.AUTOMATE, HubTab.AGENTS, "Multiagent profiles delegation cost limits", "Perfis multiagente delegação limites de custo", "supervisor programmer researcher reviewer tester android visual"),
-    HubFeature(HubSection.EXTEND, HubTab.PLUGINS, "Advanced Extensions plugin catalog", "Catálogo de extensões Advanced Extensions", "install manifest minecraft android remote web data local ai security database document browser"),
-    HubFeature(HubSection.AUTOMATE, HubTab.TERMUX, "Isolated browser automation WebView", "Automação isolada de navegador WebView", "browser web page click fill extract links no chrome cookies"),
-    HubFeature(HubSection.EXTEND, HubTab.API, "Local API webhooks web panel tasks agents security", "API local webhooks painel web tarefas agentes segurança", "token pause cancel progress external automation"),
-    HubFeature(HubSection.EXTEND, HubTab.MEMORY, "Semantic scoped memory search edit export", "Memória semântica por escopo pesquisa edição exportação", "episodic procedural embeddings project agent decisions"),
-    HubFeature(HubSection.SYSTEM, HubTab.SECURITY, "Security audit keystore permissions", "Segurança auditoria keystore permissões", "logs secrets prompt injection confirmations"),
+    HubFeature(HubSection.SETTINGS, HubTab.STATUS, "Status diagnostics execution mode API usage", "Status diagnóstico modo de execução consumo de API", "connected permissions errors test repair model cost"),
+    HubFeature(HubSection.SETTINGS, HubTab.SETUP, "Automatic setup assistant", "Assistente automático de configuração", "termux accessibility github mcp api permissions"),
+    HubFeature(HubSection.PROJECTS, HubTab.PROJECTS, "Projects checkpoints coding plans", "Projetos checkpoints planos de código", "analyze build test verify minecraft"),
+    HubFeature(HubSection.PROJECTS, HubTab.IDE, "Static project security audit", "Auditoria estática de segurança do projeto", "hardcoded secrets shell eval weak crypto http exported permissions scan"),
+    HubFeature(HubSection.PROJECTS, HubTab.IDE, "Offline semantic code index retrieval", "Índice semântico offline de código recuperação", "source chunks embeddings search tokens project dependencies"),
+    HubFeature(HubSection.PROJECTS, HubTab.IDE, "Code editor files syntax validation", "Editor de código arquivos validação de sintaxe", "write read edit backup json xml project multi tabs syntax highlighting find"),
+    HubFeature(HubSection.PROJECTS, HubTab.GITHUB, "GitHub repositories pull requests actions artifacts", "GitHub repositórios pull requests actions artefatos", "cloud build workflow issue commit branch"),
+    HubFeature(HubSection.AUTOMATIONS, HubTab.TERMUX, "Termux terminal processes commands", "Termux terminal processos comandos", "shell python compile install cancel stdout stderr"),
+    HubFeature(HubSection.AUTOMATIONS, HubTab.REMOTE, "SSH remote computers worker scp monitoring", "SSH computadores remotos worker scp monitoramento", "server vps upload download cpu ram disk persistent"),
+    HubFeature(HubSection.AUTOMATIONS, HubTab.BACKGROUND, "Persistent autonomous background tasks", "Tarefas autônomas persistentes em segundo plano", "queue checkpoints pause resume cancel battery network"),
+    HubFeature(HubSection.AUTOMATIONS, HubTab.AGENTS, "Multiagent profiles delegation cost limits", "Perfis multiagente delegação limites de custo", "supervisor programmer researcher reviewer tester android visual"),
+    HubFeature(HubSection.CONNECTIONS, HubTab.PLUGINS, "Advanced Extensions plugin catalog", "Catálogo de extensões Advanced Extensions", "install manifest minecraft android remote web data local ai security database document browser"),
+    HubFeature(HubSection.AUTOMATIONS, HubTab.TERMUX, "Isolated browser automation WebView", "Automação isolada de navegador WebView", "browser web page click fill extract links no chrome cookies"),
+    HubFeature(HubSection.CONNECTIONS, HubTab.API, "Local API webhooks web panel tasks agents security", "API local webhooks painel web tarefas agentes segurança", "token pause cancel progress external automation"),
+    HubFeature(HubSection.MEMORY, HubTab.MEMORY, "Semantic scoped memory search edit export", "Memória semântica por escopo pesquisa edição exportação", "episodic procedural embeddings project agent decisions"),
+    HubFeature(HubSection.SETTINGS, HubTab.SECURITY, "Security audit keystore permissions", "Segurança auditoria keystore permissões", "logs secrets prompt injection confirmations"),
 )
 
 /**
