@@ -18,7 +18,7 @@
 | Multiagent runtime files | present | removed | backup tag vs current tree |
 | Active multiagent tools | `agent_orchestrate`, `agent_delegate`, `agent_team_benchmark`, agent management | none | registry/modules removed |
 | Intelligence modes | 7 legacy broad modes, including multiagent/development/autonomous | 9 focused modes including Auto/manual selection | `IntelligenceModes.kt` |
-| 2.0.0 APK size | 18,471,412 bytes | measured after release build below | local artifact |
+| 2.0.0 APK size | 18,471,412 bytes | 18422260 bytes | local artifact |
 | Delegation/helper model | fast helper could receive delegated work | disabled; one selected model executes | `AgentRunner.kt` |
 | Tool selection | dynamic >128-cap system | preserved + mode-specific ranking hints | `ToolExecutor.kt` tests |
 
@@ -30,3 +30,12 @@ Runtime comparison requiring the same real model/provider (time to first token, 
 - Real provider authentication, rate limits, streaming TTFT and model switching with user credentials.
 - Real Termux installation/RUN_COMMAND permission, MCP servers, SSH servers, GitHub token and local AI backends.
 - LeviLauncher/Preloader SDK compatibility with the actual SDK/ABI; the app intentionally does not invent undocumented symbols or contracts.
+
+## Final artifact
+
+- APK: 
+- Size: 18422260 bytes
+- SHA-256: 
+- versionCode/versionName: 3 / 3.0.0
+- V2 signer certificate SHA-256: 
+-  and : successful.

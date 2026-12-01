@@ -63,3 +63,5 @@
 - Physical validation on a Galaxy A54 with real Termux, providers, SSH, MCP, Shizuku/ADB and LeviLauncher credentials has not been performed in this environment.
 - Android/OEM battery policy can still delay or stop background execution; no restriction is bypassed.
 - Local AI requires a user-installed OpenAI-compatible local server; no large offline model is bundled.
+
+Final 3.0.0 validation: 1,347 unit tests passed (0 failures/errors, 1 skipped); lintRelease and signed assembleRelease passed; JS/C++ fixtures validated; generic ARM64 ELF compiled and inspected. APK SHA-256 .
