@@ -10,6 +10,8 @@ enum class AgentRole(val id: String, val displayName: String, val requiresUiCont
     REVIEWER("reviewer", "Revisor"),
     TESTER("tester", "Testador"),
     EXECUTOR("executor", "Executor"),
+    JAVASCRIPT_SPECIALIST("javascript_specialist", "Especialista JavaScript"),
+    CPP_SPECIALIST("cpp_specialist", "Especialista C/C++"),
     ANDROID_SPECIALIST("android_specialist", "Especialista Android", requiresUiControl = true),
 }
 
@@ -57,9 +59,25 @@ data class AgentMessage(
 )
 
 @Serializable
+data class AgentActivityEvent(
+    val id: String,
+    val agentId: String,
+    val kind: String, // queued, started, tool, model, completed, failed, message, substitution, file_lock
+    val title: String,
+    val detail: String = "",
+    val toolName: String = "",
+    val inputTokens: Int = 0,
+    val outputTokens: Int = 0,
+    val success: Boolean? = null,
+    val timestampMs: Long = 0L,
+)
+
+@Serializable
 data class MultiAgentSettings(
     val singleAgentMode: Boolean = false,
     val maxConcurrentAgents: Int = 3, // NEXUS supports one individual agent or up to three simultaneous specialists
+    /** When a specialist fails, one bounded substitution attempts to continue with the preserved task/error context. */
+    val autoSubstituteFailedAgents: Boolean = true,
     val profiles: List<AgentProfile> = defaultProfiles(),
 ) {
     companion object {
@@ -105,6 +123,20 @@ data class MultiAgentSettings(
                 name = "Executor",
                 instructions = "Execute Termux commands, manage background processes, invoke MCP servers, and operate GitHub workflows safely.",
                 allowedTools = listOf("termux_", "ssh_", "mcp__", "github_", "zip_", "unzip_", "bg_"),
+            ),
+            AgentProfile(
+                id = "javascript_specialist",
+                role = AgentRole.JAVASCRIPT_SPECIALIST,
+                name = "Especialista JavaScript",
+                instructions = "Implement and debug JavaScript/TypeScript/Node.js projects conservatively. Inspect package.json and existing scripts before inventing commands. Prefer node --check, npm test, npm run build and ESLint only when configured; report exact exit codes and do not invent undocumented APIs.",
+                allowedTools = listOf("read_", "write_", "edit_", "multi_edit", "grep_", "find_symbols", "diff_", "apply_patch", "validate_syntax", "analyze_project", "dev_", "termux_", "coding_verify_", "coding_check_"),
+            ),
+            AgentProfile(
+                id = "cpp_specialist",
+                role = AgentRole.CPP_SPECIALIST,
+                name = "Especialista C/C++",
+                instructions = "Implement and debug C/C++/CMake/ARM64 native code conservatively. Inspect CMakeLists, compiler output, ABI, symbols and crash evidence before changing code. Never invent LeviLauncher or Preloader SDK symbols; use only verified local documentation/source evidence.",
+                allowedTools = listOf("read_", "write_", "edit_", "multi_edit", "grep_", "find_symbols", "diff_", "apply_patch", "validate_syntax", "analyze_project", "dev_", "termux_", "coding_verify_", "coding_check_"),
             ),
         )
     }

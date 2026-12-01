@@ -148,9 +148,13 @@ class CollectiveOrchestrator(
         val research = Regex("research|pesquis|document|documentação|compare|analis|investig").containsMatchIn(objective.lowercase())
         val visual = Regex("screen|tela|android|app|aplicativo|clique|tap|visual").containsMatchIn(objective.lowercase())
         val execution = Regex("termux|ssh|command|comando|build|test|teste|github|workflow|arquivo|file").containsMatchIn(objective.lowercase())
+        val javascript = Regex("javascript|typescript|node\.js|nodejs|npm|eslint|react|react native").containsMatchIn(objective.lowercase())
+        val cpp = Regex("c\+\+|\bcpp\b|\bclang\b|cmake|android ndk|\babi\b|\.so\b|native mod|levi|preloader").containsMatchIn(objective.lowercase())
 
         if (complexity < 3) first(AgentRole.SUPERVISOR)?.let { out += it }
-        if (coding) first(AgentRole.PROGRAMMER)?.let { out += it }
+        if (javascript) first(AgentRole.JAVASCRIPT_SPECIALIST)?.let { out += it }
+        if (cpp) first(AgentRole.CPP_SPECIALIST)?.let { out += it }
+        if (coding && !javascript && !cpp) first(AgentRole.PROGRAMMER)?.let { out += it }
         if (research || complexity >= 5) first(AgentRole.RESEARCHER)?.let { out += it }
         if (execution || coding) first(AgentRole.EXECUTOR)?.let { out += it }
         if (visual) first(AgentRole.ANDROID_SPECIALIST)?.let { out += it }
@@ -179,6 +183,8 @@ class CollectiveOrchestrator(
         AgentRole.REVIEWER -> "Review solution"
         AgentRole.TESTER -> "Test and verify"
         AgentRole.EXECUTOR -> "Execute operational steps"
+        AgentRole.JAVASCRIPT_SPECIALIST -> "Implement or inspect JavaScript/TypeScript"
+        AgentRole.CPP_SPECIALIST -> "Implement or inspect C/C++ native code"
         AgentRole.ANDROID_SPECIALIST -> "Inspect Android/UI path"
     } + ": " + objective.take(42)
 

@@ -264,6 +264,8 @@ private fun StatusTab() {
     val economyMode by AppGraph.settings.economyMode.collectAsState(initial = false)
     val appLanguage by AppGraph.settings.appLanguage.collectAsState(initial = "auto")
     val shareConnection by AppGraph.settings.shareConnectionWithAgents.collectAsState(initial = true)
+    val activities by AppGraph.multiAgent.activity.collectAsState()
+    val agentMessages by AppGraph.multiAgent.messages.collectAsState()
     val tokenPanel by com.nexusai.model.TokenBudgetManager.panel.collectAsState()
     var itpmInput by remember { mutableStateOf("") }
     var tpmInput by remember { mutableStateOf("") }
@@ -751,6 +753,13 @@ private fun AgentsTab() {
                             onCheckedChange = { enabled -> scope.launch { AppGraph.multiAgent.setSingleAgentMode(enabled) } },
                         )
                     }
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Text(hubTr("Substitute failed agents once, preserving progress", "Substituir agentes com falha uma vez, preservando progresso"), modifier = Modifier.weight(1f))
+                        Switch(
+                            checked = cfg.autoSubstituteFailedAgents,
+                            onCheckedChange = { enabled -> scope.launch { AppGraph.multiAgent.setAutoSubstituteFailedAgents(enabled) } },
+                        )
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(hubTr("Max concurrent agents (A54 tuned): ${cfg.maxConcurrentAgents}", "Máximo de agentes simultâneos (ajustado ao A54): ${cfg.maxConcurrentAgents}"))
                     Text(hubTr("Complex chat tasks can use agent_orchestrate for automatic specialist selection, collective memory, independent review and bounded autocorrection. agent_team_benchmark compares one agent versus a team with real cost after confirmation.", "Tarefas complexas no chat podem usar agent_orchestrate para seleção automática de especialistas, memória coletiva, revisão independente e autocorreção limitada. agent_team_benchmark compara um agente com uma equipe usando custo real após confirmação."), style = MaterialTheme.typography.bodySmall)
@@ -758,6 +767,29 @@ private fun AgentsTab() {
                         OutlinedButton(onClick = { scope.launch { AppGraph.multiAgent.setMaxConcurrentAgents(cfg.maxConcurrentAgents - 1) } }) { Text("-") }
                         OutlinedButton(onClick = { scope.launch { AppGraph.multiAgent.setMaxConcurrentAgents(cfg.maxConcurrentAgents + 1) } }) { Text("+") }
                     }
+                }
+            }
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(hubTr("Real-time agent activity", "Atividade dos agentes em tempo real"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    if (activities.isEmpty()) {
+                        Text(hubTr("No delegated agent activity yet. Run agent_delegate or agent_orchestrate in chat.", "Ainda não há atividade delegada. Execute agent_delegate ou agent_orchestrate no chat."), style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        activities.take(12).forEach { event ->
+                            val status = when (event.success) { true -> "OK"; false -> "ERRO"; null -> "…" }
+                            Text("$status ${event.agentId} · ${event.kind} · ${event.title}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                            val bits = buildList {
+                                if (event.toolName.isNotBlank()) add("tool=${event.toolName}")
+                                if (event.inputTokens > 0 || event.outputTokens > 0) add("tokens=${event.inputTokens}/${event.outputTokens}")
+                            }.joinToString(" · ")
+                            if (bits.isNotBlank()) Text(bits, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
+                            if (event.detail.isNotBlank()) Text(event.detail.take(260), style = MaterialTheme.typography.labelSmall)
+                            HorizontalDivider()
+                        }
+                    }
+                    Text(hubTr("Direct messages: ${agentMessages.size} recorded. Use agent_messages / agent_activity tools for complete history.", "Mensagens diretas: ${agentMessages.size} registradas. Use as ferramentas agent_messages / agent_activity para o histórico completo."), style = MaterialTheme.typography.labelSmall)
                 }
             }
         }

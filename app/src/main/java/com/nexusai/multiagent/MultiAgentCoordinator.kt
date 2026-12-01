@@ -40,6 +40,10 @@ class MultiAgentCoordinator(
     private val _messages = MutableStateFlow<List<AgentMessage>>(emptyList())
     val messages: StateFlow<List<AgentMessage>> = _messages.asStateFlow()
 
+    /** In-memory real-time operational feed for the Agents panel. Persistent knowledge belongs in scoped memory. */
+    private val _activity = MutableStateFlow<List<AgentActivityEvent>>(emptyList())
+    val activity: StateFlow<List<AgentActivityEvent>> = _activity.asStateFlow()
+
     private var loaded = false
 
     suspend fun load(): MultiAgentSettings = stateMutex.withLock {
@@ -56,6 +60,12 @@ class MultiAgentCoordinator(
     suspend fun setMaxConcurrentAgents(max: Int) = stateMutex.withLock {
         ensureLoadedLocked()
         _settings.value = _settings.value.copy(maxConcurrentAgents = max.coerceIn(1, 3))
+        saveLocked()
+    }
+
+    suspend fun setAutoSubstituteFailedAgents(enabled: Boolean) = stateMutex.withLock {
+        ensureLoadedLocked()
+        _settings.value = _settings.value.copy(autoSubstituteFailedAgents = enabled)
         saveLocked()
     }
 
@@ -96,6 +106,38 @@ class MultiAgentCoordinator(
         _settings.value = _settings.value.copy(profiles = updated)
         if (out != null) saveLocked()
         out
+    }
+
+    /** Records a real-time operational event shown in the Agents panel. Events are bounded and device-local. */
+    fun recordActivity(
+        agentId: String,
+        kind: String,
+        title: String,
+        detail: String = "",
+        toolName: String = "",
+        inputTokens: Int = 0,
+        outputTokens: Int = 0,
+        success: Boolean? = null,
+    ) {
+        val event = AgentActivityEvent(
+            id = UUID.randomUUID().toString().take(10),
+            agentId = agentId,
+            kind = kind,
+            title = title.take(140),
+            detail = detail.take(1_200),
+            toolName = toolName,
+            inputTokens = inputTokens,
+            outputTokens = outputTokens,
+            success = success,
+            timestampMs = now(),
+        )
+        _activity.value = (listOf(event) + _activity.value).take(240)
+    }
+
+    /** Direct bounded agent-to-agent message channel; also appears in the real-time operational feed. */
+    fun sendAgentMessage(fromAgentId: String, toAgentId: String, title: String, content: String) {
+        recordMessage(fromAgentId, toAgentId, title, content)
+        recordActivity(fromAgentId, "message", title, "to=$toAgentId\n$content")
     }
 
     /** Checks if an agent profile is authorized to invoke a given tool name. */
@@ -145,6 +187,7 @@ class MultiAgentCoordinator(
                         ?: cfg.profiles.first()
 
                     recordMessage(task.fromAgentId, profile.id, task.title, task.prompt)
+                    recordActivity(profile.id, "started", task.title, task.prompt.take(500))
                     updateProfile(profile.id) { it.copy(state = AgentRunState.RUNNING, lastActionSummary = task.title) }
 
                     try {
@@ -157,14 +200,47 @@ class MultiAgentCoordinator(
                         }
                         updateProfile(profile.id) { it.copy(state = AgentRunState.COMPLETED, lastActionSummary = "Done: ${task.title}") }
                         recordMessage(profile.id, task.fromAgentId, "Result: ${task.title}", output.take(1000))
+                        recordActivity(profile.id, "completed", task.title, output.take(500), success = true)
                         DelegatedResult(profile.id, task.title, output, success = true)
                     } catch (e: CancellationException) {
                         updateProfile(profile.id) { it.copy(state = AgentRunState.IDLE, lastActionSummary = "Cancelled: ${task.title}") }
                         throw e
                     } catch (e: Exception) {
                         val err = e.message ?: "Agent execution failed"
+                        recordActivity(profile.id, "failed", task.title, err, success = false)
                         updateProfile(profile.id) { it.copy(state = AgentRunState.FAILED, lastActionSummary = "Failed: $err") }
-                        DelegatedResult(profile.id, task.title, err, success = false)
+
+                        val fallback = if (!cfg.singleAgentMode && cfg.autoSubstituteFailedAgents) {
+                            cfg.profiles.firstOrNull { it.enabled && it.id != profile.id && it.role == profile.role }
+                                ?: cfg.profiles.firstOrNull { it.enabled && it.id != profile.id && it.role == AgentRole.PROGRAMMER }
+                                ?: cfg.profiles.firstOrNull { it.enabled && it.id != profile.id && it.role == AgentRole.SUPERVISOR }
+                        } else null
+
+                        if (fallback == null) {
+                            DelegatedResult(profile.id, task.title, err, success = false)
+                        } else {
+                            recordActivity(profile.id, "substitution", task.title, "substitute=${fallback.id}; reason=$err")
+                            recordMessage(profile.id, fallback.id, "Substitution: ${task.title}", "Previous agent failed; continue preserving useful progress. Failure:\n$err")
+                            updateProfile(fallback.id) { it.copy(state = AgentRunState.RUNNING, lastActionSummary = "Substituting: ${task.title}") }
+                            val continuationPrompt = task.prompt + "\n\n# Substitution context\nThe previous agent '${profile.id}' failed. Preserve any useful completed work/checkpoints and continue from the evidence instead of restarting blindly. Failure report:\n" + err
+                            try {
+                                val output = withTaskFileLocks(task.targetFiles) {
+                                    executor(fallback, task.copy(prompt = continuationPrompt, title = task.title + " (substitution)"))
+                                }
+                                updateProfile(fallback.id) { it.copy(state = AgentRunState.COMPLETED, lastActionSummary = "Done after substitution: ${task.title}") }
+                                recordMessage(fallback.id, task.fromAgentId, "Substitution result: ${task.title}", output.take(1000))
+                                recordActivity(fallback.id, "completed", task.title, "substituted for ${profile.id}\n" + output.take(450), success = true)
+                                DelegatedResult(fallback.id, task.title, "Substituted for failed ${profile.id}.\n$output", success = true)
+                            } catch (fallbackError: CancellationException) {
+                                updateProfile(fallback.id) { it.copy(state = AgentRunState.IDLE, lastActionSummary = "Cancelled: ${task.title}") }
+                                throw fallbackError
+                            } catch (fallbackError: Exception) {
+                                val combined = "primary ${profile.id} failed: $err\nsubstitute ${fallback.id} failed: ${fallbackError.message ?: "Agent execution failed"}"
+                                updateProfile(fallback.id) { it.copy(state = AgentRunState.FAILED, lastActionSummary = "Failed after substitution: $err") }
+                                recordActivity(fallback.id, "failed", task.title, combined, success = false)
+                                DelegatedResult(fallback.id, task.title, combined, success = false)
+                            }
+                        }
                     }
                 }
             }

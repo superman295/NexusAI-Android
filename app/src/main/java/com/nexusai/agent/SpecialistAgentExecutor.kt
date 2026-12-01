@@ -19,6 +19,8 @@ import kotlinx.serialization.json.JsonObject
  * This is deliberately smaller than the main phone-use loop: specialists do not recurse into other agents, do not
  * control the screen, must use the tools allowed by their profile, and stop at token/step limits instead of looping.
  */
+private class SpecialistExecutionException(message: String) : Exception(message)
+
 class SpecialistAgentExecutor(
     private val modelFactory: suspend (AgentProfile, Int) -> ModelClient,
     private val moduleFactory: () -> List<ToolModule>,
@@ -54,7 +56,9 @@ class SpecialistAgentExecutor(
             )
         }
         val results = coordinator.dispatchTasks(tasks) { profile, task ->
-            executeOne(profile, task)
+            val output = executeOne(profile, task)
+            if (output.startsWith("ERROR:")) throw SpecialistExecutionException(output)
+            output
         }
         return results.joinToString("\n\n") { r ->
             "[${if (r.success) "OK" else "FAILED"}] ${r.agentId} — ${r.title}\n${r.output}"
@@ -116,6 +120,7 @@ class SpecialistAgentExecutor(
                         usage.outputTokens * profile.outputCostPerMillionUsd / 1_000_000.0
                 }
                 coordinator.updateProfile(profile.id) { it.copy(tokensUsedTotal = it.tokensUsedTotal + usage.inputTokens + usage.outputTokens) }
+                coordinator.recordActivity(profile.id, "model", task.title, "model usage in=${usage.inputTokens} out=${usage.outputTokens} cached=${usage.cachedTokens}", inputTokens = usage.inputTokens, outputTokens = usage.outputTokens)
             }
             if (tokensUsed > profile.maxTokensPerRun) {
                 return "ERROR: stopped at token limit for ${profile.id} ($tokensUsed/${profile.maxTokensPerRun} tokens). Last tool output:\n$lastToolOutput"
@@ -195,7 +200,16 @@ class SpecialistAgentExecutor(
             ToolResult("ERROR: ${e.message ?: "tool failed"}", null, null, null)
         }
         result.screen?.let { toolContext.currentScreen = it }
-        return PromptInjectionGuard.sanitizeUntrustedOutput(call.name, result.output).take(MAX_TOOL_OUTPUT_CHARS)
+        val sanitized = PromptInjectionGuard.sanitizeUntrustedOutput(call.name, result.output).take(MAX_TOOL_OUTPUT_CHARS)
+        coordinator.recordActivity(
+            profile.id,
+            "tool",
+            task.title,
+            sanitized.take(500),
+            toolName = call.name,
+            success = !sanitized.startsWith("ERROR:") && !sanitized.startsWith("DECLINED"),
+        )
+        return sanitized
     }
 
     private fun instructions(profile: AgentProfile): String = """
@@ -219,7 +233,7 @@ class SpecialistAgentExecutor(
     }
 
     companion object {
-        private const val MAX_DELEGATIONS = 4
+        private const val MAX_DELEGATIONS = 3
         private const val MAX_TOOL_OUTPUT_CHARS = 10_000
         private val WRITE_TOOLS = setOf(
             "write_file", "edit_file", "multi_edit", "apply_patch", "zip_files", "unzip_file", "restore_backup",

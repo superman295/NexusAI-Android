@@ -80,7 +80,7 @@ internal class MultiAgentAndMemoryModule(
                 "agent_create" -> {
                     val id = args.requireStr("agent_id").trim().lowercase()
                     val role = runCatching { AgentRole.valueOf(args.requireStr("role").uppercase()) }.getOrElse {
-                        return fail("role must be SUPERVISOR, PROGRAMMER, RESEARCHER, REVIEWER, TESTER, EXECUTOR, or ANDROID_SPECIALIST")
+                        return fail("role must be SUPERVISOR, PROGRAMMER, RESEARCHER, REVIEWER, TESTER, EXECUTOR, JAVASCRIPT_SPECIALIST, CPP_SPECIALIST, or ANDROID_SPECIALIST")
                     }
                     val allowed = args["allowed_tools"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty()
                     if (allowed.isEmpty()) return fail("allowed_tools must be a non-empty array; use exact tool names or prefixes deliberately")
@@ -105,6 +105,36 @@ internal class MultiAgentAndMemoryModule(
                     val id = args.requireStr("agent_id")
                     if (gate?.confirm(RiskCategory.DELETE, "Delete custom specialist agent '$id'? Built-in agents cannot be deleted.") == false) return declined()
                     if (coordinator.deleteProfile(id)) ok("Deleted custom agent $id.") else fail("Custom agent not found: $id")
+                }
+                "agent_send_message" -> {
+                    val from = args.requireStr("from_agent").trim().lowercase()
+                    val to = args.requireStr("to_agent").trim().lowercase()
+                    val title = args.requireStr("title").trim()
+                    val content = args.requireStr("content").trim()
+                    val cfg = coordinator.load()
+                    if (cfg.profiles.none { it.id == from }) return fail("unknown sender agent: $from")
+                    if (cfg.profiles.none { it.id == to }) return fail("unknown recipient agent: $to")
+                    coordinator.sendAgentMessage(from, to, title, content)
+                    memory.save(MemoryScope.AGENT, "Message $from → $to: $title", content, scopeId = to, tags = listOf("agent-message", from, to))
+                    ok("Message recorded from $from to $to and persisted in scoped agent memory.")
+                }
+                "agent_messages" -> {
+                    val agent = args.str("agent_id")?.trim()?.lowercase()
+                    val limit = (args.int("limit") ?: 20).coerceIn(1, 100)
+                    val list = coordinator.messages.value.filter { agent == null || it.fromAgentId == agent || it.toAgentId == agent }.takeLast(limit).reversed()
+                    if (list.isEmpty()) ok("No agent messages yet.") else ok(list.joinToString("
+
+") { m -> "[${m.timestampMs}] ${m.fromAgentId} → ${m.toAgentId}: ${m.taskTitle}
+${m.content}" })
+                }
+                "agent_activity" -> {
+                    val agent = args.str("agent_id")?.trim()?.lowercase()
+                    val limit = (args.int("limit") ?: 30).coerceIn(1, 120)
+                    val list = coordinator.activity.value.filter { agent == null || it.agentId == agent }.take(limit)
+                    if (list.isEmpty()) ok("No agent activity recorded yet.") else ok(list.joinToString("
+
+") { a -> "[${a.timestampMs}] ${a.agentId} ${a.kind} ${a.title} tool=${a.toolName.ifBlank { "-" }} tokens=${a.inputTokens}/${a.outputTokens} success=${a.success}
+${a.detail}" })
                 }
                 "scoped_memory_save" -> {
                     val scope = runCatching { MemoryScope.valueOf(args.requireStr("scope").uppercase()) }
@@ -178,7 +208,7 @@ internal class MultiAgentAndMemoryModule(
             ),
             ToolSpec(
                 "agent_delegate",
-                "Delegate one or more bounded tasks to real specialist agents. Tasks run with profile-filtered tools, bounded concurrency, token/step limits, and optional file locks. Prefer programmer/reviewer/tester/researcher/executor; android_specialist visual delegation uses the exclusive UI mutex when available.",
+                "Delegate one or more bounded tasks to real specialist agents. Tasks run with profile-filtered tools, bounded concurrency, token/step limits, and optional file locks. Prefer programmer/reviewer/tester/researcher/executor/javascript_specialist/cpp_specialist. NEXUS has no visual android delegation.",
                 obj(
                     "tasks" to arr(
                         obj(
@@ -202,7 +232,7 @@ internal class MultiAgentAndMemoryModule(
                 obj(
                     "agent_id" to str("Lowercase unique id, 3-41 chars."),
                     "name" to str("Display name."),
-                    "role" to str("SUPERVISOR, PROGRAMMER, RESEARCHER, REVIEWER, TESTER, EXECUTOR, or ANDROID_SPECIALIST."),
+                    "role" to str("SUPERVISOR, PROGRAMMER, RESEARCHER, REVIEWER, TESTER, EXECUTOR, JAVASCRIPT_SPECIALIST, CPP_SPECIALIST, or ANDROID_SPECIALIST."),
                     "instructions" to str("Bounded specialist instructions."),
                     "allowed_tools" to arr(str("Exact tool name or prefix."), "Explicit tool allowlist."),
                     "provider" to str("Optional provider override."),
@@ -213,6 +243,27 @@ internal class MultiAgentAndMemoryModule(
                 ),
             ),
             ToolSpec("agent_delete", "Delete a custom specialist agent after confirmation; built-ins can only be disabled.", obj("agent_id" to str("Custom agent id."), required = listOf("agent_id"))),
+            ToolSpec(
+                "agent_send_message",
+                "Record a direct bounded message from one configured agent to another and persist it in scoped agent memory. Use for explicit coordination/review notes; not a substitute for delegation.",
+                obj(
+                    "from_agent" to str("Sender agent id."),
+                    "to_agent" to str("Recipient agent id."),
+                    "title" to str("Message title."),
+                    "content" to str("Concise factual message, evidence or review note."),
+                    required = listOf("from_agent", "to_agent", "title", "content"),
+                ),
+            ),
+            ToolSpec(
+                "agent_messages",
+                "Read recent direct/delegation messages involving one agent or all agents.",
+                obj("agent_id" to str("Optional agent filter."), "limit" to intProp("Maximum messages, 1-100, default 20.")),
+            ),
+            ToolSpec(
+                "agent_activity",
+                "Read the real-time operational feed: starts, model usage, tools, results, errors, substitutions and messages per agent.",
+                obj("agent_id" to str("Optional agent filter."), "limit" to intProp("Maximum events, 1-120, default 30.")),
+            ),
             ToolSpec(
                 "scoped_memory_save",
                 "Save a structured memory entry scoped to GLOBAL, PROJECT, AGENT, DECISION, SOLVED_ISSUE, EPISODIC, or PROCEDURAL.",
