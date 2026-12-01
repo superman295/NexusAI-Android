@@ -10,7 +10,6 @@ import com.nexusai.chat.ChatRepository
 import com.nexusai.files.AdvancedFileTools
 import com.nexusai.github.GitHubClient
 import com.nexusai.memory.ScopedMemoryStore
-import com.nexusai.multiagent.MultiAgentCoordinator
 import com.nexusai.projects.CodingSessionEngine
 import com.nexusai.projects.ProjectWorkspaceStore
 import com.nexusai.plugins.PluginStore
@@ -46,6 +45,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
@@ -94,10 +94,6 @@ object AppGraph {
 
     /** Official GitHub REST API v3 & Actions client. */
     lateinit var github: GitHubClient
-        private set
-
-    /** Multi-agent coordinator (7 specialist agents, UI mutex, file locks). */
-    lateinit var multiAgent: MultiAgentCoordinator
         private set
 
     /** Scoped memory store (Global / Project / Agent / Decisions / Solved Issues). */
@@ -188,7 +184,9 @@ object AppGraph {
             settings.controlSpeed.catch { emit(ControlSpeed.NORMAL) }.collect { SettleSpeed.scale = it.waitScale }
         }
         http = OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
+            .connectionPool(ConnectionPool(12, 5, TimeUnit.MINUTES))
+            .retryOnConnectionFailure(true)
+            .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(120, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
             .callTimeout(180, TimeUnit.SECONDS)
@@ -232,7 +230,6 @@ object AppGraph {
             http = http,
             tokenProvider = { settings.readSecret(GitHubClient.SECRET_NAME) },
         )
-        multiAgent = MultiAgentCoordinator(File(advDir, "multi_agent.json"))
         scopedMemory = ScopedMemoryStore(File(advDir, "scoped_memory.json"))
         remoteServers = RemoteServerStore(File(advDir, "remote_servers.json"))
         pluginStore = PluginStore(File(advDir, "plugins.json"))

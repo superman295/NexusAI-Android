@@ -1,6 +1,5 @@
 package com.nexusai.app
 
-import com.nexusai.multiagent.MultiAgentSettings
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -16,12 +15,11 @@ class NexusScopeTest {
     }
 
     @Test
-    fun nexusDefaultTeamsAreHeadlessAndCappedAtThree() {
-        val profiles = MultiAgentSettings.defaultProfiles()
-        assertTrue(profiles.size <= 8)
-        assertTrue(profiles.none { it.role.requiresUiControl })
-        assertTrue(profiles.none { it.id == "android_specialist" })
-        assertTrue(MultiAgentSettings().maxConcurrentAgents in 1..3)
+    fun singleModelRegistryDoesNotOfferDelegationOrVisualControlModules() {
+        val registry = File("src/main/java/com/nexusai/agent/ToolRegistry.kt").readText()
+        assertFalse(registry.contains("MultiAgentAndMemoryModule"))
+        assertFalse(registry.contains("SpecialistAgentExecutor"))
+        assertFalse(registry.contains("d.screen"))
     }
 
     @Test

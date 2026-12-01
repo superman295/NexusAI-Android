@@ -1,3 +1,15 @@
+
+## 2026-12-01 — NEXUS 3.0 single-model restructure in progress/final validation
+
+- Active multiagent runtime removed: coordinator, specialist executor, orchestrator, team benchmark, per-agent tab/configuration and delegation are no longer part of the active agent path.
+- Backup preserved at tag `nexus-2.0.0-multiagent-backup`.
+- Real intelligence modes implemented in `IntelligenceModes.kt` with local Auto selection, mode-specific effort/web-search/step-budget/instructions/feature restrictions/tool-ranking hints, and a chat-visible selector.
+- Scoped memory retained for the single model through `ScopedMemoryModule`.
+- HTTP client pooling/reconnection improved; existing token/rate/cache/economy systems retained.
+- Accessibility setup is no longer part of the headless required setup. Legacy inactive visual classes may still exist for compatibility but are not registered as model tools.
+- Remaining external validation: physical Galaxy A54, real providers/accounts, real Termux/MCP/SSH/GitHub credentials, RAM/battery measurements and long-running background behavior.
+
+
 # NEXUS AI development status
 
 ## Current release

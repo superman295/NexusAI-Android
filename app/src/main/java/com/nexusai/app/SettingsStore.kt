@@ -30,7 +30,7 @@ enum class AuthMode { CHATGPT, API_KEY, CLAUDE, GROK, GEMINI, COMPATIBLE }
 enum class ReasoningEffort { LOW, MEDIUM, HIGH }
 
 /** Selectable operational behavior of the agent; CUSTOM keeps the individual model switches unchanged. */
-enum class OperationMode { FAST, BALANCED, ADVANCED, MULTIAGENT, DEVELOPMENT, AUTONOMOUS, CUSTOM }
+enum class OperationMode { AUTO, NORMAL, FAST, ADVANCED_REASONING, PROGRAMMER, PROGRAMMER_EXPERT, RESEARCH, AUTOMATION, CUSTOM }
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
@@ -91,7 +91,15 @@ class SettingsStore internal constructor(
         prefs[REASONING]?.let { s -> ReasoningEffort.entries.firstOrNull { it.name == s } } ?: ReasoningEffort.MEDIUM
     }
     val operationMode: Flow<OperationMode> = store.data.map { prefs ->
-        prefs[OPERATION_MODE]?.let { s -> OperationMode.entries.firstOrNull { it.name == s } } ?: OperationMode.BALANCED
+        when (prefs[OPERATION_MODE]) {
+            null -> OperationMode.AUTO
+            "BALANCED" -> OperationMode.NORMAL
+            "ADVANCED" -> OperationMode.ADVANCED_REASONING
+            "DEVELOPMENT" -> OperationMode.PROGRAMMER
+            "AUTONOMOUS" -> OperationMode.AUTOMATION
+            "MULTIAGENT" -> OperationMode.AUTO
+            else -> OperationMode.entries.firstOrNull { it.name == prefs[OPERATION_MODE] } ?: OperationMode.AUTO
+        }
     }
 
     /** The model-hosted web search tool; on by default. */
@@ -108,13 +116,6 @@ class SettingsStore internal constructor(
 
     /** Autonomy depth: 1 supervised/short, 2 balanced, 3 prolonged. Affects step budget, not safety gates. */
     val autonomyLevel: Flow<Int> = store.data.map { it[AUTONOMY_LEVEL] ?: 2 }
-
-    /** When true, agents without an explicit provider reuse the active authenticated connection officially configured in the app. */
-    val shareConnectionWithAgents: Flow<Boolean> = store.data.map { it[SHARE_CONNECTION_WITH_AGENTS] ?: true }
-
-    suspend fun setShareConnectionWithAgents(enabled: Boolean) {
-        store.edit { it[SHARE_CONNECTION_WITH_AGENTS] = enabled }
-    }
 
     suspend fun setAutonomyLevel(level: Int) {
         store.edit { it[AUTONOMY_LEVEL] = level.coerceIn(1, 3) }
@@ -596,7 +597,6 @@ class SettingsStore internal constructor(
         private val MODEL_FALLBACK = booleanPreferencesKey("model_fallback")
         private val MAX_TOOLS_PER_MODEL = intPreferencesKey("max_tools_per_model")
         private val AUTONOMY_LEVEL = intPreferencesKey("autonomy_level")
-        private val SHARE_CONNECTION_WITH_AGENTS = booleanPreferencesKey("share_connection_with_agents")
         private val ECONOMY_MODE = booleanPreferencesKey("economy_mode")
         private val APP_LANGUAGE = stringPreferencesKey("app_language")
         private val FEATURE_MANUAL_MODE = booleanPreferencesKey("feature_manual_mode")

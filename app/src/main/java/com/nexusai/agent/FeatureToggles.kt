@@ -16,7 +16,6 @@ object FeatureToggles {
         Group("productivity", "Calendar, alarms and routines", "Calendário, alarmes e rotinas", listOf(), setOf("calendar_add", "calendar_list", "remind_at", "make_routine", "set_alarm", "set_timer", "next_alarm")),
         Group("media_location", "Photos and location", "Fotos e localização", listOf("photos_"), setOf("geocode", "get_location")),
         Group("memory", "Memory", "Memória", listOf("scoped_memory_"), setOf("remember", "forget", "recall", "search_conversations")),
-        Group("multiagent", "Multiagent teams", "Equipes multiagentes", listOf("agent_")),
         Group("termux", "Termux and SSH", "Termux e SSH", listOf("termux_", "ssh_")),
         Group("mcp", "MCP connectors", "Conectores MCP", listOf("mcp__")),
         Group("github", "GitHub", "GitHub", listOf("github_")),
@@ -31,7 +30,7 @@ object FeatureToggles {
         Group("security", "Security scans", "Verificações de segurança", listOf("security_scan")),
         Group("minecraft", "Minecraft and LeviLauncher", "Minecraft e LeviLauncher", listOf("minecraft_", "bedrock_", "levilauncher_")),
         Group("background", "Background autonomous tasks", "Tarefas autônomas em segundo plano", listOf("bg_")),
-        Group("benchmark", "Benchmarks", "Benchmarks", listOf("model_benchmark", "agent_team_benchmark")),
+        Group("benchmark", "Benchmarks", "Benchmarks", listOf("model_benchmark")),
     )
 
     fun matches(group: Group, toolName: String): Boolean =

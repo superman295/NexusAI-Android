@@ -19,8 +19,7 @@ object ToolSelection {
     const val SEARCH_TOOL = "search_tools"
 
     private val CORE = setOf(
-        "finish", "ask_user", "update_plan", "get_screen", "list_apps", "delegate", SEARCH_TOOL,
-        "remember", "agent_list", "agent_delegate",
+        "finish", "ask_user", "update_plan", SEARCH_TOOL, "remember",
     )
 
     val searchSpec = ToolSpec(

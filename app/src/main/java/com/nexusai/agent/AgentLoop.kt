@@ -134,6 +134,8 @@ class AgentLoop(
      * [compact]); about a third to half of the model's window, so a long task never reaches the limit.
      */
     private val inputBudgetChars: Int = INPUT_BUDGET_CHARS,
+    /** Extra local ranking terms supplied by the selected intelligence mode; never shown to the user. */
+    private val toolQueryHints: String = "",
     /** Jitter for retry waits (tests pass a seeded one). */
     private val random: kotlin.random.Random = kotlin.random.Random.Default,
 ) {
@@ -172,7 +174,7 @@ class AgentLoop(
             // The user's own words, which a send's user_authorized is checked against once the run read other text.
             // A message with attachments may carry file text the user did not write, so it does not count.
             if (!attached) executor.userSaid(message)
-            executor.selectForTask(message + if (images.isNotEmpty()) " image vision photo screenshot" else "")
+            executor.selectForTask(message + if (images.isNotEmpty()) " image vision photo screenshot" else "", selectionHints = toolQueryHints)
             loop(history, message, observeFirst, images, note)
             return@flow
         } catch (e: CancellationException) {

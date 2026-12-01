@@ -273,9 +273,10 @@ class ToolExecutor(
         return selected
     }
 
-    fun selectForTask(query: String, limit: Int = dynamicToolLimit) {
-        taskQuery = query.take(2_000)
+    fun selectForTask(query: String, limit: Int = dynamicToolLimit, selectionHints: String = "") {
+        taskQuery = (query + " " + selectionHints).trim().take(2_000)
         dynamicToolLimit = limit.coerceIn(16, 512)
+        // Hints improve ranking but must not turn a genuinely simple conversation into a tool-heavy request.
         simpleConversation = ToolSelection.simpleConversation(query)
     }
 

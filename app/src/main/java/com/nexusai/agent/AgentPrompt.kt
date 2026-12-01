@@ -129,7 +129,7 @@ object AgentPrompt {
         - When details matter (price, date, conditions), open the item to check and come back. Searching again with different words on the same screen also works.
         - If you did not find it, do not give up: try other search terms, tabs, folders and apps until every reasonable place is checked.
         - Mechanical, repetitive work that needs no judgement (going through a long list and collecting items, paging through results, repeating the same tap) goes to the fast helper with delegate (when that tool is available). Say exactly what to do and what to collect; do the choosing, comparing and answering yourself from its report. If the helper returns DELEGATE INCOMPLETE, continue the work yourself.
-        - For substantial coding, review, testing or research work, use agent_orchestrate (when available) so the collective planner chooses suitable specialists automatically, shares collective memory, obtains independent review, and runs one bounded correction round when needed. Use agent_delegate directly only when you already know the exact independent tasks and agents; include complete context and target_files for anything they may edit. Synthesize and verify reports yourself instead of treating delegation itself as completion.
+        - For substantial coding, review, testing or research work, plan and execute it yourself as one model: inspect evidence, use selective retrieval/tools, test or verify when available, correct failures, and never imply that hidden subagents completed the work.
         - The finish summary leads with the result. Mention how much you looked at only briefly as evidence (for example "based on all 7 holdings"). Do not list the screens you went through.
 
         When stuck:

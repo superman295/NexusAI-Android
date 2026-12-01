@@ -478,31 +478,16 @@ class AgentRunner(
             }
             st.usedMemories = chosen.filter { it.score > 0 }.map { MemoryRef(it.memory.id, it.memory.text) }
             val personalization = settings.personalization.first()
-            val operationMode = settings.operationMode.first()
+            val requestedOperationMode = settings.operationMode.first()
+            val modeResolution = IntelligenceModes.resolve(requestedOperationMode, text)
+            val operationMode = modeResolution.effective
+            val modePolicy = IntelligenceModes.policy(operationMode)
             val configuredEffort = settings.reasoningEffort.first()
-            val effectiveEffort = when (operationMode) {
-                OperationMode.FAST -> com.nexusai.app.ReasoningEffort.LOW
-                OperationMode.ADVANCED, OperationMode.MULTIAGENT, OperationMode.DEVELOPMENT, OperationMode.AUTONOMOUS ->
-                    if (configuredEffort == com.nexusai.app.ReasoningEffort.LOW) com.nexusai.app.ReasoningEffort.MEDIUM else configuredEffort
-                OperationMode.BALANCED, OperationMode.CUSTOM -> configuredEffort
-            }
-            val configuredWebSearch = when (operationMode) {
-                OperationMode.FAST -> false
-                OperationMode.DEVELOPMENT, OperationMode.MULTIAGENT, OperationMode.ADVANCED -> true
-                else -> settings.webSearch.first()
-            }
+            val effectiveEffort = modePolicy.effort ?: configuredEffort
+            val configuredWebSearch = modePolicy.webSearch ?: settings.webSearch.first()
             val effectiveWebSearch = configuredWebSearch && !simpleConversation
-            val effectiveFast = when (operationMode) {
-                OperationMode.FAST -> true
-                OperationMode.AUTONOMOUS -> false
-                else -> settings.fastMode.first()
-            }
-            val baseMaxSteps = when (operationMode) {
-                OperationMode.FAST -> 45
-                OperationMode.BALANCED, OperationMode.CUSTOM -> 150
-                OperationMode.ADVANCED, OperationMode.MULTIAGENT, OperationMode.DEVELOPMENT -> 220
-                OperationMode.AUTONOMOUS -> 260
-            }
+            val effectiveFast = modePolicy.fast ?: settings.fastMode.first()
+            val baseMaxSteps = modePolicy.maxSteps
             val autonomyLevel = settings.autonomyLevel.first().coerceIn(1, 3)
             val maxSteps = when (autonomyLevel) {
                 1 -> (baseMaxSteps * 0.65).toInt().coerceAtLeast(25)
@@ -519,15 +504,9 @@ class AgentRunner(
             } else {
                 AgentPrompt.build(personalization, policy.inject, policy.offerRemember, effectiveWebSearch)
             }
-            val modeInstructions = when (operationMode) {
-                OperationMode.FAST -> "Operational mode FAST: prefer direct answers, minimal tool use, low cost, and stop early when the result is sufficiently verified."
-                OperationMode.BALANCED -> "Operational mode BALANCED: combine speed and verification proportionally to task risk."
-                OperationMode.ADVANCED -> "Operational mode ADVANCED: plan before acting, critique your own intermediate decisions, independently verify important results, and revise the plan after errors."
-                OperationMode.MULTIAGENT -> "Operational mode MULTIAGENT: decompose independent work, use agent_delegate for suitable specialist subtasks, compare specialist results, and prevent file/UI conflicts."
-                OperationMode.DEVELOPMENT -> "Operational mode DEVELOPMENT: inspect the project, plan implementation, edit real files, run builds/tests when available, analyze failures, iterate within limits, and report only verified outcomes."
-                OperationMode.AUTONOMOUS -> "Operational mode AUTONOMOUS: use durable background tasks/checkpoints for long work, separate headless work from UI-dependent work, recover from failures honestly, and never claim completion without verification."
-                OperationMode.CUSTOM -> "Operational mode CUSTOM: respect the user's manually selected model, effort, helper, web-search, and agent configuration."
-            }
+            val modeInstructions = modePolicy.instructions + if (modeResolution.inferred) {
+                "\nThe user selected automatic mode selection; NEXUS locally selected ${operationMode.name} for this request. Do not mention or rely on multiagent systems."
+            } else ""
             val economyInstructions = if (economyMode) {
                 "\n\n# Economy mode\nMinimize unnecessary output tokens: answer directly, avoid repetition, prefer compact plans and summaries, load additional context/tools only when needed, and never sacrifice correctness, safety or required verification."
             } else ""
@@ -582,24 +561,8 @@ class AgentRunner(
                 }
                 com.nexusai.model.FallbackModelClient(primaryModel, fallbackClients)
             }
-            // The fast helper (delegate): the provider's light model at low effort, unless the run already uses it
-            // (a provider without a light model has no helper).
-            val light = backend.lightModel
-            val helperModel = if (settings.helperModel.first() && light != null && options.model != light) {
-                budgeted(
-                    backend.mode,
-                    light,
-                    backend.client(
-                        options.copy(
-                            model = light, effort = "low", webSearch = false,
-                            promptCacheKey = options.promptCacheKey?.let { "$it-helper" }, verbosity = null,
-                        ),
-                        http,
-                    ),
-                )
-            } else {
-                null
-            }
+            // Single-model harness: no helper/delegate model; every decision and execution stays in the selected model.
+            val helperModel: com.nexusai.model.ModelClient? = null
             // photos_look's sub-call: same sign-in and usage, but no hosted web search (an image must not start one).
             val vision = budgeted(backend.mode, options.model, backend.client(options.copy(webSearch = false, promptCacheKey = null), http))
             // An earlier run here read text the user did not write; the history may carry it.
@@ -615,7 +578,7 @@ class AgentRunner(
             )
             val providerToolLimit = settings.effectiveToolLimit(backend.mode, options.model)
             val configuredToolLimit = if (economyMode) minOf(providerToolLimit, 64) else providerToolLimit
-            val disabledFeatures = if (settings.featureManualMode.first()) settings.disabledFeatureGroups.first() else emptySet()
+            val disabledFeatures = (if (settings.featureManualMode.first()) settings.disabledFeatureGroups.first() else emptySet()) + modePolicy.disabledFeatureGroups
             val loop = AgentLoop(
                 model,
                 ToolExecutor(
@@ -689,109 +652,7 @@ class AgentRunner(
                             com.nexusai.agent.BackgroundTaskModule(AppGraph.backgroundTasks) {
                                 com.nexusai.background.AutonomousTaskService.start(context)
                             },
-                            run {
-                                val specialistExecutor = com.nexusai.agent.SpecialistAgentExecutor(
-                                    modelFactory = { profile, complexity ->
-                                        if (profile.providerOverride.isBlank() && !settings.shareConnectionWithAgents.first()) {
-                                            throw IllegalStateException("shared agent connection is disabled; configure an explicit provider for ${profile.id}")
-                                        }
-                                        val targetBackend = if (profile.providerOverride.isBlank()) {
-                                            backend
-                                        } else {
-                                            val mode = runCatching { AuthMode.valueOf(profile.providerOverride.trim().uppercase()) }.getOrNull()
-                                                ?: throw IllegalStateException("unknown provider override: ${profile.providerOverride}")
-                                            settings.backendFor(mode, planAuth)
-                                                ?: throw IllegalStateException("provider ${mode.name} is not configured")
-                                        }
-                                        val defaultModel = if (targetBackend.mode == backend.mode) {
-                                            options.model
-                                        } else {
-                                            settings.modelFor(targetBackend.mode).first()
-                                        }
-                                        budgeted(
-                                            targetBackend.mode,
-                                            profile.modelOverride.ifBlank { defaultModel },
-                                            targetBackend.client(
-                                                options.copy(
-                                                    model = profile.modelOverride.ifBlank { defaultModel },
-                                                    fast = complexity <= 3 && options.fast && ModelProviders.supportsFast(targetBackend.mode),
-                                                    effort = when {
-                                                        complexity >= 7 -> "high"
-                                                        complexity >= 4 -> if (options.effort == "low") "medium" else options.effort
-                                                        else -> "low"
-                                                    },
-                                                    webSearch = options.webSearch &&
-                                                        profile.role == com.nexusai.multiagent.AgentRole.RESEARCHER &&
-                                                        ModelProviders.supportsWebSearch(targetBackend.mode),
-                                                    promptCacheKey = null,
-                                                ),
-                                                http,
-                                            ),
-                                        )
-                                    },
-                                    moduleFactory = {
-                                        listOf(
-                                            com.nexusai.agent.TermuxModule(AppGraph.termuxBridge, deps.confirming),
-                                            com.nexusai.agent.AdvancedFileModule(AppGraph.advancedFiles),
-                                            com.nexusai.agent.CodingModule(AppGraph.projects, AppGraph.codingEngine, AppGraph.termuxBridge),
-                                            com.nexusai.agent.GitHubModule(AppGraph.github, java.io.File(context.filesDir, "advanced/artifacts"), deps.confirming),
-                                            com.nexusai.agent.RemoteSshModule(AppGraph.remoteServers, AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
-                                            com.nexusai.agent.DocumentModule(AppGraph.advancedFiles, deps.confirming, AppGraph.audit),
-                                            com.nexusai.agent.AndroidDiagnosticsModule(AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
-                                            com.nexusai.agent.PluginModule(AppGraph.pluginStore, AppGraph.advancedFiles, AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
-                                            com.nexusai.agent.LocalApiModule(deps.confirming, AppGraph.audit),
-                                            com.nexusai.agent.LocalAiModule(AppGraph.settings, AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
-                                            com.nexusai.agent.WebhookModule(AppGraph.webhookStore, deps.confirming, AppGraph.audit),
-                                            com.nexusai.agent.BrowserAutomationModule(AppGraph.browserAutomation, deps.confirming, AppGraph.audit),
-                                            com.nexusai.agent.CodeIndexModule(AppGraph.advancedFiles, AppGraph.codeIndex, deps.confirming, AppGraph.audit),
-                                            com.nexusai.agent.DeveloperEngineModule(AppGraph.advancedFiles, AppGraph.termuxBridge, AppGraph.documentationIndex, deps.confirming, AppGraph.audit),
-                                            com.nexusai.agent.SecurityScanModule(AppGraph.advancedFiles, AppGraph.audit),
-                                            com.nexusai.agent.ModelBenchmarkModule(deps.confirming, AppGraph.audit) {
-                                                com.nexusai.app.AuthMode.entries.mapNotNull { mode ->
-                                                    runCatching {
-                                                        settings.backendFor(mode, planAuth)?.client(
-                                                            com.nexusai.model.ModelOptions(
-                                                                model = settings.modelFor(mode).first(),
-                                                                fast = false,
-                                                                effort = "low",
-                                                                webSearch = false,
-                                                                promptCacheKey = null,
-                                                            ),
-                                                            http,
-                                                        )?.let { client ->
-                                                            mode.name + "/" + settings.modelFor(mode).first() to budgeted(mode, settings.modelFor(mode).first(), client)
-                                                        }
-                                                    }.getOrNull()
-                                                }
-                                            },
-                                            com.nexusai.agent.ConnectorModule(connectorTools, deps.confirming),
-                                            com.nexusai.agent.MultiAgentAndMemoryModule(AppGraph.multiAgent, AppGraph.scopedMemory, gate = deps.confirming),
-                                        )
-                                    },
-                                    coordinator = AppGraph.multiAgent,
-                                    audit = AppGraph.audit,
-                                    maxToolsPerModel = configuredToolLimit,
-                                    disabledFeatureGroups = disabledFeatures,
-                                )
-                                com.nexusai.agent.MultiAgentAndMemoryModule(
-                                    AppGraph.multiAgent,
-                                    AppGraph.scopedMemory,
-                                    delegateExecutor = { requests -> specialistExecutor.run(requests) },
-                                    conventionalExecutor = { prompt ->
-                                        val turn = model.next(
-                                            instructions = "You are a direct AI assistant. Answer the task as well as possible in one response. Do not claim tool execution, file access, compilation or tests you did not actually run.",
-                                            input = listOf(com.nexusai.model.InputItem.UserText(prompt)),
-                                            tools = emptyList(),
-                                        )
-                                        com.nexusai.agent.TeamBenchmarker.ConventionalRun(
-                                            output = turn.text.orEmpty(),
-                                            inputTokens = turn.usage?.inputTokens ?: 0,
-                                            outputTokens = turn.usage?.outputTokens ?: 0,
-                                        )
-                                    },
-                                    gate = deps.confirming,
-                                )
-                            },
+                            com.nexusai.agent.ScopedMemoryModule(AppGraph.scopedMemory),
                         )
                     },
                     maxOfferedTools = configuredToolLimit,
@@ -807,6 +668,7 @@ class AgentRunner(
                 instructions = instructions,
                 onTimings = { Log.i(TAG, "timing ${it.format()}") },
                 helperModel = helperModel,
+                toolQueryHints = modePolicy.toolQueryHints,
                 appTips = if (policy.appTips) {
                     { pkg -> AppTips.note(pkg, tips.top(pkg, text, TIPS_PER_APP)) }
                 } else {

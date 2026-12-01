@@ -1,5 +1,19 @@
 # Changelog — OpenPhoneUse Advanced
 
+## [3.0.0] - 2026-12-01
+
+### Changed
+- Rebuilt NEXUS as a focused single-model AI client: removed the multiagent coordinator, specialist delegation, collective orchestration, team benchmark and per-agent configuration from the active runtime.
+- Added real intelligence modes (Auto, Normal, Fast, Advanced reasoning, Programmer, Programmer Expert, Research, Automation and Custom). Modes change model effort, web search, step budgets, feature availability, system instructions and tool-ranking hints; Auto chooses locally before the first model call.
+- Added a mode selector directly above the chat composer and kept the detailed selector in Status.
+- Preserved scoped memory in a dedicated single-model memory module.
+- Improved shared HTTP reuse with explicit connection pooling and automatic connection-failure retry.
+- Removed accessibility setup as a requirement for the headless workflow and simplified the local API agent endpoint to report single-model operation.
+
+### Preserved
+- Dynamic tool selection, search_tools, provider/model tool caps, token budgeting/compaction/rate limiting/economy mode, Termux, GitHub, MCP, SSH, plugins, projects, code indexing, documentation retrieval, Developer Engine, files, documents, local AI and persistent background automation.
+
+
 All notable changes in **OpenPhoneUse Advanced** relative to upstream [joungminsung/OpenPhoneUse](https://github.com/joungminsung/OpenPhoneUse) (`v0.0.8` / commit `54a3ef0`, MIT License).
 
 ## [3.1.3] - 2026-11-30

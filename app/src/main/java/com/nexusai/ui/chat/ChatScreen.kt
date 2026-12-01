@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -59,7 +61,9 @@ import androidx.compose.runtime.withFrameNanos
 import com.nexusai.chat.MessageRole
 import kotlinx.coroutines.launch
 import java.time.ZonedDateTime
+import com.nexusai.app.AppGraph
 import com.nexusai.app.ChatCard
+import com.nexusai.app.OperationMode
 import com.nexusai.chat.Attachment
 import com.nexusai.files.AttachmentStore
 import com.nexusai.phone.NotificationStore
@@ -321,8 +325,9 @@ private fun TopBar(
     onNewChat: () -> Unit,
 ) {
     val c = pu
+    Column(Modifier.fillMaxWidth().height(96.dp).padding(start = 6.dp, end = 6.dp, top = 6.dp)) {
     Row(
-        Modifier.fillMaxWidth().height(58.dp).padding(start = 6.dp, end = 6.dp, top = 6.dp),
+        Modifier.fillMaxWidth().height(56.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (showMenuButton) IconBtn(PuIcons.Menu, tr("Conversations", "대화 목록"), onMenu) else Spacer(Modifier.width(44.dp))
@@ -350,7 +355,45 @@ private fun TopBar(
                 Icon(PuIcons.ChevronDown, null, tint = c.textSub, modifier = Modifier.size(14.dp))
             }
         }
-        IconBtn(PuIcons.Plus, tr("New chat", "새 대화"), onNewChat)
+        IconBtn(PuIcons.Plus, tr("New chat", "새 대화", "Nova conversa"), onNewChat)
+    }
+    ModeStrip()
+    }
+}
+
+@Composable
+private fun ModeStrip() {
+    val c = pu
+    val scope = rememberCoroutineScope()
+    val mode by AppGraph.settings.operationMode.collectAsState(initial = OperationMode.AUTO)
+    val items = listOf(
+        OperationMode.AUTO to tr("Auto", "자동", "Automático"),
+        OperationMode.NORMAL to tr("Normal", "일반", "Normal"),
+        OperationMode.FAST to tr("Fast", "빠름", "Rápido"),
+        OperationMode.ADVANCED_REASONING to tr("Reasoning", "추론", "Raciocínio"),
+        OperationMode.PROGRAMMER to tr("Programmer", "프로그래머", "Programador"),
+        OperationMode.PROGRAMMER_EXPERT to tr("Expert", "전문가", "Expert"),
+        OperationMode.RESEARCH to tr("Research", "리서치", "Pesquisa"),
+        OperationMode.AUTOMATION to tr("Automation", "자동화", "Automação"),
+        OperationMode.CUSTOM to tr("Custom", "사용자 지정", "Personalizado"),
+    )
+    Row(
+        Modifier.fillMaxWidth().height(36.dp).horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        items.forEach { (item, label) ->
+            val selected = item == mode
+            Box(
+                Modifier.height(28.dp).clip(RoundedCornerShape(14.dp))
+                    .background(if (selected) c.accentSoft else c.surface)
+                    .clickable(role = Role.Button) { scope.launch { AppGraph.settings.setOperationMode(item) } }
+                    .padding(horizontal = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(label, fontSize = 12.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, color = if (selected) c.accent else c.textSub, maxLines = 1)
+            }
+        }
     }
 }
 

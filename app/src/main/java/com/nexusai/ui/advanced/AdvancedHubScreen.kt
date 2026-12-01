@@ -72,7 +72,6 @@ private enum class HubTab(val en: String, val pt: String) {
     TERMUX("Termux", "Termux"),
     REMOTE("Remote SSH", "SSH remoto"),
     BACKGROUND("Background", "Segundo plano"),
-    AGENTS("Agents", "Agentes"),
     GITHUB("GitHub", "GitHub"),
     PLUGINS("Plugins", "Plugins"),
     API("API", "API"),
@@ -86,7 +85,6 @@ private enum class HubTab(val en: String, val pt: String) {
 
 private enum class HubSection(val en: String, val pt: String, val tabs: List<HubTab>) {
     PROJECTS("Projects", "Projetos", listOf(HubTab.PROJECTS, HubTab.IDE, HubTab.GITHUB)),
-    AGENTS("Agents", "Agentes", listOf(HubTab.AGENTS)),
     AUTOMATIONS("Automations", "Automações", listOf(HubTab.TERMUX, HubTab.REMOTE, HubTab.BACKGROUND)),
     CONNECTIONS("Connections", "Conexões", listOf(HubTab.SETUP, HubTab.PLUGINS, HubTab.API)),
     MEMORY("Memory", "Memória", listOf(HubTab.MEMORY)),
@@ -119,7 +117,7 @@ private data class HubFeature(
 
 private val HUB_FEATURES = listOf(
     HubFeature(HubSection.SETTINGS, HubTab.STATUS, "Status diagnostics execution mode API usage", "Status diagnóstico modo de execução consumo de API", "connected permissions errors test repair model cost"),
-    HubFeature(HubSection.SETTINGS, HubTab.SETUP, "Automatic setup assistant", "Assistente automático de configuração", "termux accessibility github mcp api permissions"),
+    HubFeature(HubSection.SETTINGS, HubTab.SETUP, "Automatic setup assistant", "Assistente automático de configuração", "termux github mcp api permissions"),
     HubFeature(HubSection.PROJECTS, HubTab.PROJECTS, "Projects checkpoints coding plans", "Projetos checkpoints planos de código", "analyze build test verify minecraft"),
     HubFeature(HubSection.PROJECTS, HubTab.IDE, "Static project security audit", "Auditoria estática de segurança do projeto", "hardcoded secrets shell eval weak crypto http exported permissions scan"),
     HubFeature(HubSection.PROJECTS, HubTab.IDE, "Offline semantic code index retrieval", "Índice semântico offline de código recuperação", "source chunks embeddings search tokens project dependencies"),
@@ -128,7 +126,6 @@ private val HUB_FEATURES = listOf(
     HubFeature(HubSection.AUTOMATIONS, HubTab.TERMUX, "Termux terminal processes commands", "Termux terminal processos comandos", "shell python compile install cancel stdout stderr"),
     HubFeature(HubSection.AUTOMATIONS, HubTab.REMOTE, "SSH remote computers worker scp monitoring", "SSH computadores remotos worker scp monitoramento", "server vps upload download cpu ram disk persistent"),
     HubFeature(HubSection.AUTOMATIONS, HubTab.BACKGROUND, "Persistent autonomous background tasks", "Tarefas autônomas persistentes em segundo plano", "queue checkpoints pause resume cancel battery network"),
-    HubFeature(HubSection.AUTOMATIONS, HubTab.AGENTS, "Multiagent profiles delegation cost limits", "Perfis multiagente delegação limites de custo", "supervisor programmer researcher reviewer tester android visual"),
     HubFeature(HubSection.CONNECTIONS, HubTab.PLUGINS, "Advanced Extensions plugin catalog", "Catálogo de extensões Advanced Extensions", "install manifest minecraft android remote web data local ai security database document browser"),
     HubFeature(HubSection.AUTOMATIONS, HubTab.TERMUX, "Isolated browser automation WebView", "Automação isolada de navegador WebView", "browser web page click fill extract links no chrome cookies"),
     HubFeature(HubSection.CONNECTIONS, HubTab.API, "Local API webhooks web panel tasks agents security", "API local webhooks painel web tarefas agentes segurança", "token pause cancel progress external automation"),
@@ -227,7 +224,6 @@ fun AdvancedHubScreen(
                 HubTab.TERMUX -> TermuxTab()
                 HubTab.REMOTE -> RemoteSshTab()
                 HubTab.BACKGROUND -> BackgroundTab()
-                HubTab.AGENTS -> AgentsTab()
                 HubTab.GITHUB -> GitHubTab()
                 HubTab.PLUGINS -> PluginsTab()
                 HubTab.API -> LocalApiTab()
@@ -242,11 +238,9 @@ fun AdvancedHubScreen(
 @Composable
 private fun StatusTab() {
     val scope = rememberCoroutineScope()
-    val accessibility by NexusAIAccessibilityService.connected.collectAsState()
     val servers by AppGraph.connectors.store.servers.collectAsState()
     val google by AppGraph.connectors.store.google.collectAsState()
     val tasks by AppGraph.backgroundTasks.tasks.collectAsState()
-    val agents by AppGraph.multiAgent.settings.collectAsState()
     val memories by AppGraph.scopedMemory.entries.collectAsState()
     val auditEvents by AppGraph.audit.events.collectAsState()
     var termux by remember { mutableStateOf<TermuxStatus?>(null) }
@@ -258,12 +252,11 @@ private fun StatusTab() {
     var currentModel by remember { mutableStateOf("") }
     var toolLimitInput by remember { mutableStateOf("128") }
     var effectiveToolLimit by remember { mutableStateOf(128) }
-    val operationMode by AppGraph.settings.operationMode.collectAsState(initial = OperationMode.BALANCED)
+    val operationMode by AppGraph.settings.operationMode.collectAsState(initial = OperationMode.AUTO)
     val autonomyLevel by AppGraph.settings.autonomyLevel.collectAsState(initial = 2)
     val modelFallback by AppGraph.settings.modelFallback.collectAsState(initial = false)
     val economyMode by AppGraph.settings.economyMode.collectAsState(initial = false)
     val appLanguage by AppGraph.settings.appLanguage.collectAsState(initial = "auto")
-    val shareConnection by AppGraph.settings.shareConnectionWithAgents.collectAsState(initial = true)
     val tokenPanel by com.nexusai.model.TokenBudgetManager.panel.collectAsState()
     var itpmInput by remember { mutableStateOf("") }
     var tpmInput by remember { mutableStateOf("") }
@@ -273,7 +266,6 @@ private fun StatusTab() {
     suspend fun refresh() {
         AppGraph.connectors.store.load()
         AppGraph.backgroundTasks.load()
-        AppGraph.multiAgent.load()
         AppGraph.scopedMemory.load()
         AppGraph.audit.load()
         termux = runCatching { AppGraph.termuxBridge.status() }.getOrNull()
@@ -317,17 +309,19 @@ private fun StatusTab() {
                     Text(hubTr("Operational Status & Diagnostics", "Status operacional e diagnóstico"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Text(hubTr("Execution mode", "Modo de execução"), style = MaterialTheme.typography.labelLarge)
                     val modeLabels = mapOf(
+                        OperationMode.AUTO to ("Auto" to "Automático"),
+                        OperationMode.NORMAL to ("Normal" to "Normal"),
                         OperationMode.FAST to ("Fast" to "Rápido"),
-                        OperationMode.BALANCED to ("Balanced" to "Equilibrado"),
-                        OperationMode.ADVANCED to ("Advanced" to "Avançado"),
-                        OperationMode.MULTIAGENT to ("Multiagent" to "Multiagente"),
-                        OperationMode.DEVELOPMENT to ("Development" to "Desenvolvimento"),
-                        OperationMode.AUTONOMOUS to ("Autonomous" to "Autônomo"),
+                        OperationMode.ADVANCED_REASONING to ("Advanced reasoning" to "Raciocínio avançado"),
+                        OperationMode.PROGRAMMER to ("Programmer" to "Programador"),
+                        OperationMode.PROGRAMMER_EXPERT to ("Programmer Expert" to "Programador Expert"),
+                        OperationMode.RESEARCH to ("Research" to "Pesquisa"),
+                        OperationMode.AUTOMATION to ("Automation" to "Automação"),
                         OperationMode.CUSTOM to ("Custom" to "Personalizado"),
                     )
                     listOf(
-                        listOf(OperationMode.FAST, OperationMode.BALANCED, OperationMode.ADVANCED, OperationMode.MULTIAGENT),
-                        listOf(OperationMode.DEVELOPMENT, OperationMode.AUTONOMOUS, OperationMode.CUSTOM),
+                        listOf(OperationMode.AUTO, OperationMode.NORMAL, OperationMode.FAST, OperationMode.ADVANCED_REASONING),
+                        listOf(OperationMode.PROGRAMMER, OperationMode.PROGRAMMER_EXPERT, OperationMode.RESEARCH, OperationMode.AUTOMATION, OperationMode.CUSTOM),
                     ).forEach { rowModes ->
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                             rowModes.forEach { mode ->
@@ -356,13 +350,6 @@ private fun StatusTab() {
                     Text(hubTr("Tool schema budget", "Limite de ferramentas enviadas"), style = MaterialTheme.typography.labelLarge)
                     Text(hubTr("Provider/model", "Provedor/modelo") + ": $currentProvider / $currentModel", style = MaterialTheme.typography.bodySmall)
                     Text(hubTr("Effective cap: $effectiveToolLimit. The full registry remains available through runtime discovery instead of being sent at once.", "Limite efetivo: $effectiveToolLimit. O registro completo continua disponível por descoberta em execução, sem ser enviado de uma vez."), style = MaterialTheme.typography.bodySmall)
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        Text(hubTr("Share connection with agents", "Compartilhar conexão com os agentes"), modifier = Modifier.weight(1f))
-                        Switch(
-                            checked = shareConnection,
-                            onCheckedChange = { enabled -> scope.launch { AppGraph.settings.setShareConnectionWithAgents(enabled) } },
-                        )
-                    }
                     Text(hubTr("When enabled, an agent without its own provider reuses the app's authenticated connection; model overrides can still differ. Disable it to require explicit per-agent providers.", "Quando ativado, um agente sem provedor próprio reutiliza a conexão autenticada do aplicativo; os modelos ainda podem ser diferentes. Desative para exigir provedores explícitos por agente."), style = MaterialTheme.typography.bodySmall)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
@@ -448,7 +435,6 @@ private fun StatusTab() {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     DiagnosticLine(hubTr("AI provider", "Provedor de IA"), modelReady?.let { if (it) hubTr("configured", "configurado") else hubTr("not configured", "não configurado") } ?: "...")
-                    DiagnosticLine(hubTr("Accessibility service", "Serviço de acessibilidade"), if (accessibility) hubTr("connected", "conectado") else hubTr("disabled", "desativado"))
                     DiagnosticLine(hubTr("Termux", "Termux"), termux?.let {
                         hubTr(
                             "installed=${it.termuxInstalled}, RUN_COMMAND=${it.runCommandPermissionGranted}, bridge=${it.httpBridgeReachable}",
@@ -459,7 +445,6 @@ private fun StatusTab() {
                     DiagnosticLine(hubTr("MCP servers", "Servidores MCP"), hubTr("${servers.size} configured (${servers.count { it.enabled }} enabled)", "${servers.size} configurados (${servers.count { it.enabled }} ativos)"))
                     DiagnosticLine(hubTr("Google connector", "Conector Google"), if (google?.connected == true) hubTr("connected", "conectado") else hubTr("not connected", "não conectado"))
                     DiagnosticLine(hubTr("Background tasks", "Tarefas em segundo plano"), hubTr("${tasks.size} total, ${tasks.count { it.status.name == "RUNNING" || it.status.name == "QUEUED" }} active", "${tasks.size} no total, ${tasks.count { it.status.name == "RUNNING" || it.status.name == "QUEUED" }} ativas"))
-                    DiagnosticLine(hubTr("Agents", "Agentes"), hubTr("${agents.profiles.count { it.enabled }} enabled, ${agents.profiles.count { it.state.name == "RUNNING" }} running", "${agents.profiles.count { it.enabled }} ativos, ${agents.profiles.count { it.state.name == "RUNNING" }} executando"))
                     DiagnosticLine(hubTr("Scoped memories", "Memórias por escopo"), memories.size.toString())
                     DiagnosticLine(hubTr("Audit events", "Eventos de auditoria"), auditEvents.size.toString())
                     DiagnosticLine(hubTr("API consumption (7 days)", "Consumo de APIs (7 dias)"), if (usageSummary.isBlank()) hubTr("no recorded usage", "sem uso registrado") else hubTr("recorded below", "registrado abaixo"))
@@ -480,8 +465,7 @@ private fun StatusTab() {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(hubTr("Recommended next actions", "Próximas ações recomendadas"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    if (!accessibility) Text(hubTr("• Enable the Accessibility Service before using visual Android control.", "• Ative o Serviço de Acessibilidade antes de usar controle visual do Android."), style = MaterialTheme.typography.bodySmall)
-                    if (modelReady == false) Text(hubTr("• Configure an AI provider in the app settings before running agents.", "• Configure um provedor de IA nas configurações do aplicativo antes de executar agentes."), style = MaterialTheme.typography.bodySmall)
+                    if (modelReady == false) Text(hubTr("• Configure an AI provider in the app settings before running tasks.", "• Configure um provedor de IA nas configurações do aplicativo antes de executar tarefas."), style = MaterialTheme.typography.bodySmall)
                     if (termux?.termuxInstalled == false) Text(hubTr("• Install/open Termux and enable allow-external-apps for terminal tools.", "• Instale/abra o Termux e ative allow-external-apps para ferramentas de terminal."), style = MaterialTheme.typography.bodySmall)
                     if (githubReady == false) Text(hubTr("• Save a GitHub token in the GitHub tab if cloud builds and repository tools are needed.", "• Salve um token do GitHub na aba GitHub se precisar de compilações na nuvem e ferramentas de repositório."), style = MaterialTheme.typography.bodySmall)
                     if (servers.isEmpty()) Text(hubTr("• Add an MCP server in Connectors if you want external tools.", "• Adicione um servidor MCP em Connectors se quiser ferramentas externas."), style = MaterialTheme.typography.bodySmall)
@@ -721,197 +705,6 @@ private fun BackgroundTab() {
                             }
                         }) { Text(hubTr("Resume", "Continuar")) }
                         TextButton(onClick = { scope.launch { AppGraph.backgroundTasks.cancel(t.id) } }) { Text(hubTr("Cancel", "Cancelar")) }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AgentsTab() {
-    val scope = rememberCoroutineScope()
-    val cfg by AppGraph.multiAgent.settings.collectAsState()
-    val shareConnection by AppGraph.settings.shareConnectionWithAgents.collectAsState(initial = true)
-    val activities by AppGraph.multiAgent.activity.collectAsState()
-    val agentMessages by AppGraph.multiAgent.messages.collectAsState()
-
-    LaunchedEffect(Unit) { AppGraph.multiAgent.load() }
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(hubTr("Multi-Agent Orchestration", "Orquestração multiagente"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        Text(hubTr("Single-Agent Mode (lower cost)", "Modo de agente único (menor custo)"), modifier = Modifier.weight(1f))
-                        Switch(
-                            checked = cfg.singleAgentMode,
-                            onCheckedChange = { enabled -> scope.launch { AppGraph.multiAgent.setSingleAgentMode(enabled) } },
-                        )
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        Text(hubTr("Substitute failed agents once, preserving progress", "Substituir agentes com falha uma vez, preservando progresso"), modifier = Modifier.weight(1f))
-                        Switch(
-                            checked = cfg.autoSubstituteFailedAgents,
-                            onCheckedChange = { enabled -> scope.launch { AppGraph.multiAgent.setAutoSubstituteFailedAgents(enabled) } },
-                        )
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(hubTr("Max concurrent agents (A54 tuned): ${cfg.maxConcurrentAgents}", "Máximo de agentes simultâneos (ajustado ao A54): ${cfg.maxConcurrentAgents}"))
-                    Text(hubTr("Complex chat tasks can use agent_orchestrate for automatic specialist selection, collective memory, independent review and bounded autocorrection. agent_team_benchmark compares one agent versus a team with real cost after confirmation.", "Tarefas complexas no chat podem usar agent_orchestrate para seleção automática de especialistas, memória coletiva, revisão independente e autocorreção limitada. agent_team_benchmark compara um agente com uma equipe usando custo real após confirmação."), style = MaterialTheme.typography.bodySmall)
-                        Spacer(Modifier.width(8.dp))
-                        OutlinedButton(onClick = { scope.launch { AppGraph.multiAgent.setMaxConcurrentAgents(cfg.maxConcurrentAgents - 1) } }) { Text("-") }
-                        OutlinedButton(onClick = { scope.launch { AppGraph.multiAgent.setMaxConcurrentAgents(cfg.maxConcurrentAgents + 1) } }) { Text("+") }
-                    }
-                }
-            }
-        }
-        item {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(hubTr("Real-time agent activity", "Atividade dos agentes em tempo real"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    if (activities.isEmpty()) {
-                        Text(hubTr("No delegated agent activity yet. Run agent_delegate or agent_orchestrate in chat.", "Ainda não há atividade delegada. Execute agent_delegate ou agent_orchestrate no chat."), style = MaterialTheme.typography.bodySmall)
-                    } else {
-                        activities.take(12).forEach { event ->
-                            val status = when (event.success) { true -> "OK"; false -> "ERRO"; else -> "…" }
-                            Text("$status ${event.agentId} · ${event.kind} · ${event.title}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
-                            val bits = listOfNotNull(
-                                if (event.toolName.isNotBlank()) "tool=${event.toolName}" else null,
-                                if (event.inputTokens > 0 || event.outputTokens > 0) "tokens=${event.inputTokens}/${event.outputTokens}" else null,
-                            ).joinToString(" · ")
-                            if (bits.isNotBlank()) Text(bits, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
-                            if (event.detail.isNotBlank()) Text(event.detail.take(260), style = MaterialTheme.typography.labelSmall)
-                            HorizontalDivider()
-                        }
-                    }
-                    Text(hubTr("Direct messages: ${agentMessages.size} recorded. Use agent_messages / agent_activity tools for complete history.", "Mensagens diretas: ${agentMessages.size} registradas. Use as ferramentas agent_messages / agent_activity para o histórico completo."), style = MaterialTheme.typography.labelSmall)
-                }
-            }
-        }
-        items(cfg.profiles, key = { it.id }) { p ->
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        Text("${p.name} (${p.state})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        Switch(
-                            checked = p.enabled,
-                            onCheckedChange = { on -> scope.launch { AppGraph.multiAgent.updateProfile(p.id) { it.copy(enabled = on) } } },
-                        )
-                    }
-                    Text(p.instructions, style = MaterialTheme.typography.bodySmall)
-                    Text(hubTr("Provider: ${p.providerOverride.ifBlank { "inherit" }} | Model: ${p.modelOverride.ifBlank { "inherit" }} | Token limit: ${p.maxTokensPerRun}", "Provedor: ${p.providerOverride.ifBlank { "herdado" }} | Modelo: ${p.modelOverride.ifBlank { "herdado" }} | Limite de tokens: ${p.maxTokensPerRun}"), style = MaterialTheme.typography.bodySmall)
-                    Text(hubTr("Cost budget: ${if (p.maxCostUsd > 0) "$" + p.maxCostUsd else "off"} | Rates in/out per 1M: ${p.inputCostPerMillionUsd}/${p.outputCostPerMillionUsd}", "Orçamento de custo: ${if (p.maxCostUsd > 0) "$" + p.maxCostUsd else "desligado"} | Taxas entrada/saída por 1M: ${p.inputCostPerMillionUsd}/${p.outputCostPerMillionUsd}"), style = MaterialTheme.typography.bodySmall)
-                    Text(hubTr("Allowed tools: ${p.allowedTools.joinToString()}", "Ferramentas permitidas: ${p.allowedTools.joinToString()}"), style = MaterialTheme.typography.labelSmall)
-
-                    var editing by remember(p.id) { mutableStateOf(false) }
-                    var provider by remember(p.id) { mutableStateOf(p.providerOverride) }
-                    var model by remember(p.id) { mutableStateOf(p.modelOverride) }
-                    var tokenLimit by remember(p.id) { mutableStateOf(p.maxTokensPerRun.toString()) }
-                    var maxCalls by remember(p.id) { mutableStateOf(p.maxToolCallsPerTurn.toString()) }
-                    var costLimit by remember(p.id) { mutableStateOf(p.maxCostUsd.toString()) }
-                    var inputRate by remember(p.id) { mutableStateOf(p.inputCostPerMillionUsd.toString()) }
-                    var outputRate by remember(p.id) { mutableStateOf(p.outputCostPerMillionUsd.toString()) }
-                    var instructions by remember(p.id) { mutableStateOf(p.instructions) }
-                    if (editing) {
-                        OutlinedTextField(
-                            value = provider,
-                            onValueChange = { provider = it },
-                            label = { Text(hubTr("Provider override (blank = inherit)", "Provedor específico (vazio = herdar)")) },
-                            supportingText = { Text(hubTr("CHATGPT, API_KEY, CLAUDE, GROK, GEMINI or COMPATIBLE", "CHATGPT, API_KEY, CLAUDE, GROK, GEMINI ou COMPATIBLE")) },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                        )
-                        OutlinedTextField(
-                            value = model,
-                            onValueChange = { model = it },
-                            label = { Text(hubTr("Model override (blank = provider default)", "Modelo específico (vazio = padrão do provedor)")) },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                        )
-                        OutlinedTextField(
-                            value = tokenLimit,
-                            onValueChange = { tokenLimit = it.filter(Char::isDigit) },
-                            label = { Text(hubTr("Max tokens per delegated run", "Máximo de tokens por execução delegada")) },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                        )
-                        OutlinedTextField(
-                            value = maxCalls,
-                            onValueChange = { maxCalls = it },
-                            label = { Text(hubTr("Tool calls per turn (1-12)", "Chamadas de ferramentas por turno (1-12)")) },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                        )
-                        OutlinedTextField(
-                            value = costLimit,
-                            onValueChange = { costLimit = it },
-                            label = { Text(hubTr("Cost budget USD per run (0 = off)", "Orçamento USD por execução (0 = desligado)")) },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                        )
-                        OutlinedTextField(
-                            value = inputRate,
-                            onValueChange = { inputRate = it },
-                            label = { Text(hubTr("Input USD per 1M tokens (0 = unpriced)", "USD de entrada por 1M tokens (0 = sem preço)")) },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                        )
-                        OutlinedTextField(
-                            value = outputRate,
-                            onValueChange = { outputRate = it },
-                            label = { Text(hubTr("Output USD per 1M tokens (0 = unpriced)", "USD de saída por 1M tokens (0 = sem preço)")) },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                        )
-                        OutlinedTextField(
-                            value = instructions,
-                            onValueChange = { instructions = it },
-                            label = { Text(hubTr("Agent instructions", "Instruções do agente")) },
-                            modifier = Modifier.fillMaxWidth(),
-                            minLines = 3,
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = {
-                                val validProvider = provider.isBlank() || provider.trim().uppercase() in setOf("CHATGPT", "API_KEY", "CLAUDE", "GROK", "GEMINI", "COMPATIBLE")
-                                val tokens = tokenLimit.toIntOrNull()?.coerceIn(1_000, 200_000)
-                                val cost = costLimit.replace(',', '.').toDoubleOrNull()?.coerceIn(0.0, 100.0)
-                                val inRate = inputRate.replace(',', '.').toDoubleOrNull()?.coerceIn(0.0, 1_000.0)
-                                val outRate = outputRate.replace(',', '.').toDoubleOrNull()?.coerceIn(0.0, 1_000.0)
-                                val callsLimit = maxCalls.toIntOrNull()?.takeIf { it in 1..12 }
-                                if (validProvider && tokens != null && callsLimit != null && cost != null && inRate != null && outRate != null) {
-                                    scope.launch {
-                                        AppGraph.multiAgent.updateProfile(p.id) {
-                                            it.copy(
-                                                providerOverride = provider.trim().uppercase(),
-                                                modelOverride = model.trim(),
-                                                maxTokensPerRun = tokens,
-                                                maxToolCallsPerTurn = callsLimit,
-                                                maxCostUsd = cost,
-                                                inputCostPerMillionUsd = inRate,
-                                                outputCostPerMillionUsd = outRate,
-                                                instructions = instructions.trim(),
-                                            )
-                                        }
-                                    }
-                                    editing = false
-                                }
-                            }) { Text(hubTr("Save agent", "Salvar agente")) }
-                            TextButton(onClick = { editing = false }) { Text(hubTr("Cancel", "Cancelar")) }
-                        }
-                    } else {
-                        OutlinedButton(onClick = {
-                            provider = p.providerOverride
-                            model = p.modelOverride
-                            tokenLimit = p.maxTokensPerRun.toString()
-                            maxCalls = p.maxToolCallsPerTurn.toString()
-                            instructions = p.instructions
-                            editing = true
-                        }) { Text(hubTr("Configure", "Configurar")) }
                     }
                 }
             }
@@ -1329,7 +1122,6 @@ private fun LocalApiTab() {
 private fun SetupTab(onOpenConnectors: () -> Unit) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val accessibility by NexusAIAccessibilityService.connected.collectAsState()
     val apiRunning by com.nexusai.webapi.LocalApiServerManager.running.collectAsState()
     val servers by AppGraph.connectors.store.servers.collectAsState()
     var steps by remember { mutableStateOf<List<com.nexusai.setup.SetupAssistant.Step>>(emptyList()) }
@@ -1347,7 +1139,6 @@ private fun SetupTab(onOpenConnectors: () -> Unit) {
                 termuxInstalled = termux?.termuxInstalled == true,
                 termuxPermission = termux?.runCommandPermissionGranted == true,
                 termuxBridge = termux?.httpBridgeReachable == true,
-                accessibilityConnected = accessibility,
                 githubConfigured = github,
                 mcpEnabled = servers.count { it.enabled },
                 apiRunning = apiRunning,
@@ -1355,7 +1146,7 @@ private fun SetupTab(onOpenConnectors: () -> Unit) {
         )
     }
 
-    LaunchedEffect(accessibility, apiRunning, servers.size) { refresh() }
+    LaunchedEffect(apiRunning, servers.size) { refresh() }
 
     LazyColumn(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
@@ -1393,9 +1184,6 @@ private fun SetupTab(onOpenConnectors: () -> Unit) {
                     }, color = if (step.status == com.nexusai.setup.SetupAssistant.Status.OK) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelMedium)
                     Text(hubTr(step.detailEn, step.detailPt), style = MaterialTheme.typography.bodySmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (step.id == "accessibility" && step.status != com.nexusai.setup.SetupAssistant.Status.OK) {
-                            OutlinedButton(onClick = { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }) { Text(hubTr("Open accessibility", "Abrir acessibilidade")) }
-                        }
                         if (step.id == "termux" && step.status != com.nexusai.setup.SetupAssistant.Status.OK) {
                             OutlinedButton(onClick = {
                                 val intent = android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + context.packageName)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)

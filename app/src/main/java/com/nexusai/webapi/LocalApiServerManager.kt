@@ -98,14 +98,12 @@ object LocalApiServerManager {
 
     suspend fun statusJson(): String {
         val tasks = AppGraph.backgroundTasks.load()
-        val agents = AppGraph.multiAgent.load()
         val memories = AppGraph.scopedMemory.load()
         val connectors = AppGraph.connectors.store.load()
         return buildJson(manualEscape("running", _running.value.toString()),
             manualEscape("api_url", server?.loopbackUrl ?: ""),
             manualEscape("tasks_total", tasks.size.toString()),
             manualEscape("tasks_active", tasks.count { it.status.name == "RUNNING" || it.status.name == "QUEUED" }.toString()),
-            manualEscape("agents_enabled", agents.profiles.count { it.enabled }.toString()),
             manualEscape("scoped_memories", memories.size.toString()),
             manualEscape("mcp_servers", AppGraph.connectors.store.servers.value.size.toString()))
     }
@@ -126,21 +124,8 @@ object LocalApiServerManager {
     }
 
     suspend fun agentsJson(): String {
-        val cfg = AppGraph.multiAgent.load()
-        val body = cfg.profiles.joinToString(",") { p ->
-            buildJson(
-                manualEscape("id", p.id),
-                manualEscape("role", p.role.name),
-                manualEscape("enabled", p.enabled.toString()),
-                manualEscape("state", p.state.name),
-                manualEscape("model", p.modelOverride.ifBlank { "inherit" }),
-                manualEscape("last_action", p.lastActionSummary),
-                manualEscape("max_tokens", p.maxTokensPerRun.toString()),
-                manualEscape("max_tool_calls", p.maxToolCallsPerTurn.toString()),
-                manualEscape("cost_budget_usd", if (p.maxCostUsd > 0) p.maxCostUsd.toString() else "0"),
-            )
-        }
-        return "{\"single_agent_mode\":${cfg.singleAgentMode},\"max_concurrent_agents\":${cfg.maxConcurrentAgents},\"agents\":[$body]}"
+        // NEXUS 3 is intentionally single-model; this endpoint remains for compatibility and reports no subagents.
+        return "{\"single_model_mode\":true,\"agents\":[]}"
     }
 
     suspend fun securityJson(): String {

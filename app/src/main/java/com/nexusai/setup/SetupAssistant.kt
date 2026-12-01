@@ -42,12 +42,6 @@ object SetupAssistant {
             },
         ),
         Step(
-            "accessibility", "Accessibility service", "Serviço de acessibilidade",
-            if (input.accessibilityConnected) Status.OK else Status.ACTION_REQUIRED,
-            if (input.accessibilityConnected) "Visual Android control can coordinate while the screen is unlocked." else "Enable the service only if you want visual Android control.",
-            if (input.accessibilityConnected) "O controle visual pode ser coordenado com a tela desbloqueada." else "Ative o serviço apenas se quiser controle visual do Android.",
-        ),
-        Step(
             "github", "GitHub integration", "Integração GitHub",
             if (input.githubConfigured) Status.OK else Status.MANUAL_REQUIRED,
             if (input.githubConfigured) "Encrypted token exists." else "Save a least-privilege GitHub token for repository/cloud-build tools.",
@@ -73,7 +67,6 @@ object SetupAssistant {
         val termuxInstalled: Boolean,
         val termuxPermission: Boolean,
         val termuxBridge: Boolean,
-        val accessibilityConnected: Boolean,
         val githubConfigured: Boolean,
         val mcpEnabled: Int,
         val apiRunning: Boolean,

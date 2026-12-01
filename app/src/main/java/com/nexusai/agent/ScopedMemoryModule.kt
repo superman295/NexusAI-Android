@@ -1,0 +1,67 @@
+package com.nexusai.agent
+
+import com.nexusai.memory.MemoryScope
+import com.nexusai.memory.ScopedMemoryStore
+import com.nexusai.model.ToolSpec
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
+
+/** Scoped persistent memory tools for the single-model agent. */
+internal class ScopedMemoryModule(private val memory: ScopedMemoryStore) : ToolModule {
+    override val specs: List<ToolSpec> get() = SPECS
+
+    override suspend fun run(name: String, args: JsonObject, context: ToolContext): ToolResult = try {
+        when (name) {
+            "scoped_memory_save" -> {
+                val scope = runCatching { MemoryScope.valueOf(args.requireStr("scope").uppercase()) }.getOrDefault(MemoryScope.GLOBAL)
+                val title = args.requireStr("title")
+                val content = args.requireStr("content")
+                val scopeId = args.str("scope_id") ?: ""
+                val tags = args["tags"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty()
+                val entry = memory.save(scope, title, content, scopeId, tags)
+                ok("Saved ${entry.scope} memory ${entry.id}: ${entry.title}")
+            }
+            "scoped_memory_search" -> {
+                val query = args.str("query") ?: ""
+                val scope = args.str("scope")?.let { runCatching { MemoryScope.valueOf(it.uppercase()) }.getOrNull() }
+                val scopeId = args.str("scope_id")
+                val hits = memory.retrieveRelevant(query, scope, scopeId)
+                if (hits.isEmpty()) ok("No matching scoped memories.")
+                else ok(hits.joinToString("\n\n") { e -> "[${e.id}] (${e.scope}${if (e.scopeId.isNotEmpty()) ":${e.scopeId}" else ""}) ${e.title}\n${e.content}" })
+            }
+            "scoped_memory_delete" -> if (memory.delete(args.requireStr("memory_id"))) ok("Deleted memory.") else fail("Memory not found.")
+            "scoped_memory_export" -> ok(memory.exportJson())
+            else -> fail("unknown tool $name")
+        }
+    } catch (e: Exception) {
+        fail(e.message ?: "memory error")
+    }
+
+    private fun ok(text: String) = ToolResult(text, null, null, null)
+    private fun fail(text: String) = ToolResult("ERROR: $text", null, null, null)
+
+    companion object {
+        val SPECS: List<ToolSpec> = listOf(
+            ToolSpec(
+                "scoped_memory_save",
+                "Save a structured memory entry scoped to GLOBAL, PROJECT, AGENT, DECISION, SOLVED_ISSUE, EPISODIC, or PROCEDURAL.",
+                obj(
+                    "scope" to str("GLOBAL, PROJECT, AGENT, DECISION, SOLVED_ISSUE, EPISODIC, or PROCEDURAL."),
+                    "title" to str("Short searchable title."),
+                    "content" to str("Concise factual note or decision."),
+                    "scope_id" to str("Optional project or scope ID."),
+                    "tags" to arr(str("Tag"), "Optional search tags."),
+                    required = listOf("scope", "title", "content"),
+                ),
+            ),
+            ToolSpec(
+                "scoped_memory_search",
+                "Selectively retrieve relevant memories by keywords and scope to save tokens.",
+                obj("query" to str("Keywords to search."), "scope" to str("Optional scope filter."), "scope_id" to str("Optional project or scope ID.")),
+            ),
+            ToolSpec("scoped_memory_delete", "Delete a scoped memory entry by ID.", obj("memory_id" to str("Memory ID."), required = listOf("memory_id"))),
+            ToolSpec("scoped_memory_export", "Export all scoped memories as portable JSON.", obj()),
+        )
+    }
+}

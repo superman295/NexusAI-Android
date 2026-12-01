@@ -20,7 +20,6 @@ class ToolSelectionTest {
             spec("termux_exec", "execute shell command in Termux for builds and programming"),
             spec("screenshot", "capture visual image of screen for vision"),
             spec("mcp__alpha__search", "MCP alpha server search"),
-            spec("agent_delegate", "delegate work to multiagent specialists"),
             spec("ssh_exec", "run command on remote SSH computer"),
             spec("search_tools"),
             spec("finish"),
@@ -87,18 +86,17 @@ class ToolSelectionTest {
     }
 
     @Test
-    fun taskRelevantProgrammingVisionMcpAndMultiagentToolsArePrioritized() {
+    fun taskRelevantProgrammingVisionAndMcpToolsArePrioritized() {
         val all = largeRegistry()
         assertTrue(ToolSelection.select(all, "programming build project in Termux", emptySet(), 128).any { it.name == "termux_exec" })
         assertTrue(ToolSelection.select(all, "vision image screenshot", emptySet(), 128).any { it.name == "screenshot" })
         assertTrue(ToolSelection.select(all, "use MCP alpha search", emptySet(), 128).any { it.name == "mcp__alpha__search" })
-        assertTrue(ToolSelection.select(all, "multiagent delegate specialist", emptySet(), 128).any { it.name == "agent_delegate" })
     }
 
     @Test
     fun discoveryKeepsDynamicallyActivatedToolsAndDeduplicatesRegistry() {
         val all = largeRegistry()
-        assertEquals(158, ToolSelection.dedupe(all).size)
+        assertEquals(157, ToolSelection.dedupe(all).size)
         val hits = ToolSelection.matches(all, "remote ssh computer")
         assertEquals("ssh_exec", hits.first().first.name)
         val selected = ToolSelection.select(all, "Olá", setOf("ssh_exec"), 128)
