@@ -46,7 +46,7 @@ jobs:
 
       - name: Version matches the tag
         run: |
-          version="$("$BUILD_TOOLS/aapt2" dump badging NEXUS AI.apk \
+          version="$("$BUILD_TOOLS/aapt2" dump badging "$APK" \
             | sed -n "s/^package: .* versionName='\([^']*\)'.*/\1/p")"
           echo "versionName: $version, tag: $TAG"
           test "v$version" = "$TAG"
