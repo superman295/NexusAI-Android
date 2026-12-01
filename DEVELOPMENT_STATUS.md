@@ -9,12 +9,20 @@
 
 ## Validation performed on this implementation
 
+## NEXUS 2.0 release validation
+
+- Final full unit-test task after harness changes: passed (UP-TO-DATE after final compile; suite result 1,355/0/0/1).
+- `assembleRelease` and `lintVitalRelease`: passed.
+- Final signed ARM64 APK: `dist/NexusAI-v2.0.0-arm64-release.apk`.
+- Real JavaScript/C++/ARM64 fixture evidence: `docs/VALIDATION_EVIDENCE.txt`.
+
+
 - Kotlin debug compilation: passed
 - Unit tests: 1,355 tests, 0 failures, 0 errors, 1 skipped
 - Release lint vital checks during `assembleRelease`: passed
 - Signed release APK generation: passed
 - APK signature verification with `apksigner`: passed
-- Release APK SHA-256: `7b5e959536a2a3843e8b49518d91447e1e487ddba8766dd6dddc0dc075ac2929`
+- Release APK SHA-256: `6891212c51cbdb2ab90b7ced9a94124f550b8a97e6a18e4c7e6755d3594640c0`
 - V2 signer certificate SHA-256: `a4a61ec5a3e000c8a1abc722cb34c3b904ba7e7fb43fc5c96dc48dc10c379a4a`
 
 ## NEXUS 2.0 harness additions
