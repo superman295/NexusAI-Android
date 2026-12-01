@@ -146,6 +146,31 @@ object DeveloperEngine {
             "echo '--- exported/named symbols sample ---' && (readelf -Ws $q 2>/dev/null | grep -E 'opua_|entry|JNI|main' | head -40 || nm -D $q 2>/dev/null | head -40 || echo 'symbols unavailable')"
     }
 
+
+    /** Evidence-preserving native crash extraction; it never invents a root cause or symbol. */
+    fun analyzeNativeCrash(crashText: String): String {
+        val text = crashText.take(120_000)
+        require(text.isNotBlank()) { "crash text is empty" }
+        val signal = Regex("(?i)\\b(SIGSEGV|SIGABRT|SIGILL|SIGBUS|SIGFPE|SIGTRAP)\\b").find(text)?.value?.uppercase()
+        val abortMessage = Regex("(?i)abort message[:\\s]+([^\\n]+)").find(text)?.groupValues?.get(1)?.trim()
+        val faultAddr = Regex("(?i)fault addr(?:ess)?\\s+((?:0x)?[0-9a-f]+)").find(text)?.groupValues?.get(1)
+        val frames = text.lineSequence().filter { line ->
+            line.contains(".so") && (Regex("#\\d+").containsMatchIn(line) || line.contains(" pc ") || line.contains("backtrace", true))
+        }.map { it.trim().take(240) }.distinct().take(40).toList()
+        val binaries = frames.flatMap { Regex("([^\\s]+\\.so(?:\\.[0-9]+)*)").findAll(it).map { m -> m.groupValues[1].substringAfterLast('/').removeSuffix("\"").removeSuffix(")").removeSuffix(",") }.toList() }.distinct()
+        val pcs = frames.flatMap { Regex("(?:pc|offset)\\s+((?:0x)?[0-9a-fA-F]+)").findAll(it).map { m -> m.groupValues[1] }.toList() }.distinct().take(20)
+        return buildString {
+            append("native_crash_analysis\n")
+            append("signal=").append(signal ?: "not identified in supplied text").append('\n')
+            append("fault_address=").append(faultAddr ?: "not identified").append('\n')
+            append("abort_message=").append(abortMessage ?: "not identified").append('\n')
+            append("native_binaries=").append(if (binaries.isEmpty()) "none extracted" else binaries.joinToString()).append('\n')
+            append("pc_offsets=").append(if (pcs.isEmpty()) "none extracted" else pcs.joinToString()).append('\n')
+            append("frames:\n").append(if (frames.isEmpty()) "no native frames extracted" else frames.joinToString("\n")).append('\n')
+            append("next_verified_steps: run dev_native_so_info for the implicated .so; if unstripped symbols exist use addr2line/llvm-symbolizer locally with the exact matching binary and PC offset; compare ELF Machine/ABI with the device before attributing an ABI crash. Root cause is not inferred without symbols/logs.")
+        }.take(8_000)
+    }
+
     fun specialistKnowledge(topic: String): String {
         return when (topic.trim().lowercase()) {
             "javascript", "js", "typescript", "ts", "node" -> """

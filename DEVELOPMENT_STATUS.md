@@ -2,7 +2,7 @@
 
 ## Current release
 
-- Version: 1.0.0 (versionCode 1)
+- Version: 2.0.0 (versionCode 2)
 - ApplicationId: `com.nexusai.android`
 - Repository: `superman295/NexusAI-Android`
 - Target package: ARM64-only Android APK, intended for Galaxy A54-class devices
@@ -16,6 +16,14 @@
 - APK signature verification with `apksigner`: passed
 - Release APK SHA-256: `7b5e959536a2a3843e8b49518d91447e1e487ddba8766dd6dddc0dc075ac2929`
 - V2 signer certificate SHA-256: `a4a61ec5a3e000c8a1abc722cb34c3b904ba7e7fb43fc5c96dc48dc10c379a4a`
+
+## NEXUS 2.0 harness additions
+
+- Real-time agent activity panel, direct agent messaging/activity tools and failed-agent substitution with continuation context.
+- JavaScript/TypeScript and C/C++ specialist roles integrated with orchestration.
+- Developer Engine tools for architecture, environment probes, technical documentation retrieval, JS/TS validation, C/C++/CMake validation, native `.so` evidence and crash extraction.
+- Three-mode benchmark: conventional direct model, enhanced single agent and collective team.
+- Detailed audit: `docs/ADVANCED_HARNESS_AUDIT.md`.
 
 ## Implemented NEXUS scope
 

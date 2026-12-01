@@ -60,4 +60,17 @@ class DeveloperEngineTest {
         assertTrue(levi, levi.contains("does not invent"))
         assertTrue(levi, levi.contains("generic .so scaffold"))
     }
+
+    @Test fun nativeCrashAnalysisExtractsEvidenceWithoutInventingCause() {
+        val report = DeveloperEngine.analyzeNativeCrash(
+            "signal 11 (SIGSEGV), code 1, fault addr 0xdeadbeef\n" +
+                "#00 pc 0000000000010378 /data/app/lib/arm64/libsample.so\n" +
+                "backtrace: libsample.so"
+        )
+        assertTrue(report, report.contains("SIGSEGV"))
+        assertTrue(report, report.contains("0xdeadbeef"))
+        assertTrue(report, report.contains("libsample.so"))
+        assertTrue(report, report.contains("not inferred"))
+    }
+
 }

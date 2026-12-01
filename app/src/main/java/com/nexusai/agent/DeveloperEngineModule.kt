@@ -45,6 +45,18 @@ internal class DeveloperEngineModule(
                 val file = files.resolve(args.requireStr("path"))
                 exec(DeveloperEngine.nativeInfoCommand(file), timeoutSec = 30)
             }
+            "dev_native_crash_analyze" -> {
+                val crashText = args.str("crash_text") ?: args.str("crash_file")?.let { files.readFile(it, maxLines = 1_500, maxChars = 100_000) }
+                    ?: throw IllegalArgumentException("crash_text or crash_file is required")
+                val analysis = DeveloperEngine.analyzeNativeCrash(crashText)
+                val binary = args.str("binary_path")?.takeIf { it.isNotBlank() }?.let {
+                    "\n\n# binary evidence\n" + runCatching {
+                        val bridge = termux ?: error("Termux bridge unavailable")
+                        bridge.execute(TermuxCommandRequest(DeveloperEngine.nativeInfoCommand(files.resolve(it)), timeoutMs = 30_000)).formatForAgent()
+                    }.getOrElse { err -> "binary evidence unavailable: ${err.message}" }
+                }.orEmpty()
+                ok(analysis + binary)
+            }
             "dev_docs_index" -> {
                 val root = files.resolve(args.requireStr("path"))
                 ok(docs.build(root, args.int("max_files") ?: 300, args.int("max_chunks") ?: 1_200))
@@ -85,6 +97,7 @@ internal class DeveloperEngineModule(
             ToolSpec("dev_js_validate", "Validate JavaScript/TypeScript using only real existing project configuration: node --check for JS, local tsc when tsconfig exists, ESLint only when configured, npm test/build only when scripts exist. Never installs dependencies automatically.", schema(required = listOf("path"), props = mapOf("path" to prop("string", "Project directory."), "mode" to prop("string", "auto, syntax, test, build or eslint."), "timeout_sec" to prop("integer", "5-600, default 180.")))),
             ToolSpec("dev_cpp_validate", "Validate C/C++ with clang++/g++ syntax-only checks and real CMake builds when CMakeLists exists. Reports exact exit codes; does not install packages.", schema(required = listOf("path"), props = mapOf("path" to prop("string", "Project directory."), "mode" to prop("string", "auto, syntax or build."), "timeout_sec" to prop("integer", "5-600, default 240.")))),
             ToolSpec("dev_native_so_info", "Inspect a native binary/.so with file, sha256, readelf ELF machine/type, NEEDED libraries and relevant symbols. Host ABI is reported separately and never treated as ARM64 evidence.", schema(required = listOf("path"), props = mapOf("path" to prop("string", "Native binary path.")))),
+            ToolSpec("dev_native_crash_analyze", "Extract signal, fault address, native frames, implicated .so names and PC offsets from logcat/tombstone/crash text; optionally attach readelf evidence for a matching binary. It preserves evidence and does not invent root causes or symbols.", schema(props = mapOf("crash_text" to prop("string", "Crash/logcat/tombstone text."), "crash_file" to prop("string", "Path to a text crash log."), "binary_path" to prop("string", "Optional matching .so/binary to inspect.")))),
             ToolSpec("dev_docs_index", "Build a persistent selective local index of Markdown/text/RST/HTML technical documentation for retrieval on demand.", schema(required = listOf("path"), props = mapOf("path" to prop("string", "Documentation directory or project root."), "max_files" to prop("integer", "Default 300."), "max_chunks" to prop("integer", "Default 1200.")))),
             ToolSpec("dev_docs_search", "Retrieve only relevant chunks from an indexed documentation directory.", schema(required = listOf("path", "query"), props = mapOf("path" to prop("string", "Indexed documentation directory."), "query" to prop("string", "Technical question/keywords."), "max_results" to prop("integer", "1-15, default 6.")))),
             ToolSpec("dev_docs_stats", "Show documentation index stats.", schema(required = listOf("path"), props = mapOf("path" to prop("string", "Documentation directory.")))),

@@ -27,6 +27,18 @@ NEXUS AI is an independent Android application derived from the audited OpenPhon
 
 - Dynamic tool selection, runtime `search_tools`, provider/model tool caps, token estimation/compaction, shared rate accounting, economy mode, cost budgets and fallback controls are inherited from the audited 3.1.3 implementation.
 
+
+## NEXUS 2.0 Advanced Agent Harness additions
+
+- Real-time Agents-tab operational telemetry exposes delegated agent lifecycle, direct messages, tool calls, reported token usage, errors, substitutions and result digests.
+- Failed specialists can be substituted once with continuation context when enabled, preserving useful progress instead of restarting blindly.
+- JavaScript/TypeScript and C/C++ specialist profiles participate in automatic orchestration.
+- The Developer Engine adds bounded architecture analysis, environment probing, documentation indexing/search, JavaScript/TypeScript validation, C/C++/CMake validation, native `.so` inspection, crash evidence extraction and conservative specialist procedures.
+- `agent_team_benchmark` compares conventional direct-model execution, an enhanced single agent and a collective team on the same real task, with quality evidence, latency, tokens, output size and visible error counts.
+- These systems are registered in the main and specialist tool registries; they are not standalone demo screens.
+
+See `docs/ADVANCED_HARNESS_AUDIT.md` for the requirement matrix, validation evidence and remaining physical-device limitations.
+
 ## Security
 
 - Credentials remain in Android Keystore-backed storage or provider-approved secure storage; no provider authentication restriction is bypassed.
