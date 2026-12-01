@@ -18,6 +18,7 @@ class NexusAIApp : Application() {
         }
         AppGraph.init(this)
         com.nexusai.understand.UnderstandScheduler.ensureSweep(this)
+        com.nexusai.background.BackgroundTaskWorker.schedulePeriodicRecovery(this)
     }
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {

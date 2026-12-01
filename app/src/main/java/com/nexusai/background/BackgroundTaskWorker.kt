@@ -12,6 +12,8 @@ import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import java.util.concurrent.TimeUnit
@@ -38,6 +40,17 @@ class BackgroundTaskWorker(
             // A timer recovery may therefore fire while the queue is still empty; evaluate objectives here
             // before deciding there is no work, otherwise a durable objective could sleep past its schedule.
             runCatching { AppGraph.persistentAgent.pollGitHubEvents(AppGraph.github) }
+            runCatching {
+                com.nexusai.connectors.GmailEventPoller(java.io.File(applicationContext.filesDir, "gmail_event_poll.json")).poll(
+                    AppGraph.http,
+                    AppGraph.connectors,
+                    AppGraph.persistentObjectives,
+                    AppGraph.persistentAgent,
+                    AppGraph.audit,
+                )
+            }
+            runCatching { AppGraph.externalEventMonitors.pollDue(AppGraph.http, AppGraph.persistentAgent, AppGraph.audit) }
+        runCatching { AppGraph.fileEventMonitors.pollDue(AppGraph.persistentAgent) }
             runCatching { AppGraph.persistentAgent.tick() }
         }
         val hasPending = store.load().any {
@@ -116,6 +129,20 @@ class BackgroundTaskWorker(
                 .enqueueUniqueWork(UNIQUE_BOOT_WORK, ExistingWorkPolicy.REPLACE, req)
         }
 
+
+        /** Minimum-frequency event recovery: Gmail/API polling and persistent schedules. Android may delay this under Doze/OEM policy. */
+        fun schedulePeriodicRecovery(context: Context) {
+            val req = PeriodicWorkRequestBuilder<BackgroundTaskWorker>(15, TimeUnit.MINUTES)
+                .setConstraints(
+                    Constraints.Builder()
+                        .setRequiredNetworkType(NetworkType.CONNECTED)
+                        .setRequiresBatteryNotLow(true)
+                        .build(),
+                )
+                .build()
+            WorkManager.getInstance(context)
+                .enqueueUniquePeriodicWork("opennexusai_bg_periodic_events", ExistingPeriodicWorkPolicy.UPDATE, req)
+        }
 
         /** Wakes the queue when a delayed/recurring task becomes due, even if no user action happens meanwhile. */
         fun scheduleDelayedRecovery(context: Context, delayMs: Long) {

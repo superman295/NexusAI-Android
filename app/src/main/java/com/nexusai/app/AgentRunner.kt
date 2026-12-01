@@ -696,6 +696,8 @@ class AgentRunner(
                             com.nexusai.agent.PersistentAgentModule(AppGraph.persistentObjectives, AppGraph.persistentAgent, {
                                 com.nexusai.background.AutonomousTaskService.start(context)
                             }, deps.confirming),
+                            com.nexusai.agent.ExternalEventMonitorModule(AppGraph.externalEventMonitors, deps.confirming),
+            com.nexusai.agent.FileEventMonitorModule(AppGraph.fileEventMonitors, deps.confirming),
                             com.nexusai.agent.AgentSkillModule(AppGraph.agentSkills, AppGraph.advancedFiles, AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
                             com.nexusai.agent.ScopedMemoryModule(AppGraph.scopedMemory),
                         )

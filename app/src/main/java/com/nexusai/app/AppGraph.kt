@@ -120,6 +120,11 @@ object AppGraph {
     lateinit var pluginStore: PluginStore
         private set
 
+    /** External HTTPS/API/webhook-inbox monitors whose changes become persistent events. */
+    lateinit var externalEventMonitors: com.nexusai.persistent.ExternalEventMonitorStore
+    lateinit var fileEventMonitors: com.nexusai.persistent.FileEventMonitorStore
+        private set
+
     /** Signed outbound webhook subscriptions and best-effort dispatcher. */
     lateinit var webhookStore: OutboundWebhookStore
         private set
@@ -253,6 +258,8 @@ object AppGraph {
         audit = AuditLogStore(File(advDir, "audit_log.json"))
         persistentObjectives = PersistentAgentStore(File(advDir, "persistent_agent_objectives.json"))
         persistentAgent = PersistentAgentEngine(persistentObjectives, backgroundTasks, scopedMemory, audit)
+        externalEventMonitors = com.nexusai.persistent.ExternalEventMonitorStore(File(advDir, "external_event_monitors.json"), settings)
+        fileEventMonitors = com.nexusai.persistent.FileEventMonitorStore(File(advDir, "file_event_monitors.json"), settings)
         browserAutomation = BrowserAutomation(app)
         codeIndex = CodeIndexStore(File(advDir, "code_indexes"))
         documentationIndex = DocumentationIndexStore(File(advDir, "documentation_indexes"))
