@@ -32,7 +32,7 @@ Real local evidence in `docs/validation/`:
 - `remotion-render.log`: real Remotion render, 90/90 frames encoded.
 - `remotion-ffprobe.txt`: generated MP4 duration 3.000000 seconds, size 11,802 bytes.
 - `ffmpeg-convert.log`: real FFmpeg conversion completed with exit 0.
-- `validation-remotion-example.mp4`: release artifact demonstrating generated media output.
+- `validation-remotion-example.mp4`: GitHub release asset demonstrating generated media output (not committed to `docs/validation/`).
 - `skill-js.log`: JavaScript fixture passed `node --check`, `npm test` and `npm run build` through the generated catalog script.
 - `skill-cpp.log`: C++ fixture passed clang++ `-fsyntax-only` through the generated catalog script.
 - `skill-minecraft.log`: Minecraft Bedrock manifest/module fixture passed with zero validation errors.
