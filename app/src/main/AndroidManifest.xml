@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Legacy non-visual photo tools are still compiled; wallpaper changes remain user-confirmed and are not screen-control automation. -->
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
     <!-- Asked for only when get_location is first used. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
