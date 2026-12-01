@@ -5,6 +5,7 @@ import android.os.Environment
 import com.nexusai.background.BackgroundTaskStore
 import com.nexusai.browser.BrowserAutomation
 import com.nexusai.codeindex.CodeIndexStore
+import com.nexusai.devengine.DocumentationIndexStore
 import com.nexusai.chat.ChatRepository
 import com.nexusai.files.AdvancedFileTools
 import com.nexusai.github.GitHubClient
@@ -125,6 +126,10 @@ object AppGraph {
     lateinit var codeIndex: CodeIndexStore
         private set
 
+    /** Persistent selective technical-documentation index. */
+    lateinit var documentationIndex: DocumentationIndexStore
+        private set
+
     /** Secret-redacted security & action audit log. */
     lateinit var audit: AuditLogStore
         private set
@@ -237,6 +242,7 @@ object AppGraph {
         audit = AuditLogStore(File(advDir, "audit_log.json"))
         browserAutomation = BrowserAutomation(app)
         codeIndex = CodeIndexStore(File(advDir, "code_indexes"))
+        documentationIndex = DocumentationIndexStore(File(advDir, "documentation_indexes"))
         runner = AgentRunner(app, settings, http, chats, uiVisible, usage, memories, memories, SqliteConversationSearch(app), connectors)
         // A run the previous process died in left its question unanswered: say so in that conversation.
         val startedAt = System.currentTimeMillis()

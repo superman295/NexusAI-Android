@@ -148,8 +148,8 @@ class CollectiveOrchestrator(
         val research = Regex("research|pesquis|document|documentação|compare|analis|investig").containsMatchIn(objective.lowercase())
         val visual = Regex("screen|tela|android|app|aplicativo|clique|tap|visual").containsMatchIn(objective.lowercase())
         val execution = Regex("termux|ssh|command|comando|build|test|teste|github|workflow|arquivo|file").containsMatchIn(objective.lowercase())
-        val javascript = Regex("javascript|typescript|node\.js|nodejs|npm|eslint|react|react native").containsMatchIn(objective.lowercase())
-        val cpp = Regex("c\+\+|\bcpp\b|\bclang\b|cmake|android ndk|\babi\b|\.so\b|native mod|levi|preloader").containsMatchIn(objective.lowercase())
+        val javascript = Regex("""javascript|typescript|node\.js|nodejs|npm|eslint|react|react native""").containsMatchIn(objective.lowercase())
+        val cpp = Regex("""c\+\+|\bcpp\b|\bclang\b|cmake|android ndk|\babi\b|\.so\b|native mod|levi|preloader""").containsMatchIn(objective.lowercase())
 
         if (complexity < 3) first(AgentRole.SUPERVISOR)?.let { out += it }
         if (javascript) first(AgentRole.JAVASCRIPT_SPECIALIST)?.let { out += it }

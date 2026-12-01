@@ -26,11 +26,15 @@ class TeamBenchmarkerTest {
                     else -> "team evidence gathered"
                 }
             },
+            conventional = {
+                TeamBenchmarker.ConventionalRun("direct answer with partial evidence", inputTokens = 120, outputTokens = 40)
+            },
             now = { now.also { now += 25 } },
         )
-        assertTrue(output, output.contains("single:supervisor"))
+        assertTrue(output, output.contains("enhanced_single:supervisor"))
         assertTrue(output, output.contains("collective_team"))
         assertTrue(output, output.contains("winner_quality="))
-        assertTrue(output, output.contains("tokens_delta"))
+        assertTrue(output, output.contains("input_tokens"))
+        assertTrue(output, output.contains("conventional_direct_model"))
     }
 }

@@ -151,4 +151,80 @@ class SpecialistAgentExecutorTest {
 
         assertEquals(1, maxActive)
     }
+
+    @Test
+    fun failedPrimaryIsSubstitutedAndProgressContextIsPassedToFallback() = runTest {
+        val coordinator = MultiAgentCoordinator(temp.newFile("agents.json"))
+        val prompts = mutableMapOf<String, String>()
+        val executor = SpecialistAgentExecutor(
+            modelFactory = { profile, _ ->
+                object : ModelClient {
+                    override suspend fun next(
+                        instructions: String,
+                        input: List<InputItem>,
+                        tools: List<ToolSpec>,
+                        onTextDelta: (String) -> Unit,
+                    ): ModelTurn {
+                        val user = input.filterIsInstance<InputItem.UserText>().lastOrNull()?.text.orEmpty()
+                        prompts[profile.id] = user
+                        if (profile.id == "researcher") throw IllegalStateException("primary model unavailable")
+                        return ModelTurn("fallback completed", emptyList(), Usage(8, 3))
+                    }
+                }
+            },
+            moduleFactory = { emptyList() },
+            coordinator = coordinator,
+        )
+
+        val out = executor.run(listOf(SpecialistAgentExecutor.Request("researcher", "Research", "Investigate the API.")))
+
+        assertTrue(out, out.contains("Substituted for failed researcher"))
+        assertTrue(out, out.contains("fallback completed"))
+        assertTrue(prompts["programmer"].orEmpty(), prompts["programmer"].orEmpty().contains("Substitution context"))
+        assertTrue(prompts["programmer"].orEmpty(), prompts["programmer"].orEmpty().contains("primary model unavailable"))
+        assertTrue(coordinator.activity.value.any { it.kind == "substitution" })
+    }
+
+
+    @Test
+    fun threeIndependentAgentsCanRunSimultaneously() = runTest {
+        val coordinator = MultiAgentCoordinator(temp.newFile("agents.json"))
+        coordinator.setMaxConcurrentAgents(3)
+        val active = java.util.concurrent.atomic.AtomicInteger(0)
+        val maxActive = java.util.concurrent.atomic.AtomicInteger(0)
+        val executor = SpecialistAgentExecutor(
+            modelFactory = { _, _ ->
+                object : ModelClient {
+                    override suspend fun next(
+                        instructions: String,
+                        input: List<InputItem>,
+                        tools: List<ToolSpec>,
+                        onTextDelta: (String) -> Unit,
+                    ): ModelTurn {
+                        val nowActive = active.incrementAndGet()
+                        maxActive.updateAndGet { maxOf(it, nowActive) }
+                        delay(60)
+                        active.decrementAndGet()
+                        return ModelTurn("done", emptyList(), Usage(1, 1))
+                    }
+                }
+            },
+            moduleFactory = { emptyList() },
+            coordinator = coordinator,
+        )
+
+        val out = executor.run(
+            listOf(
+                SpecialistAgentExecutor.Request("supervisor", "one", "task one"),
+                SpecialistAgentExecutor.Request("researcher", "two", "task two"),
+                SpecialistAgentExecutor.Request("tester", "three", "task three"),
+            ),
+        )
+
+        assertTrue(out, out.contains("[OK] supervisor"))
+        assertTrue(out, out.contains("[OK] researcher"))
+        assertTrue(out, out.contains("[OK] tester"))
+        assertEquals(3, maxActive.get())
+    }
+
 }

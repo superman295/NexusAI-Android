@@ -22,6 +22,7 @@ internal class MultiAgentAndMemoryModule(
     private val coordinator: MultiAgentCoordinator,
     private val memory: ScopedMemoryStore,
     private val delegateExecutor: (suspend (List<SpecialistAgentExecutor.Request>) -> String)? = null,
+    private val conventionalExecutor: (suspend (String) -> TeamBenchmarker.ConventionalRun)? = null,
     private val gate: UserGate? = null,
 ) : ToolModule {
     override val specs: List<ToolSpec> get() = SPECS
@@ -53,10 +54,12 @@ internal class MultiAgentAndMemoryModule(
                 "agent_team_benchmark" -> {
                     val executor = delegateExecutor
                         ?: return fail("agent_team_benchmark is not available in this run (no configured model backend)")
+                    val conventional = conventionalExecutor
+                        ?: return fail("agent_team_benchmark conventional baseline is not available in this run")
                     val task = args.requireStr("task")
                     val keywords = args["required_keywords"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty()
-                    if (gate?.confirm(RiskCategory.CHANGE, "Run a paid benchmark executing the same task twice: once with one agent and once with a collective team? This may use substantial model tokens.") == false) return declined()
-                    ok(TeamBenchmarker(coordinator, memory).run(task, keywords, args.int("max_agents") ?: 3, executor))
+                    if (gate?.confirm(RiskCategory.CHANGE, "Run a paid benchmark executing the same task three times: direct model, enhanced single agent and collective team? This may use substantial model tokens.") == false) return declined()
+                    ok(TeamBenchmarker(coordinator, memory).run(task, keywords, args.int("max_agents") ?: 3, executor, conventional))
                 }
                 "agent_delegate" -> {
                     val executor = delegateExecutor
@@ -122,19 +125,13 @@ internal class MultiAgentAndMemoryModule(
                     val agent = args.str("agent_id")?.trim()?.lowercase()
                     val limit = (args.int("limit") ?: 20).coerceIn(1, 100)
                     val list = coordinator.messages.value.filter { agent == null || it.fromAgentId == agent || it.toAgentId == agent }.takeLast(limit).reversed()
-                    if (list.isEmpty()) ok("No agent messages yet.") else ok(list.joinToString("
-
-") { m -> "[${m.timestampMs}] ${m.fromAgentId} → ${m.toAgentId}: ${m.taskTitle}
-${m.content}" })
+                    if (list.isEmpty()) ok("No agent messages yet.") else ok(list.joinToString("\n\n") { m -> "[${m.timestampMs}] ${m.fromAgentId} → ${m.toAgentId}: ${m.taskTitle}\n${m.content}" })
                 }
                 "agent_activity" -> {
                     val agent = args.str("agent_id")?.trim()?.lowercase()
                     val limit = (args.int("limit") ?: 30).coerceIn(1, 120)
                     val list = coordinator.activity.value.filter { agent == null || it.agentId == agent }.take(limit)
-                    if (list.isEmpty()) ok("No agent activity recorded yet.") else ok(list.joinToString("
-
-") { a -> "[${a.timestampMs}] ${a.agentId} ${a.kind} ${a.title} tool=${a.toolName.ifBlank { "-" }} tokens=${a.inputTokens}/${a.outputTokens} success=${a.success}
-${a.detail}" })
+                    if (list.isEmpty()) ok("No agent activity recorded yet.") else ok(list.joinToString("\n\n") { a -> "[${a.timestampMs}] ${a.agentId} ${a.kind} ${a.title} tool=${a.toolName.ifBlank { "-" }} tokens=${a.inputTokens}/${a.outputTokens} success=${a.success}\n${a.detail}" })
                 }
                 "scoped_memory_save" -> {
                     val scope = runCatching { MemoryScope.valueOf(args.requireStr("scope").uppercase()) }
@@ -198,7 +195,7 @@ ${a.detail}" })
             ),
             ToolSpec(
                 "agent_team_benchmark",
-                "Compare one enabled agent versus the collective team on the same real user-supplied task. Measures deterministic required-keyword/evidence quality, latency, token deltas and output size. Requires confirmation because it runs the task twice and may use substantial API cost.",
+                "Compare a direct conventional model request, one enhanced agent and the collective team on the same real user-supplied task. Measures deterministic required-keyword/evidence quality, latency, token deltas and output size. Requires confirmation because it runs the task twice and may use substantial API cost.",
                 obj(
                     "task" to str("Real task to execute in both modes."),
                     "required_keywords" to arr(str("Keyword or evidence expected in a correct answer."), "Deterministic quality checks; include test/build/evidence terms relevant to the task."),

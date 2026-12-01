@@ -666,6 +666,7 @@ class AgentRunner(
                             com.nexusai.agent.WebhookModule(AppGraph.webhookStore, deps.confirming, AppGraph.audit),
                                             com.nexusai.agent.BrowserAutomationModule(AppGraph.browserAutomation, deps.confirming, AppGraph.audit),
                                             com.nexusai.agent.CodeIndexModule(AppGraph.advancedFiles, AppGraph.codeIndex, deps.confirming, AppGraph.audit),
+                                            com.nexusai.agent.DeveloperEngineModule(AppGraph.advancedFiles, AppGraph.termuxBridge, AppGraph.documentationIndex, deps.confirming, AppGraph.audit),
                                             com.nexusai.agent.SecurityScanModule(AppGraph.advancedFiles, AppGraph.audit),
                                             com.nexusai.agent.ModelBenchmarkModule(deps.confirming, AppGraph.audit) {
                                                 com.nexusai.app.AuthMode.entries.mapNotNull { mode ->
@@ -743,6 +744,7 @@ class AgentRunner(
                                             com.nexusai.agent.WebhookModule(AppGraph.webhookStore, deps.confirming, AppGraph.audit),
                                             com.nexusai.agent.BrowserAutomationModule(AppGraph.browserAutomation, deps.confirming, AppGraph.audit),
                                             com.nexusai.agent.CodeIndexModule(AppGraph.advancedFiles, AppGraph.codeIndex, deps.confirming, AppGraph.audit),
+                                            com.nexusai.agent.DeveloperEngineModule(AppGraph.advancedFiles, AppGraph.termuxBridge, AppGraph.documentationIndex, deps.confirming, AppGraph.audit),
                                             com.nexusai.agent.SecurityScanModule(AppGraph.advancedFiles, AppGraph.audit),
                                             com.nexusai.agent.ModelBenchmarkModule(deps.confirming, AppGraph.audit) {
                                                 com.nexusai.app.AuthMode.entries.mapNotNull { mode ->
@@ -775,6 +777,18 @@ class AgentRunner(
                                     AppGraph.multiAgent,
                                     AppGraph.scopedMemory,
                                     delegateExecutor = { requests -> specialistExecutor.run(requests) },
+                                    conventionalExecutor = { prompt ->
+                                        val turn = model.next(
+                                            instructions = "You are a direct AI assistant. Answer the task as well as possible in one response. Do not claim tool execution, file access, compilation or tests you did not actually run.",
+                                            input = listOf(com.nexusai.model.InputItem.UserText(prompt)),
+                                            tools = emptyList(),
+                                        )
+                                        com.nexusai.agent.TeamBenchmarker.ConventionalRun(
+                                            output = turn.text.orEmpty(),
+                                            inputTokens = turn.usage?.inputTokens ?: 0,
+                                            outputTokens = turn.usage?.outputTokens ?: 0,
+                                        )
+                                    },
                                     gate = deps.confirming,
                                 )
                             },

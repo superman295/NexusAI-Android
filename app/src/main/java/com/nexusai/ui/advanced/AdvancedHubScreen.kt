@@ -264,8 +264,6 @@ private fun StatusTab() {
     val economyMode by AppGraph.settings.economyMode.collectAsState(initial = false)
     val appLanguage by AppGraph.settings.appLanguage.collectAsState(initial = "auto")
     val shareConnection by AppGraph.settings.shareConnectionWithAgents.collectAsState(initial = true)
-    val activities by AppGraph.multiAgent.activity.collectAsState()
-    val agentMessages by AppGraph.multiAgent.messages.collectAsState()
     val tokenPanel by com.nexusai.model.TokenBudgetManager.panel.collectAsState()
     var itpmInput by remember { mutableStateOf("") }
     var tpmInput by remember { mutableStateOf("") }
@@ -735,6 +733,8 @@ private fun AgentsTab() {
     val scope = rememberCoroutineScope()
     val cfg by AppGraph.multiAgent.settings.collectAsState()
     val shareConnection by AppGraph.settings.shareConnectionWithAgents.collectAsState(initial = true)
+    val activities by AppGraph.multiAgent.activity.collectAsState()
+    val agentMessages by AppGraph.multiAgent.messages.collectAsState()
 
     LaunchedEffect(Unit) { AppGraph.multiAgent.load() }
 
@@ -778,12 +778,12 @@ private fun AgentsTab() {
                         Text(hubTr("No delegated agent activity yet. Run agent_delegate or agent_orchestrate in chat.", "Ainda não há atividade delegada. Execute agent_delegate ou agent_orchestrate no chat."), style = MaterialTheme.typography.bodySmall)
                     } else {
                         activities.take(12).forEach { event ->
-                            val status = when (event.success) { true -> "OK"; false -> "ERRO"; null -> "…" }
+                            val status = when (event.success) { true -> "OK"; false -> "ERRO"; else -> "…" }
                             Text("$status ${event.agentId} · ${event.kind} · ${event.title}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
-                            val bits = buildList {
-                                if (event.toolName.isNotBlank()) add("tool=${event.toolName}")
-                                if (event.inputTokens > 0 || event.outputTokens > 0) add("tokens=${event.inputTokens}/${event.outputTokens}")
-                            }.joinToString(" · ")
+                            val bits = listOfNotNull(
+                                if (event.toolName.isNotBlank()) "tool=${event.toolName}" else null,
+                                if (event.inputTokens > 0 || event.outputTokens > 0) "tokens=${event.inputTokens}/${event.outputTokens}" else null,
+                            ).joinToString(" · ")
                             if (bits.isNotBlank()) Text(bits, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
                             if (event.detail.isNotBlank()) Text(event.detail.take(260), style = MaterialTheme.typography.labelSmall)
                             HorizontalDivider()
