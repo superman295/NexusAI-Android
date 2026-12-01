@@ -1,4 +1,17 @@
 
+## 2026-12-01 — NEXUS 4.0 Persistent Agent Engine + Universal Skills
+
+- Added single-agent persistent objectives, priorities, durable states, correction limits, checkpoints, interruption recovery, selective episodic/procedural memory, event/scheduling activation and GitHub Actions event polling without reintroducing multiagent orchestration.
+- Added four autonomy levels independent from intelligence modes: Chat normal, Agente, Agente Expert and Agente Persistente.
+- Added conservative model capability adaptation for context windows, tools, reasoning, hosted web search and streaming/non-streaming compatible endpoints.
+- Added persistent monitoring UI: objective, state, tasks, next activation, relevant memories, tools/files, provider-reported tokens, optional configured cost estimate and decision/result history.
+- Added installable SKILL.md Agent Skills, safe zip extraction, local/HTTPS/GitHub source resolution, custom skill creation, progressive loading and central extension UI.
+- Added real operational catalog scripts for Remotion, FFmpeg, Playwright, Blender, ElevenLabs, GitHub Actions, Google Drive, Supabase, JavaScript/TypeScript, C/C++ ARM64 and Minecraft Bedrock verification.
+- Local validation before release build: **1,365 tests, 0 failures, 0 errors, 1 skipped**. Real evidence: Remotion MP4 render, FFmpeg conversion, JavaScript build/test, C++ syntax validation and Minecraft manifest validation. Full details: `docs/VALIDATION_NEXUS_4.md`.
+- Release validation: lintRelease/assembleRelease passed; APK signed and apksigner-verified. SHA-256 `b45b1c4740d1a5d2f3275f8bb9e1c2440889d24fe0679a11baff814fa367252d`.
+- Still requires physical/user validation: Galaxy A54, real provider credentials, real Termux/MCP/SSH/OAuth accounts, long-running OEM background behavior and API-dependent media/cloud services.
+
+
 ## 2026-12-01 — NEXUS 3.0 single-model restructure in progress/final validation
 
 - Active multiagent runtime removed: coordinator, specialist executor, orchestrator, team benchmark, per-agent tab/configuration and delegation are no longer part of the active agent path.

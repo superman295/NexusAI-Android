@@ -1,4 +1,27 @@
-# Changelog — OpenPhoneUse Advanced
+# Changelog — NEXUS AI
+
+## [4.0.0] - 2026-12-01
+
+### Persistent Agent Engine
+- Added four autonomy operation levels selectable in chat/status: Chat normal, Agente, Agente Expert and Agente Persistente. They are orthogonal to the existing intelligence modes and change step budget, reasoning floor and operational instructions.
+- Added durable persistent objectives with responsibilities, priorities, intervals, event triggers, execution states, correction limits, local/remote/hybrid environment selection, history, selective memory, checkpoints and recovery after process interruption.
+- Persistent activation uses the real durable background queue and is event/schedule-driven; event-only objectives do not poll or loop the model while idle.
+- Added GitHub Actions workflow completion/failure polling converted into durable objective events, bounded to five-minute intervals.
+- Added persistent-agent UI for objective creation, state, pending/completed tasks, next activation, relevant memories, tools, files, token use, estimated cost, decision/result history and pause/resume/cancel controls.
+- Added model capability adaptation for context windows, tool caps, reasoning support, hosted web search and streaming, including non-streaming fallback for compatible/local chat-completions servers.
+- Provider-reported input/output tokens are aggregated for background activations. Optional user-configured USD-per-million rates produce explicit cost estimates; no invented pricing is hardcoded.
+
+### Universal Tools, Plugins & Agent Skills
+- Added installable SKILL.md Agent Skills with frontmatter parsing, package copying, local/HTTPS/GitHub sources, zip path-traversal protection, enable/disable/test/delete controls and custom skill creation without rebuilding the APK.
+- Added progressive skill use: only compact management/discovery tools are offered initially; full instructions load on demand through `skill_use`.
+- Expanded the extension center with built-in operational skills for Remotion, FFmpeg, Playwright, Blender, ElevenLabs, GitHub Actions, Google Drive, Supabase, JavaScript/TypeScript, C/C++ ARM64 and Minecraft Bedrock/LeviLauncher verification.
+- Skill execution stays permission-gated through Termux risk classification; skills cannot grant permissions to themselves.
+- Validated the catalog implementation with real FFmpeg conversion, a real Remotion 3-second MP4 render, JavaScript build/test validation, C++ syntax validation and Minecraft manifest validation in this Linux environment.
+
+### Compatibility and limitations
+- ChatGPT account and API-key connection modes remain separate; provider authentication restrictions are not bypassed.
+- Android/One UI background restrictions still apply. Remote SSH workers can continue delegated shell jobs while the phone is off, but the LLM control loop itself does not yet run independently on the worker.
+- Physical Galaxy A54, real provider credentials, real Termux/MCP/SSH/OAuth accounts and long-running OEM background behavior still require on-device validation.
 
 ## [3.0.0] - 2026-12-01
 
