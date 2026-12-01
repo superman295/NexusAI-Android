@@ -73,6 +73,12 @@ class NexusAINotificationListener : NotificationListenerService() {
         scope.launch {
             try {
                 NotificationStore.get(applicationContext).add(n)
+                val minute = java.time.ZonedDateTime.ofInstant(java.time.Instant.ofEpochMilli(n.postedAt), java.time.ZoneId.systemDefault()).let { it.hour * 60 + it.minute }
+                val decision = NotificationMonitorStore.get(applicationContext).evaluateAndRecord(n, minute)
+                for (event in decision.events) {
+                    val matched = com.nexusai.app.AppGraph.persistentAgent.recordEvent(event, "${n.appLabel}: ${n.title}")
+                    if (matched > 0) com.nexusai.app.AppGraph.persistentAgent.tick()
+                }
                 com.nexusai.understand.UnderstandScheduler.kick(applicationContext)
             } catch (e: Exception) {
                 Log.w(TAG, "storing a notification failed", e)
@@ -120,6 +126,9 @@ class NexusAINotificationListener : NotificationListenerService() {
         )
 
         @Volatile private var instance: NexusAINotificationListener? = null
+
+        /** True while the system listener is bound in this process. */
+        fun isConnected(): Boolean = instance != null
 
         /** True while the user has given NEXUS AI notification access. */
         fun enabled(context: Context): Boolean =

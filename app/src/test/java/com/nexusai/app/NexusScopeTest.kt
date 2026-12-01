@@ -7,11 +7,12 @@ import java.io.File
 
 class NexusScopeTest {
     @Test
-    fun manifestDoesNotExportVisualControlOrListenerServices() {
+    fun manifestDoesNotExportVisualControlButDeclaresAuthorizedNotificationListener() {
         val manifest = File("src/main/AndroidManifest.xml").readText()
         assertFalse("accessibility service must not be declared", manifest.contains("BIND_ACCESSIBILITY_SERVICE"))
         assertFalse("voice interaction service must not be declared", manifest.contains("BIND_VOICE_INTERACTION"))
-        assertFalse("notification listener must not be declared", manifest.contains("BIND_NOTIFICATION_LISTENER_SERVICE"))
+        assertTrue("notification listener must be declared for Android settings", manifest.contains("BIND_NOTIFICATION_LISTENER_SERVICE"))
+        assertTrue("notification listener intent filter is required", manifest.contains("android.service.notification.NotificationListenerService"))
     }
 
     @Test

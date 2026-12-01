@@ -840,6 +840,7 @@ private fun PersistentAgentTab() {
                 }
             }
         }
+        item { NotificationMonitorCard() }
         item {
             val relevant = memories.filter { it.tags.contains("persistent-agent") || it.scope == com.nexusai.memory.MemoryScope.EPISODIC || it.scope == com.nexusai.memory.MemoryScope.PROCEDURAL }.take(5)
             Card(modifier = Modifier.fillMaxWidth()) {
@@ -920,6 +921,120 @@ private fun PersistentAgentTab() {
         }
         if (objectives.isEmpty()) {
             item { Text(hubTr("No persistent objectives yet.", "Ainda não há objetivos persistentes."), style = MaterialTheme.typography.bodySmall) }
+        }
+    }
+}
+
+@Composable
+private fun NotificationMonitorCard() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val store = remember { com.nexusai.phone.NotificationMonitorStore.get(context) }
+    val config by store.config.collectAsState()
+    val history by store.history.collectAsState()
+    var enabled by remember { mutableStateOf(true) }
+    var packages by remember { mutableStateOf("") }
+    var senders by remember { mutableStateOf("") }
+    var include by remember { mutableStateOf("") }
+    var exclude by remember { mutableStateOf("") }
+    var quietStart by remember { mutableStateOf("") }
+    var quietEnd by remember { mutableStateOf("") }
+    var maxPerHour by remember { mutableStateOf("8") }
+    var blockSensitive by remember { mutableStateOf(true) }
+    var loaded by remember { mutableStateOf(false) }
+    var saved by remember { mutableStateOf("") }
+    var permissionTick by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(Unit) {
+        store.load()
+        val c = store.config.first()
+        enabled = c.enabled
+        packages = c.packages.joinToString(", ")
+        senders = c.senderKeywords.joinToString(", ")
+        include = c.includeKeywords.joinToString(", ")
+        exclude = c.excludeKeywords.joinToString(", ")
+        quietStart = c.quietStartMinute.takeIf { it >= 0 }?.let { "%02d:%02d".format(it / 60, it % 60) }.orEmpty()
+        quietEnd = c.quietEndMinute.takeIf { it >= 0 }?.let { "%02d:%02d".format(it / 60, it % 60) }.orEmpty()
+        maxPerHour = c.maxEventsPerHour.toString()
+        blockSensitive = c.blockSensitiveContent
+        loaded = true
+    }
+
+    fun parseTerms(text: String) = text.split(',', ';', '\n').map { it.trim() }.filter { it.isNotBlank() }
+    fun parseMinute(text: String): Int {
+        val m = Regex("^(\\d{1,2}):(\\d{2})$").matchEntire(text.trim()) ?: return -1
+        val h = m.groupValues[1].toIntOrNull() ?: return -1
+        val min = m.groupValues[2].toIntOrNull() ?: return -1
+        return if (h in 0..23 && min in 0..59) h * 60 + min else -1
+    }
+
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(hubTr("Notification and proactive event monitoring", "Monitoramento de notificações e eventos proativos"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            @Suppress("UNUSED_EXPRESSION") permissionTick
+            val access = com.nexusai.phone.NexusAINotificationListener.enabled(context)
+            val connected = com.nexusai.phone.NexusAINotificationListener.isConnected()
+            Text(hubTr("Android access: ${if (access) "granted" else "missing"} · listener service: ${if (connected) "connected" else "not connected"}", "Acesso Android: ${if (access) "concedido" else "ausente"} · serviço listener: ${if (connected) "conectado" else "não conectado"}"), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = {
+                    runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    permissionTick++
+                }) { Text(hubTr("Open Android notification access", "Abrir acesso às notificações")) }
+                OutlinedButton(onClick = { permissionTick++ }) { Text(hubTr("Refresh state", "Atualizar estado")) }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Switch(checked = enabled, onCheckedChange = { enabled = it })
+                Text(hubTr("Monitor selected notifications and wake persistent objectives", "Monitorar notificações selecionadas e despertar objetivos persistentes"), style = MaterialTheme.typography.bodySmall)
+            }
+            Text(hubTr("Apps: empty means all non-sensitive apps. Use exact package names or tap a common app.", "Apps: vazio significa todos os apps não sensíveis. Use pacotes exatos ou toque em um app comum."), style = MaterialTheme.typography.bodySmall)
+            OutlinedTextField(packages, { packages = it }, label = { Text(hubTr("Packages, comma-separated", "Pacotes separados por vírgula")) }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = loaded)
+            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("com.google.android.gm" to "Gmail", "com.whatsapp" to "WhatsApp", "com.github.android" to "GitHub", "com.google.android.apps.messaging" to "Mensagens").forEach { (pkg, label) ->
+                    FilterChip(selected = packages.split(',', ';').map { it.trim() }.contains(pkg), onClick = {
+                        val cur = packages.split(',', ';').map { it.trim() }.filter { it.isNotBlank() }.toMutableSet()
+                        if (!cur.add(pkg)) cur.remove(pkg)
+                        packages = cur.joinToString(", ")
+                    }, label = { Text(label) })
+                }
+            }
+            OutlinedTextField(senders, { senders = it }, label = { Text(hubTr("Sender/title keywords (optional)", "Palavras do remetente/título (opcional)")) }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = loaded)
+            OutlinedTextField(include, { include = it }, label = { Text(hubTr("Required content keywords (optional)", "Palavras obrigatórias do conteúdo (opcional)")) }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = loaded)
+            OutlinedTextField(exclude, { exclude = it }, label = { Text(hubTr("Excluded/sensitive keywords", "Palavras excluídas/sensíveis")) }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = loaded)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(quietStart, { quietStart = it }, label = { Text(hubTr("Quiet start HH:mm", "Início silêncio HH:mm")) }, modifier = Modifier.weight(1f), singleLine = true, enabled = loaded)
+                OutlinedTextField(quietEnd, { quietEnd = it }, label = { Text(hubTr("Quiet end HH:mm", "Fim silêncio HH:mm")) }, modifier = Modifier.weight(1f), singleLine = true, enabled = loaded)
+                OutlinedTextField(maxPerHour, { maxPerHour = it.filter(Char::isDigit).take(2) }, label = { Text(hubTr("Max/hour", "Máx/hora")) }, modifier = Modifier.weight(1f), singleLine = true, enabled = loaded)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Switch(checked = blockSensitive, onCheckedChange = { blockSensitive = it })
+                Text(hubTr("Exclude likely sensitive content (codes, banking, passwords, health)", "Excluir conteúdo provavelmente sensível (códigos, bancos, senhas, saúde)"), style = MaterialTheme.typography.bodySmall)
+            }
+            Button(enabled = loaded, onClick = {
+                scope.launch {
+                    store.saveConfig(
+                        com.nexusai.phone.NotificationMonitorConfig(
+                            enabled = enabled,
+                            packages = parseTerms(packages),
+                            senderKeywords = parseTerms(senders),
+                            includeKeywords = parseTerms(include),
+                            excludeKeywords = parseTerms(exclude),
+                            quietStartMinute = parseMinute(quietStart),
+                            quietEndMinute = parseMinute(quietEnd),
+                            blockSensitiveContent = blockSensitive,
+                            maxEventsPerHour = maxPerHour.toIntOrNull() ?: 8,
+                        ),
+                    )
+                    saved = hubTr("Monitoring configuration saved", "Configuração de monitoramento salva")
+                }
+            }) { Text(hubTr("Save monitoring rules", "Salvar regras de monitoramento")) }
+            if (saved.isNotBlank()) Text(saved, style = MaterialTheme.typography.bodySmall)
+            Text(hubTr("Event triggers available: notification, notification.<package>, gmail.message. Example Gmail trigger: gmail.message or notification.com.google.android.gm", "Gatilhos disponíveis: notification, notification.<pacote>, gmail.message. Exemplo Gmail: gmail.message ou notification.com.google.android.gm"), style = MaterialTheme.typography.bodySmall)
+            if (history.isNotEmpty()) {
+                Text(hubTr("Recent event decisions", "Decisões recentes de eventos"), style = MaterialTheme.typography.labelLarge)
+                history.takeLast(4).reversed().forEach { ev ->
+                    Text("• ${ev.decision}: ${ev.appLabel} — ${ev.reason}" + if (ev.events.isNotEmpty()) " → " + ev.events.joinToString() else "", style = MaterialTheme.typography.bodySmall)
+                }
+            }
         }
     }
 }
