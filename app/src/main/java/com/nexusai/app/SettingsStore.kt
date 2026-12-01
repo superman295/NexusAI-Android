@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
@@ -113,6 +114,27 @@ class SettingsStore internal constructor(
      * to [HELPER_MODEL] while it keeps every decision; on by default.
      */
     val helperModel: Flow<Boolean> = store.data.map { it[HELPER] ?: true }
+
+
+    /** Autonomy level orthogonal to intelligence mode; default AGENT preserves normal task execution. */
+    val agentOperationLevel: Flow<AgentOperationLevel> = store.data.map { prefs ->
+        prefs[AGENT_OPERATION_LEVEL]?.let { raw -> AgentOperationLevel.entries.firstOrNull { it.name == raw } } ?: AgentOperationLevel.AGENT
+    }
+
+    suspend fun setAgentOperationLevel(level: AgentOperationLevel) {
+        store.edit { it[AGENT_OPERATION_LEVEL] = level.name }
+    }
+
+    /** Optional user-configured USD prices per million tokens; zero means cost is not estimated. */
+    val inputCostPerMillionUsd: Flow<Double> = store.data.map { it[INPUT_COST_PER_MILLION] ?: 0.0 }
+    val outputCostPerMillionUsd: Flow<Double> = store.data.map { it[OUTPUT_COST_PER_MILLION] ?: 0.0 }
+
+    suspend fun setTokenCosts(inputPerMillionUsd: Double?, outputPerMillionUsd: Double?) {
+        store.edit { prefs ->
+            if (inputPerMillionUsd == null) prefs.remove(INPUT_COST_PER_MILLION) else prefs[INPUT_COST_PER_MILLION] = inputPerMillionUsd.coerceIn(0.0, 10_000.0)
+            if (outputPerMillionUsd == null) prefs.remove(OUTPUT_COST_PER_MILLION) else prefs[OUTPUT_COST_PER_MILLION] = outputPerMillionUsd.coerceIn(0.0, 10_000.0)
+        }
+    }
 
     /** Autonomy depth: 1 supervised/short, 2 balanced, 3 prolonged. Affects step budget, not safety gates. */
     val autonomyLevel: Flow<Int> = store.data.map { it[AUTONOMY_LEVEL] ?: 2 }
@@ -596,6 +618,9 @@ class SettingsStore internal constructor(
         private val HELPER = booleanPreferencesKey("helper_model")
         private val MODEL_FALLBACK = booleanPreferencesKey("model_fallback")
         private val MAX_TOOLS_PER_MODEL = intPreferencesKey("max_tools_per_model")
+        private val AGENT_OPERATION_LEVEL = stringPreferencesKey("agent_operation_level")
+        private val INPUT_COST_PER_MILLION = doublePreferencesKey("input_cost_per_million_usd")
+        private val OUTPUT_COST_PER_MILLION = doublePreferencesKey("output_cost_per_million_usd")
         private val AUTONOMY_LEVEL = intPreferencesKey("autonomy_level")
         private val ECONOMY_MODE = booleanPreferencesKey("economy_mode")
         private val APP_LANGUAGE = stringPreferencesKey("app_language")

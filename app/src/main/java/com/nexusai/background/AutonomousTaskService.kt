@@ -79,12 +79,17 @@ class AutonomousTaskService : Service() {
     private suspend fun processQueue() {
         val store = AppGraph.backgroundTasks
         store.recoverInterruptedTasks()
+        // Persistent objectives only activate when there is scheduled/event-driven work; no idle model polling.
+        runCatching { AppGraph.persistentAgent.pollGitHubEvents(AppGraph.github) }
+    runCatching { AppGraph.persistentAgent.tick() }
 
         while (true) {
             val unlocked = isScreenUnlocked()
             val task = store.nextRunnable(unlocked)
             if (task == null) {
-                store.nextScheduledRunAtMs()?.let { dueAt ->
+                val taskWake = store.nextScheduledRunAtMs()
+                val objectiveWake = runCatching { AppGraph.persistentObjectives.nextWakeAtMs() }.getOrNull()
+                listOfNotNull(taskWake, objectiveWake).minOrNull()?.let { dueAt ->
                     BackgroundTaskWorker.scheduleDelayedRecovery(applicationContext, dueAt - System.currentTimeMillis())
                 }
                 break
@@ -134,7 +139,7 @@ class AutonomousTaskService : Service() {
             }
 
             try {
-                AppGraph.runner.runBackgroundTask(task.id, promptWithResume) { pct, statusText ->
+                val runResult = AppGraph.runner.runBackgroundTask(task.id, promptWithResume) { pct, statusText ->
                     scope.launch {
                         store.addCheckpoint(task.id, task.checkpoints.size + 1, statusText, progressPercent = pct)
                         notifyProgress(task.title, statusText, pct)
@@ -143,9 +148,10 @@ class AutonomousTaskService : Service() {
                 val latest = store.get(task.id)
                 if (latest?.status == BackgroundTaskStatus.RUNNING) {
                     val completed = store.update(task.id) {
-                        it.copy(status = BackgroundTaskStatus.COMPLETED, progressPercent = 100, resultSummary = "Completed")
+                        it.copy(status = BackgroundTaskStatus.COMPLETED, progressPercent = 100, resultSummary = runResult.reply.take(1200).ifBlank { "Completed" }, tokensUsed = it.tokensUsed + runResult.tokensUsed)
                     }
                     completed?.let { store.scheduleNextRecurrence(it) }
+                    runCatching { AppGraph.persistentAgent.taskFinished(task.id, success = true, summary = runResult.reply.ifBlank { "Completed" }, toolsUsed = runResult.toolsUsed, filesModified = runResult.filesModified, tokensUsed = runResult.tokensUsed, estimatedCostUsd = runResult.estimatedCostUsd) }
                     AppGraph.webhookDispatcher.emit("task.completed", "{\"id\":\"${task.id}\",\"title\":\"${task.title.replace("\"", "'")}\"}")
                 }
             } catch (e: Exception) {
@@ -164,6 +170,7 @@ class AutonomousTaskService : Service() {
                     )
                 }
                 if (retries > (cur?.maxRetries ?: 0) && !isNet) {
+                    runCatching { AppGraph.persistentAgent.taskFinished(task.id, success = false, summary = cur?.lastError ?: e.message ?: "Execution error") }
                     AppGraph.webhookDispatcher.emit("task.failed", "{\"id\":\"${task.id}\",\"title\":\"${task.title.replace("\"", "'")}\"}")
                 }
                 if (isNet) {

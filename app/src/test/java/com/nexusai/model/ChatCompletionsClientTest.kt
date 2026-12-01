@@ -163,3 +163,22 @@ class ChatCompletionsClientTest {
         assertNull((Json.parseToJsonElement(text) as JsonObject)["reasoning"])
     }
 }
+
+class ChatCompletionsCapabilityTest {
+    private lateinit var server: MockWebServer
+    private val http = OkHttpClient()
+
+    @Before fun setUp() { server = MockWebServer().also { it.start() } }
+    @After fun tearDown() { server.shutdown() }
+
+    @Test fun nonStreamingCapabilityUsesSingleJsonResponse() = runBlocking {
+        server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody("""{"choices":[{"message":{"content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":5,"completion_tokens":2}}"""))
+        val endpoint = ChatCompletionsClient.Endpoint(server.url("/v1/").toString(), "check")
+        val client = ChatCompletionsClient(endpoint, "", ModelOptions("local-qwen", false, "low", streaming = false), http)
+        val turn = client.next("i", listOf(InputItem.UserText("hi")), emptyList()) {}
+        assertEquals("ok", turn.text)
+        val body = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        assertEquals("false", body["stream"]!!.jsonPrimitive.content)
+        assertFalse(body.containsKey("stream_options"))
+    }
+}

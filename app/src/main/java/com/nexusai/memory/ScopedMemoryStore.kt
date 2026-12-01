@@ -14,6 +14,7 @@ import java.util.UUID
 @Serializable
 enum class MemoryScope {
     GLOBAL,
+    SEMANTIC,
     PROJECT,
     AGENT,
     DECISION,

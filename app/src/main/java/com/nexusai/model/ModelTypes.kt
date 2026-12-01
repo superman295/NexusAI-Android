@@ -91,6 +91,8 @@ data class ModelOptions(
     val webSearch: Boolean = false,
     val promptCacheKey: String? = null,
     val verbosity: String? = null,
+    /** False for compatible/local backends that only implement non-streaming chat completions. */
+    val streaming: Boolean = true,
 )
 
 interface ModelAuth {

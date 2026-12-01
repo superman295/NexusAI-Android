@@ -64,6 +64,7 @@ import java.time.ZonedDateTime
 import com.nexusai.app.AppGraph
 import com.nexusai.app.ChatCard
 import com.nexusai.app.OperationMode
+import com.nexusai.app.AgentOperationLevel
 import com.nexusai.chat.Attachment
 import com.nexusai.files.AttachmentStore
 import com.nexusai.phone.NotificationStore
@@ -366,6 +367,7 @@ private fun ModeStrip() {
     val c = pu
     val scope = rememberCoroutineScope()
     val mode by AppGraph.settings.operationMode.collectAsState(initial = OperationMode.AUTO)
+    val agentLevel by AppGraph.settings.agentOperationLevel.collectAsState(initial = AgentOperationLevel.AGENT)
     val items = listOf(
         OperationMode.AUTO to tr("Auto", "자동", "Automático"),
         OperationMode.NORMAL to tr("Normal", "일반", "Normal"),
@@ -392,6 +394,29 @@ private fun ModeStrip() {
                 contentAlignment = Alignment.Center,
             ) {
                 Text(label, fontSize = 12.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, color = if (selected) c.accent else c.textSub, maxLines = 1)
+            }
+        }
+    }
+    Row(
+        Modifier.fillMaxWidth().height(34.dp).horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        listOf(
+            AgentOperationLevel.CHAT to tr("Chat", "채팅", "Chat"),
+            AgentOperationLevel.AGENT to tr("Agent", "에이전트", "Agente"),
+            AgentOperationLevel.AGENT_EXPERT to tr("Agent Expert", "전문 에이전트", "Agente Expert"),
+            AgentOperationLevel.PERSISTENT to tr("Persistent", "지속형", "Persistente"),
+        ).forEach { (item, label) ->
+            val selected = item == agentLevel
+            Box(
+                Modifier.height(26.dp).clip(RoundedCornerShape(13.dp))
+                    .background(if (selected) c.accentSoft else c.surface)
+                    .clickable(role = Role.Button) { scope.launch { AppGraph.settings.setAgentOperationLevel(item) } }
+                    .padding(horizontal = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(label, fontSize = 11.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, color = if (selected) c.accent else c.textSub, maxLines = 1)
             }
         }
     }

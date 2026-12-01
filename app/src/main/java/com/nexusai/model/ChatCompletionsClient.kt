@@ -61,6 +61,12 @@ class ChatCompletionsClient(
             try {
                 return send(body(instructions, input, tools, effort), onTextDelta)
             } catch (e: ModelException) {
+                // Some compatible/local servers accept chat completions but not SSE streaming. Learn that once
+                // per endpoint+model and transparently retry as a non-streaming request instead of failing the run.
+                if (streamingEnabled() && e.status in setOf(400, 404, 405, 422, 501) && rejectsStreaming(e.message.orEmpty())) {
+                    noStreaming += streamKey()
+                    continue
+                }
                 // Some models take no reasoning_effort: drop it for the rest of the session and try again.
                 if (e.status != 400 || effort == null || !rejectsEffort(e.message)) throw e
                 noEffort += effortKey()
@@ -74,8 +80,8 @@ class ChatCompletionsClient(
             put("model", options.model)
             put("messages", messages(instructions, input))
             if (tools.isNotEmpty()) put("tools", buildJsonArray { tools.forEach { add(it.toJson()) } })
-            put("stream", true)
-            put("stream_options", buildJsonObject { put("include_usage", true) })
+            put("stream", streamingEnabled())
+            if (streamingEnabled()) put("stream_options", buildJsonObject { put("include_usage", true) })
             effort?.let { put("reasoning_effort", it) }
         }.toString()
 
@@ -178,15 +184,40 @@ class ChatCompletionsClient(
         }
     }
 
+    private fun streamKey(): String = endpoint.baseUrl + "|" + options.model
+    private fun streamingEnabled(): Boolean = options.streaming && streamKey() !in noStreaming
+    private fun rejectsStreaming(message: String): Boolean {
+        val q = message.lowercase()
+        return "stream" in q && listOf("unsupported", "not supported", "not implemented", "invalid", "cannot", "only non-streaming", "unimplemented").any { it in q }
+    }
+
     private suspend fun cancellable(request: Request, onTextDelta: (String) -> Unit): ModelTurn = coroutineScope {
         val call = http.newCall(request)
         val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
             try { awaitCancellation() } finally { call.cancel() }
         }
         try {
-            stream(call, Accumulator(onTextDelta))
+            val acc = Accumulator(onTextDelta)
+            if (streamingEnabled()) stream(call, acc) else nonStream(call, acc)
         } finally {
             watcher.cancel()
+        }
+    }
+
+    /** Non-streaming compatible endpoint fallback. */
+    private suspend fun nonStream(call: Call, acc: Accumulator): ModelTurn {
+        try {
+            call.execute().use { response ->
+                acc.firstByteNs = System.nanoTime()
+                val text = try { response.body?.string().orEmpty() } catch (e: IOException) { "" }
+                if (!response.isSuccessful) throw ModelException(response.code, errorMessage(text))
+                acc.chunk(text)
+                if (!acc.finished) throw ModelException(null, "non-streaming response did not contain a completed choice", failure = ModelFailure.STREAM_ENDED)
+                return acc.turn()
+            }
+        } catch (e: IOException) {
+            currentCoroutineContext().ensureActive()
+            throw ModelException(null, "Network error: ${e.message}", failure = ModelFailure.NETWORK)
         }
     }
 
@@ -324,6 +355,7 @@ class ChatCompletionsClient(
 
         /** baseUrl|model pairs that rejected reasoning_effort; it is not sent to them again this session. */
         private val noEffort: MutableSet<String> = ConcurrentHashMap.newKeySet()
+        private val noStreaming: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
         /** The ids a [Endpoint] lists at `GET models`, "models/" prefix removed. Blocking. */
         fun listModels(endpoint: Endpoint, apiKey: String, http: OkHttpClient): List<String> {

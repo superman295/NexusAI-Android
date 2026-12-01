@@ -268,13 +268,14 @@ object TokenBudgetManager {
     @Volatile internal var nowMs: () -> Long = System::currentTimeMillis
     @Volatile internal var sleepMs: suspend (Long) -> Unit = { delay(it) }
 
-    suspend fun wrap(key: String, limits: RateLimits, delegate: ModelClient): ModelClient =
-        if (!limits.configured) delegate else BudgetedModelClient(key, limits, delegate)
+    suspend fun wrap(key: String, limits: RateLimits, delegate: ModelClient, contextWindowTokens: Int = 0): ModelClient =
+        if (!limits.configured && contextWindowTokens <= 0) delegate else BudgetedModelClient(key, limits, delegate, contextWindowTokens)
 
     private class BudgetedModelClient(
         private val key: String,
         private val limits: RateLimits,
         private val delegate: ModelClient,
+        private val contextWindowTokens: Int = 0,
     ) : ModelClient {
         override suspend fun next(
             instructions: String,
@@ -299,7 +300,10 @@ object TokenBudgetManager {
                 )
             }
             val totalInputCap = limits.totalTokensPerMinute.takeIf { it > RESERVED_OUTPUT }?.minus(RESERVED_OUTPUT) ?: 0
-            val maxInput = listOf(limits.inputTokensPerMinute, totalInputCap).filter { it > 0 }.minOrNull() ?: 0
+            // Provider context windows are not minute quotas, but they are a hard per-request input ceiling.
+            // Reserve output space conservatively because providers count input+output differently.
+            val contextInputCap = contextWindowTokens.takeIf { it > RESERVED_OUTPUT * 2 }?.minus(RESERVED_OUTPUT * 2) ?: 0
+            val maxInput = listOf(limits.inputTokensPerMinute, totalInputCap, contextInputCap).filter { it > 0 }.minOrNull() ?: 0
             val fitted = TokenEstimator.fit(instructions, input, tools, maxInput)
             val estimate = fitted.after
             if (maxInput > 0 && estimate.inputTotal > maxInput) {

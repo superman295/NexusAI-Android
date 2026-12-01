@@ -3,6 +3,8 @@ package com.nexusai.app
 import android.content.Context
 import android.os.Environment
 import com.nexusai.background.BackgroundTaskStore
+import com.nexusai.persistent.PersistentAgentEngine
+import com.nexusai.persistent.PersistentAgentStore
 import com.nexusai.browser.BrowserAutomation
 import com.nexusai.codeindex.CodeIndexStore
 import com.nexusai.devengine.DocumentationIndexStore
@@ -74,6 +76,16 @@ object AppGraph {
 
     /** Persistent autonomous background task queue and history. */
     lateinit var backgroundTasks: BackgroundTaskStore
+        private set
+
+    /** Installable SKILL.md Agent Skills. */
+    lateinit var agentSkills: com.nexusai.skills.AgentSkillStore
+        private set
+
+    /** Durable objectives and event-driven persistent single-agent engine. */
+    lateinit var persistentObjectives: PersistentAgentStore
+        private set
+    lateinit var persistentAgent: PersistentAgentEngine
         private set
 
     /** Direct Termux execution bridge (loopback HTTP + RUN_COMMAND fallback). */
@@ -234,9 +246,13 @@ object AppGraph {
         remoteServers = RemoteServerStore(File(advDir, "remote_servers.json"))
         pluginStore = PluginStore(File(advDir, "plugins.json"))
         scope.launch { runCatching { pluginStore.load() } }
+        agentSkills = com.nexusai.skills.AgentSkillStore(File(advDir, "agent_skills"))
+        scope.launch { runCatching { agentSkills.load() } }
         webhookStore = OutboundWebhookStore(File(advDir, "outbound_webhooks.json"))
         webhookDispatcher = OutboundWebhookDispatcher(webhookStore, scope, File(advDir, "outbound_webhook_queue.json")).also { it.resume() }
         audit = AuditLogStore(File(advDir, "audit_log.json"))
+        persistentObjectives = PersistentAgentStore(File(advDir, "persistent_agent_objectives.json"))
+        persistentAgent = PersistentAgentEngine(persistentObjectives, backgroundTasks, scopedMemory, audit)
         browserAutomation = BrowserAutomation(app)
         codeIndex = CodeIndexStore(File(advDir, "code_indexes"))
         documentationIndex = DocumentationIndexStore(File(advDir, "documentation_indexes"))

@@ -247,6 +247,12 @@ class AgentRunner(
 
     @Volatile private var job: Job? = null
     @Volatile private var finishing = false
+    @Volatile private var lastRunOutcome: RunOutcome? = null
+    @Volatile private var lastRunReply: String? = null
+    @Volatile private var lastRunToolsUsed: List<String>? = null
+    @Volatile private var lastRunFilesModified: List<String>? = null
+    @Volatile private var lastRunInputTokens: Int = 0
+    @Volatile private var lastRunOutputTokens: Int = 0
     @Volatile private var steering: SteeringQueue? = null
     @Volatile private var session: OverlaySession? = null
     @Volatile private var steps: MutableList<StepLog>? = null
@@ -255,11 +261,19 @@ class AgentRunner(
      * Executes a queued autonomous background task and suspends until the run completes.
      * Used by [com.nexusai.background.AutonomousTaskService].
      */
+    data class BackgroundRunResult(
+        val reply: String,
+        val toolsUsed: List<String>,
+        val filesModified: List<String>,
+        val tokensUsed: Int,
+        val estimatedCostUsd: Double,
+    )
+
     suspend fun runBackgroundTask(
         taskId: String,
         prompt: String,
         onProgress: (Int, String) -> Unit = { _, _ -> },
-    ) {
+    ): BackgroundRunResult {
         while (running.value) {
             delay(1_500L)
         }
@@ -276,6 +290,22 @@ class AgentRunner(
         onProgress(40, "Agent executing background task...")
         running.first { !it }
         onProgress(95, "Autonomous run finished")
+        val outcome = lastRunOutcome
+        if (outcome != RunOutcome.FINISHED) {
+            throw IllegalStateException("Autonomous run did not finish successfully: ${outcome?.name ?: "unknown"}")
+        }
+        val inputCost = settings.inputCostPerMillionUsd.first()
+        val outputCost = settings.outputCostPerMillionUsd.first()
+        val inTok = lastRunInputTokens
+        val outTok = lastRunOutputTokens
+        val cost = if (inputCost <= 0.0 && outputCost <= 0.0) 0.0 else (inTok / 1_000_000.0) * inputCost + (outTok / 1_000_000.0) * outputCost
+        return BackgroundRunResult(
+            reply = lastRunReply.orEmpty().take(4000),
+            toolsUsed = lastRunToolsUsed.orEmpty(),
+            filesModified = lastRunFilesModified.orEmpty(),
+            tokensUsed = inTok + outTok,
+            estimatedCostUsd = cost,
+        )
     }
 
     /**
@@ -379,6 +409,8 @@ class AgentRunner(
                         st.usedMemories, st.remembered.toList(), st.forgotten.toList(), st.runSteps.toList(), st.runCards.toList(),
                         st.runExecutor?.thirdPartySeen == true, st.cancelled, source, st.learned, st.tipsOn, st.modelCalls.get(),
                         st.deviceUsed, st.stayInApp, st.outcome, st.runTitle, routine, st.serviceLost.get(), st.failureCode,
+                        st.runExecutor?.usedToolNames?.toList().orEmpty(), st.runExecutor?.touchedFiles?.toList().orEmpty(),
+                        st.inputTokens, st.outputTokens,
                     ),
                     runJob,
                 )
@@ -482,12 +514,17 @@ class AgentRunner(
             val modeResolution = IntelligenceModes.resolve(requestedOperationMode, text)
             val operationMode = modeResolution.effective
             val modePolicy = IntelligenceModes.policy(operationMode)
+            val operationLevel = settings.agentOperationLevel.first()
+            val operationPolicy = AgentOperationLevels.policy(operationLevel)
             val configuredEffort = settings.reasoningEffort.first()
-            val effectiveEffort = modePolicy.effort ?: configuredEffort
+            val baseEffort = modePolicy.effort ?: configuredEffort
+            val effectiveEffort = operationPolicy.minimumEffort?.let { AgentOperationLevels.maxEffort(baseEffort, it) } ?: baseEffort
             val configuredWebSearch = modePolicy.webSearch ?: settings.webSearch.first()
-            val effectiveWebSearch = configuredWebSearch && !simpleConversation
+            val selectedModel = if (source == Source.ROUTINE) settings.routineModel.first() else settings.model.first()
+            val capabilityProfile = ModelCapabilityAdapter.profile(backend.mode, selectedModel)
+            val effectiveWebSearch = ModelCapabilityAdapter.adaptWebSearch(configuredWebSearch, capabilityProfile) && !simpleConversation
             val effectiveFast = modePolicy.fast ?: settings.fastMode.first()
-            val baseMaxSteps = modePolicy.maxSteps
+            val baseMaxSteps = (modePolicy.maxSteps + operationPolicy.maxStepsDelta).coerceIn(25, 380)
             val autonomyLevel = settings.autonomyLevel.first().coerceIn(1, 3)
             val maxSteps = when (autonomyLevel) {
                 1 -> (baseMaxSteps * 0.65).toInt().coerceAtLeast(25)
@@ -504,7 +541,7 @@ class AgentRunner(
             } else {
                 AgentPrompt.build(personalization, policy.inject, policy.offerRemember, effectiveWebSearch)
             }
-            val modeInstructions = modePolicy.instructions + if (modeResolution.inferred) {
+            val modeInstructions = modePolicy.instructions + "\n" + operationPolicy.instructions + if (modeResolution.inferred) {
                 "\nThe user selected automatic mode selection; NEXUS locally selected ${operationMode.name} for this request. Do not mention or rely on multiagent systems."
             } else ""
             val economyInstructions = if (economyMode) {
@@ -531,16 +568,18 @@ class AgentRunner(
             }
             val options = ModelOptions(
                 // Routines use the light model when "루틴은 가벼운 모델로" is on.
-                if (source == Source.ROUTINE) settings.routineModel.first() else settings.model.first(),
+                selectedModel,
                 effectiveFast,
-                effectiveEffort.name.lowercase(),
+                ModelCapabilityAdapter.adaptEffort(effectiveEffort, capabilityProfile).name.lowercase(),
                 webSearch = effectiveWebSearch,
                 promptCacheKey = "nexusai-conversation-$id",
                 verbosity = if (economyMode || simpleConversation) "low" else personalization.length.verbosity,
+                streaming = capabilityProfile.supportsStreaming,
             )
             suspend fun budgeted(mode: com.nexusai.app.AuthMode, modelName: String, client: com.nexusai.model.ModelClient): com.nexusai.model.ModelClient {
                 val key = mode.name + "/" + modelName
-                return com.nexusai.model.TokenBudgetManager.wrap(key, settings.effectiveRateLimits(mode, modelName), client)
+                val capabilities = ModelCapabilityAdapter.profile(mode, modelName)
+                return com.nexusai.model.TokenBudgetManager.wrap(key, settings.effectiveRateLimits(mode, modelName), client, capabilities.contextTokens)
             }
             val primaryModel = budgeted(backend.mode, options.model, backend.client(options, http))
             val model = if (!settings.modelFallback.first()) {
@@ -577,7 +616,8 @@ class AgentRunner(
                 },
             )
             val providerToolLimit = settings.effectiveToolLimit(backend.mode, options.model)
-            val configuredToolLimit = if (economyMode) minOf(providerToolLimit, 64) else providerToolLimit
+            val adaptedToolLimit = ModelCapabilityAdapter.adaptToolLimit(providerToolLimit, capabilityProfile)
+            val configuredToolLimit = if (economyMode) minOf(adaptedToolLimit, 64) else adaptedToolLimit
             val disabledFeatures = (if (settings.featureManualMode.first()) settings.disabledFeatureGroups.first() else emptySet()) + modePolicy.disabledFeatureGroups
             val loop = AgentLoop(
                 model,
@@ -652,6 +692,10 @@ class AgentRunner(
                             com.nexusai.agent.BackgroundTaskModule(AppGraph.backgroundTasks) {
                                 com.nexusai.background.AutonomousTaskService.start(context)
                             },
+                            com.nexusai.agent.PersistentAgentModule(AppGraph.persistentObjectives, AppGraph.persistentAgent, {
+                                com.nexusai.background.AutonomousTaskService.start(context)
+                            }, deps.confirming),
+                            com.nexusai.agent.AgentSkillModule(AppGraph.agentSkills, AppGraph.advancedFiles, AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
                             com.nexusai.agent.ScopedMemoryModule(AppGraph.scopedMemory),
                         )
                     },
@@ -715,8 +759,11 @@ class AgentRunner(
                     is AgentEvent.Sources -> synchronized(st.sources) {
                         for (s in event.sources) st.sources.putIfAbsent(s.url, SourceLink(s.title, s.url))
                     }
-                    is AgentEvent.Usage ->
+                    is AgentEvent.Usage -> {
+                        st.inputTokens += event.inputTokens
+                        st.outputTokens += event.outputTokens
                         Log.i(TAG, "step=${event.step} in=${event.inputTokens} cached=${event.cachedTokens} out=${event.outputTokens} ms=${event.millis}")
+                    }
                     is AgentEvent.Finished -> {
                         finishing = true
                         st.reply = WebSearch.stripMarks(event.summary)
@@ -826,6 +873,8 @@ class AgentRunner(
         @Volatile var runExecutor: ToolExecutor? = null
         val flaggedThirdParty = AtomicBoolean(false)
         @Volatile var tipsOn = false
+        @Volatile var inputTokens = 0
+        @Volatile var outputTokens = 0
     }
 
     /** What a run leaves for [endRun]; kept out of run() itself, whose size already trips the verifier on device. */
@@ -854,10 +903,20 @@ class AgentRunner(
         val routine: RoutineRun?,
         val serviceLost: Boolean,
         val failureCode: String?,
+        val toolsUsed: List<String> = emptyList(),
+        val filesModified: List<String> = emptyList(),
+        val inputTokens: Int = 0,
+        val outputTokens: Int = 0,
     )
 
     /** The end of a run: touches back, the reply stored, usage and tips recorded, and the user told. */
     private suspend fun endRun(e: EndOfRun, runJob: Job) {
+        lastRunOutcome = e.outcome
+        lastRunReply = e.reply
+        lastRunToolsUsed = e.toolsUsed
+        lastRunFilesModified = e.filesModified
+        lastRunInputTokens = e.inputTokens
+        lastRunOutputTokens = e.outputTokens
         steering = null
         steps = null
         // Touches come back first, before any storage work.

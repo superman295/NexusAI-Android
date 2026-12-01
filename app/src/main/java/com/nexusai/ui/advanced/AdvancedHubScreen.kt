@@ -48,6 +48,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.nexusai.app.AppGraph
 import com.nexusai.app.OperationMode
+import com.nexusai.app.AgentOperationLevel
 import com.nexusai.i18n.tr
 import com.nexusai.background.AutonomousTaskService
 import com.nexusai.background.TaskExecutionMode
@@ -72,6 +73,7 @@ private enum class HubTab(val en: String, val pt: String) {
     TERMUX("Termux", "Termux"),
     REMOTE("Remote SSH", "SSH remoto"),
     BACKGROUND("Background", "Segundo plano"),
+    PERSISTENT("Persistent Agent", "Agente Persistente"),
     GITHUB("GitHub", "GitHub"),
     PLUGINS("Plugins", "Plugins"),
     API("API", "API"),
@@ -85,7 +87,7 @@ private enum class HubTab(val en: String, val pt: String) {
 
 private enum class HubSection(val en: String, val pt: String, val tabs: List<HubTab>) {
     PROJECTS("Projects", "Projetos", listOf(HubTab.PROJECTS, HubTab.IDE, HubTab.GITHUB)),
-    AUTOMATIONS("Automations", "Automações", listOf(HubTab.TERMUX, HubTab.REMOTE, HubTab.BACKGROUND)),
+    AUTOMATIONS("Automations", "Automações", listOf(HubTab.TERMUX, HubTab.REMOTE, HubTab.BACKGROUND, HubTab.PERSISTENT)),
     CONNECTIONS("Connections", "Conexões", listOf(HubTab.SETUP, HubTab.PLUGINS, HubTab.API)),
     MEMORY("Memory", "Memória", listOf(HubTab.MEMORY)),
     SETTINGS("Settings", "Configurações", listOf(HubTab.STATUS, HubTab.SECURITY)),
@@ -98,6 +100,7 @@ private fun hubTr(en: String, pt: String): String = tr(en, en, pt)
 
 private fun scopeLabel(scope: MemoryScope): String = when (scope) {
     MemoryScope.GLOBAL -> hubTr("GLOBAL", "GLOBAL")
+    MemoryScope.SEMANTIC -> hubTr("SEMANTIC", "SEMÂNTICA")
     MemoryScope.PROJECT -> hubTr("PROJECT", "PROJETO")
     MemoryScope.AGENT -> hubTr("AGENT", "AGENTE")
     MemoryScope.DECISION -> hubTr("DECISION", "DECISÃO")
@@ -126,6 +129,7 @@ private val HUB_FEATURES = listOf(
     HubFeature(HubSection.AUTOMATIONS, HubTab.TERMUX, "Termux terminal processes commands", "Termux terminal processos comandos", "shell python compile install cancel stdout stderr"),
     HubFeature(HubSection.AUTOMATIONS, HubTab.REMOTE, "SSH remote computers worker scp monitoring", "SSH computadores remotos worker scp monitoramento", "server vps upload download cpu ram disk persistent"),
     HubFeature(HubSection.AUTOMATIONS, HubTab.BACKGROUND, "Persistent autonomous background tasks", "Tarefas autônomas persistentes em segundo plano", "queue checkpoints pause resume cancel battery network"),
+    HubFeature(HubSection.AUTOMATIONS, HubTab.PERSISTENT, "Persistent agent objectives events memory continuity", "Objetivos do agente persistente eventos memória continuidade", "schedule proactive remote hybrid checkpoints blocked costs decisions"),
     HubFeature(HubSection.CONNECTIONS, HubTab.PLUGINS, "Advanced Extensions plugin catalog", "Catálogo de extensões Advanced Extensions", "install manifest minecraft android remote web data local ai security database document browser"),
     HubFeature(HubSection.AUTOMATIONS, HubTab.TERMUX, "Isolated browser automation WebView", "Automação isolada de navegador WebView", "browser web page click fill extract links no chrome cookies"),
     HubFeature(HubSection.CONNECTIONS, HubTab.API, "Local API webhooks web panel tasks agents security", "API local webhooks painel web tarefas agentes segurança", "token pause cancel progress external automation"),
@@ -224,6 +228,7 @@ fun AdvancedHubScreen(
                 HubTab.TERMUX -> TermuxTab()
                 HubTab.REMOTE -> RemoteSshTab()
                 HubTab.BACKGROUND -> BackgroundTab()
+                HubTab.PERSISTENT -> PersistentAgentTab()
                 HubTab.GITHUB -> GitHubTab()
                 HubTab.PLUGINS -> PluginsTab()
                 HubTab.API -> LocalApiTab()
@@ -253,6 +258,7 @@ private fun StatusTab() {
     var toolLimitInput by remember { mutableStateOf("128") }
     var effectiveToolLimit by remember { mutableStateOf(128) }
     val operationMode by AppGraph.settings.operationMode.collectAsState(initial = OperationMode.AUTO)
+    val agentOperationLevel by AppGraph.settings.agentOperationLevel.collectAsState(initial = AgentOperationLevel.AGENT)
     val autonomyLevel by AppGraph.settings.autonomyLevel.collectAsState(initial = 2)
     val modelFallback by AppGraph.settings.modelFallback.collectAsState(initial = false)
     val economyMode by AppGraph.settings.economyMode.collectAsState(initial = false)
@@ -262,10 +268,13 @@ private fun StatusTab() {
     var tpmInput by remember { mutableStateOf("") }
     var rpmInput by remember { mutableStateOf("") }
     var rpdInput by remember { mutableStateOf("") }
+    var inputCostInput by remember { mutableStateOf("") }
+    var outputCostInput by remember { mutableStateOf("") }
 
     suspend fun refresh() {
         AppGraph.connectors.store.load()
         AppGraph.backgroundTasks.load()
+        AppGraph.scopedMemory.load()
         AppGraph.scopedMemory.load()
         AppGraph.audit.load()
         termux = runCatching { AppGraph.termuxBridge.status() }.getOrNull()
@@ -289,6 +298,8 @@ private fun StatusTab() {
             tpmInput = limits.totalTokensPerMinute.takeIf { it > 0 }?.toString() ?: ""
             rpmInput = limits.requestsPerMinute.takeIf { it > 0 }?.toString() ?: ""
             rpdInput = limits.requestsPerDay.takeIf { it > 0 }?.toString() ?: ""
+            inputCostInput = AppGraph.settings.inputCostPerMillionUsd.first().takeIf { it > 0.0 }?.toString() ?: ""
+            outputCostInput = AppGraph.settings.outputCostPerMillionUsd.first().takeIf { it > 0.0 }?.toString() ?: ""
         }
         usageSummary = runCatching {
             AppGraph.usage.daily(7).joinToString("\n") { day ->
@@ -335,6 +346,22 @@ private fun StatusTab() {
                         }
                     }
                     Text(hubTr("The selected mode changes model effort, web search, step budget and operational instructions.", "O modo selecionado altera esforço do modelo, pesquisa web, limite de etapas e instruções operacionais."), style = MaterialTheme.typography.bodySmall)
+                    Text(hubTr("Autonomy operation level", "Nível de operação do agente"), style = MaterialTheme.typography.labelLarge)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                        listOf(
+                            AgentOperationLevel.CHAT to ("Chat normal" to "Chat normal"),
+                            AgentOperationLevel.AGENT to ("Agent" to "Agente"),
+                            AgentOperationLevel.AGENT_EXPERT to ("Agent Expert" to "Agente Expert"),
+                            AgentOperationLevel.PERSISTENT to ("Persistent" to "Persistente"),
+                        ).forEach { (level, label) ->
+                            FilterChip(
+                                selected = agentOperationLevel == level,
+                                onClick = { scope.launch { AppGraph.settings.setAgentOperationLevel(level) } },
+                                label = { Text(hubTr(label.first, label.second), style = MaterialTheme.typography.labelSmall) },
+                            )
+                        }
+                    }
+                    Text(hubTr("These levels are orthogonal to the specialist mode: they change step budget, reasoning floor and instructions. Persistent work itself runs only through durable objectives/background activations.", "Esses níveis são independentes do modo especialista: alteram etapas, piso de raciocínio e instruções. Trabalho persistente executa somente por objetivos duráveis/ativações em segundo plano."), style = MaterialTheme.typography.bodySmall)
                     Text(hubTr("Autonomy level", "Nível de autonomia"), style = MaterialTheme.typography.labelLarge)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                         listOf(1 to ("Supervised" to "Supervisionado"), 2 to ("Balanced" to "Equilibrado"), 3 to ("Prolonged" to "Prolongado")).forEach { (level, label) ->
@@ -397,6 +424,8 @@ private fun StatusTab() {
                         OutlinedTextField(value = tpmInput, onValueChange = { tpmInput = it.filter(Char::isDigit).take(6) }, label = { Text("TPM") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                         OutlinedTextField(value = rpmInput, onValueChange = { rpmInput = it.filter(Char::isDigit).take(5) }, label = { Text("RPM") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                         OutlinedTextField(value = rpdInput, onValueChange = { rpdInput = it.filter(Char::isDigit).take(6) }, label = { Text("RPD") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        OutlinedTextField(value = inputCostInput, onValueChange = { inputCostInput = it.filter { c -> c.isDigit() || c == '.' }.take(10) }, label = { Text(hubTr("Input USD / 1M tokens (optional)", "USD entrada / 1M tokens (opcional)")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        OutlinedTextField(value = outputCostInput, onValueChange = { outputCostInput = it.filter { c -> c.isDigit() || c == '.' }.take(10) }, label = { Text(hubTr("Output USD / 1M tokens (optional)", "USD saída / 1M tokens (opcional)")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                     }
                     Button(onClick = {
                         scope.launch {
@@ -406,6 +435,7 @@ private fun StatusTab() {
                             AppGraph.settings.setRateLimit(mode, model, "tpm", tpmInput.toIntOrNull())
                             AppGraph.settings.setRateLimit(mode, model, "rpm", rpmInput.toIntOrNull())
                             AppGraph.settings.setRateLimit(mode, model, "rpd", rpdInput.toIntOrNull())
+                            AppGraph.settings.setTokenCosts(inputCostInput.toDoubleOrNull(), outputCostInput.toDoubleOrNull())
                             refresh()
                         }
                     }) { Text(hubTr("Save token limits", "Salvar limites de tokens")) }
@@ -781,6 +811,120 @@ private fun GitHubTab() {
 }
 
 @Composable
+private fun PersistentAgentTab() {
+    val scope = rememberCoroutineScope()
+    val objectives by AppGraph.persistentObjectives.objectives.collectAsState()
+    val tasks by AppGraph.backgroundTasks.tasks.collectAsState()
+    val memories by AppGraph.scopedMemory.entries.collectAsState()
+    val tokenPanel by com.nexusai.model.TokenBudgetManager.panel.collectAsState()
+    var title by remember { mutableStateOf("") }
+    var objective by remember { mutableStateOf("") }
+    var responsibilities by remember { mutableStateOf("") }
+    var interval by remember { mutableStateOf("60") }
+    var triggers by remember { mutableStateOf("") }
+    var environment by remember { mutableStateOf(com.nexusai.persistent.PersistentExecutionEnvironment.LOCAL) }
+    var status by remember { mutableStateOf("") }
+
+    LaunchedEffect(Unit) {
+        AppGraph.persistentObjectives.load()
+        AppGraph.backgroundTasks.load()
+    }
+
+    LazyColumn(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(hubTr("Persistent Agent Engine", "Motor de Agente Persistente"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(hubTr("Durable objectives activate only on schedules, events or recovery. No idle model polling; execution uses the real background queue, checkpoints, scoped memory and audit.", "Objetivos duráveis ativam apenas por agenda, eventos ou recuperação. Sem polling ocioso do modelo; execução usa fila real em segundo plano, checkpoints, memória por escopo e auditoria."), style = MaterialTheme.typography.bodySmall)
+                    Text(hubTr("Shared token use: input/min=${tokenPanel.minuteInput}, total/min=${tokenPanel.minuteTotal}, rpm=${tokenPanel.minuteRequests}, rpd=${tokenPanel.dayRequests}", "Uso compartilhado: entrada/min=${tokenPanel.minuteInput}, total/min=${tokenPanel.minuteTotal}, rpm=${tokenPanel.minuteRequests}, rpd=${tokenPanel.dayRequests}"), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                }
+            }
+        }
+        item {
+            val relevant = memories.filter { it.tags.contains("persistent-agent") || it.scope == com.nexusai.memory.MemoryScope.EPISODIC || it.scope == com.nexusai.memory.MemoryScope.PROCEDURAL }.take(5)
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(hubTr("Relevant persistent memories", "Memórias persistentes relevantes"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    if (relevant.isEmpty()) Text(hubTr("No persistent episodic/procedural memory yet.", "Ainda não há memória episódica/procedural persistente."), style = MaterialTheme.typography.bodySmall)
+                    relevant.forEach { m -> Text("• [${m.scope}] ${m.title}: ${m.content.take(160)}", style = MaterialTheme.typography.bodySmall) }
+                }
+            }
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(hubTr("New / replace objective", "Novo / substituir objetivo"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text(hubTr("Title", "Título")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(value = objective, onValueChange = { objective = it }, label = { Text(hubTr("Permanent objective", "Objetivo permanente")) }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+                    OutlinedTextField(value = responsibilities, onValueChange = { responsibilities = it }, label = { Text(hubTr("Authorized responsibilities and limits", "Responsabilidades autorizadas e limites")) }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+                    OutlinedTextField(value = interval, onValueChange = { interval = it.filter(Char::isDigit).take(5) }, label = { Text(hubTr("Interval minutes (0 = event/manual)", "Intervalo em minutos (0 = evento/manual)")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(value = triggers, onValueChange = { triggers = it }, label = { Text(hubTr("Event triggers, comma-separated", "Gatilhos de evento, separados por vírgula")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        com.nexusai.persistent.PersistentExecutionEnvironment.entries.forEach { env ->
+                            FilterChip(selected = environment == env, onClick = { environment = env }, label = { Text(env.name) })
+                        }
+                    }
+                    Button(enabled = objective.isNotBlank(), onClick = {
+                        scope.launch {
+                            val saved = AppGraph.persistentObjectives.upsert(
+                                com.nexusai.persistent.PersistentObjective(
+                                    id = "",
+                                    title = title.ifBlank { objective.take(56) },
+                                    objective = objective,
+                                    responsibilities = responsibilities,
+                                    status = com.nexusai.persistent.PersistentObjectiveStatus.QUEUED,
+                                    environment = environment,
+                                    intervalMinutes = interval.toIntOrNull() ?: 0,
+                                    eventTriggers = triggers.split(',', ';').map { it.trim().lowercase() }.filter { it.isNotEmpty() },
+                                    nextRunAtMs = 0L,
+                                ),
+                            )
+                            AppGraph.audit.record("PERSISTENT", "objective_save_ui", saved.id)
+                            AppGraph.persistentAgent.tick()
+                            com.nexusai.background.AutonomousTaskService.start(AppGraph.appContext)
+                            status = hubTr("Saved and queued ${saved.id}", "Salvo e enfileirado ${saved.id}")
+                            title = ""; objective = ""; responsibilities = ""
+                        }
+                    }) { Text(hubTr("Start persistent objective", "Iniciar objetivo persistente")) }
+                    if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        items(objectives, key = { it.id }) { obj ->
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(obj.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text("${obj.status} · ${obj.environment} · " + hubTr("priority", "prioridade") + "=${obj.priority} · " + hubTr("interval", "intervalo") + "=${obj.intervalMinutes}m", style = MaterialTheme.typography.labelMedium)
+                    Text(obj.objective, style = MaterialTheme.typography.bodySmall)
+                    val linked = tasks.firstOrNull { it.id == obj.activeTaskId }
+                    if (linked != null) Text(hubTr("Active task ${linked.id}: ${linked.status}, ${linked.progressPercent}%, checkpoints=${linked.checkpoints.size}", "Tarefa ativa ${linked.id}: ${linked.status}, ${linked.progressPercent}%, checkpoints=${linked.checkpoints.size}"), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                    if (obj.nextRunAtMs > 0) Text(hubTr("Next activation timestamp: ${obj.nextRunAtMs}", "Próxima ativação: ${obj.nextRunAtMs}"), style = MaterialTheme.typography.bodySmall)
+                    Text(hubTr("Tokens: ${obj.tokensUsed} · estimated cost: ${if (obj.estimatedCostUsd > 0.0) "$" + String.format("%.6f", obj.estimatedCostUsd) else "not configured"}", "Tokens: ${obj.tokensUsed} · custo estimado: ${if (obj.estimatedCostUsd > 0.0) "US$" + String.format("%.6f", obj.estimatedCostUsd) else "não configurado"}"), style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
+                    if (obj.toolsUsed.isNotEmpty()) Text(hubTr("Tools used: ", "Ferramentas utilizadas: ") + obj.toolsUsed.takeLast(12).joinToString(", "), style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
+                    if (obj.filesModified.isNotEmpty()) Text(hubTr("Files touched: ", "Arquivos modificados/lidos: ") + obj.filesModified.takeLast(8).joinToString(", "), style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
+                    if (obj.lastResult.isNotBlank()) Text(hubTr("Result: ", "Resultado: ") + obj.lastResult.take(500), style = MaterialTheme.typography.bodySmall)
+                    if (obj.lastError.isNotBlank()) Text(hubTr("Block/error: ", "Bloqueio/erro: ") + obj.lastError.take(500), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    if (obj.history.isNotEmpty()) {
+                        Text(hubTr("Decision/result history", "Histórico de decisões e resultados"), style = MaterialTheme.typography.labelLarge)
+                        obj.history.takeLast(4).reversed().forEach { ev ->
+                            Text("• ${ev.kind}: ${ev.summary}", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { scope.launch { AppGraph.persistentObjectives.pause(obj.id); obj.activeTaskId.takeIf { it.isNotBlank() }?.let { AppGraph.backgroundTasks.pause(it) } } }) { Text(hubTr("Pause", "Pausar")) }
+                        OutlinedButton(onClick = { scope.launch { AppGraph.persistentObjectives.resume(obj.id); AppGraph.persistentAgent.tick(); AutonomousTaskService.start(AppGraph.appContext) } }) { Text(hubTr("Resume", "Retomar")) }
+                        OutlinedButton(onClick = { scope.launch { AppGraph.persistentObjectives.cancel(obj.id); obj.activeTaskId.takeIf { it.isNotBlank() }?.let { AppGraph.backgroundTasks.cancel(it) } } }) { Text(hubTr("Cancel", "Cancelar")) }
+                    }
+                }
+            }
+        }
+        if (objectives.isEmpty()) {
+            item { Text(hubTr("No persistent objectives yet.", "Ainda não há objetivos persistentes."), style = MaterialTheme.typography.bodySmall) }
+        }
+    }
+}
+
+@Composable
 private fun MemoryTab() {
     val scope = rememberCoroutineScope()
     val entries by AppGraph.scopedMemory.entries.collectAsState()
@@ -986,11 +1130,15 @@ private fun RemoteSshTab() {
 @Composable
 private fun PluginsTab() {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val plugins by AppGraph.pluginStore.plugins.collectAsState()
+    val skills by AppGraph.agentSkills.skills.collectAsState()
     var manifest by remember { mutableStateOf("") }
+    var skillSource by remember { mutableStateOf("") }
+    var customSkill by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
 
-    LaunchedEffect(Unit) { AppGraph.pluginStore.load() }
+    LaunchedEffect(Unit) { AppGraph.pluginStore.load(); AppGraph.agentSkills.load() }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(16.dp),
@@ -1045,6 +1193,94 @@ private fun PluginsTab() {
                                 }
                             }) { Text(hubTr("Install", "Instalar"), style = MaterialTheme.typography.labelSmall) }
                         }
+                    }
+                }
+            }
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(hubTr("Agent Skills (SKILL.md)", "Agent Skills (SKILL.md)"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(hubTr("Progressive skills: only ids/summaries are listed; full instructions are loaded on demand by the model. Scripts stay inside copied packages, cannot grant permissions to themselves, and execution asks confirmation.", "Skills progressivas: apenas ids/resumos são listados; instruções completas são carregadas sob demanda pelo modelo. Scripts ficam em pacotes copiados, não concedem permissões a si mesmos e execução pede confirmação."), style = MaterialTheme.typography.bodySmall)
+                    com.nexusai.skills.BuiltInSkillCatalog.entries.forEach { entry ->
+                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(entry.id, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
+                                Text(entry.summary + " · deps=" + entry.dependencies.joinToString("/") + if (entry.remoteRecommended) hubTr(" · remote recommended", " · remoto recomendado") else "", style = MaterialTheme.typography.labelSmall)
+                            }
+                            OutlinedButton(onClick = {
+                                scope.launch {
+                                    runCatching {
+                                        val tmp = File(context.cacheDir, "skill-install-" + entry.id)
+                                        tmp.deleteRecursively(); tmp.mkdirs()
+                                        com.nexusai.skills.BuiltInSkillCatalog.writePackage(entry.id, tmp)
+                                        AppGraph.agentSkills.installPackage(tmp, "builtin:" + entry.id).also { tmp.deleteRecursively() }
+                                    }.onSuccess { status = hubTr("Skill installed/updated: ", "Skill instalada/atualizada: ") + it.manifest.name }
+                                        .onFailure { status = "ERROR: ${it.message}" }
+                                }
+                            }) { Text(hubTr("Install/Update", "Instalar/Atualizar"), style = MaterialTheme.typography.labelSmall) }
+                        }
+                    }
+                    OutlinedTextField(value = skillSource, onValueChange = { skillSource = it }, label = { Text(hubTr("Local SKILL.md/package path or HTTPS zip/SKILL.md URL", "Caminho local SKILL.md/pacote ou URL HTTPS zip/SKILL.md")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(enabled = skillSource.isNotBlank(), onClick = {
+                            scope.launch {
+                                status = runCatching {
+                                    val src = skillSource.trim()
+                                    if (src.startsWith("https://")) {
+                                        val target = com.nexusai.skills.AgentSkillSources.resolve(src)
+                                        val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                            okhttp3.Request.Builder().url(target.url).build().let { req -> AppGraph.http.newCall(req).execute().use { r -> if (!r.isSuccessful) error("HTTP ${r.code}") else r.body!!.bytes() } }
+                                        }
+                                        if (bytes.size > 4 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()) {
+                                            val tmp = File(context.cacheDir, "skill-url-" + System.currentTimeMillis())
+                                            val dir = com.nexusai.skills.AgentSkillParser.extractZip(bytes, tmp, target.preferredSkillDir)
+                                            AppGraph.agentSkills.installPackage(dir, src).also { tmp.deleteRecursively() }
+                                        } else AppGraph.agentSkills.installMarkdown(bytes.toString(Charsets.UTF_8), src)
+                                    } else {
+                                        val f = AppGraph.advancedFiles.resolve(src)
+                                        val dir = if (f.isDirectory) f else f.parentFile
+                                        AppGraph.agentSkills.installPackage(dir, "local:$src")
+                                    }.let { hubTr("Skill installed: ", "Skill instalada: ") + it.manifest.name }
+                                }.getOrElse { "ERROR: ${it.message}" }
+                            }
+                        }) { Text(hubTr("Import source", "Importar fonte")) }
+                    }
+                    OutlinedTextField(value = customSkill, onValueChange = { customSkill = it }, label = { Text(hubTr("Create custom SKILL.md", "Criar SKILL.md personalizado")) }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+                    OutlinedButton(enabled = customSkill.length > 20, onClick = {
+                        scope.launch {
+                            status = runCatching { AppGraph.agentSkills.installMarkdown(customSkill, "app-created") }.fold(
+                                onSuccess = {
+                                    customSkill = ""
+                                    hubTr("Custom skill created: ", "Skill personalizada criada: ") + it.manifest.id
+                                },
+                                onFailure = { "ERROR: ${it.message}" },
+                            )
+                        }
+                    }) { Text(hubTr("Create skill", "Criar skill")) }
+                }
+            }
+        }
+        items(skills, key = { it.manifest.id }) { skill ->
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("${skill.manifest.name} v${skill.manifest.version}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                    Text(skill.manifest.description, style = MaterialTheme.typography.bodySmall)
+                    Text("id=${skill.manifest.id} enabled=${skill.enabled} deps=${skill.manifest.dependencies.joinToString("/").ifBlank { "-" }} files=${skill.files.size}", style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
+                    Text(hubTr("Files: ", "Arquivos: ") + skill.files.take(8).joinToString(", "), style = MaterialTheme.typography.labelSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = {
+                            scope.launch {
+                                val dir = AppGraph.agentSkills.skillDir(skill.manifest.id)
+                                val res = runCatching { AppGraph.termuxBridge.execute(com.nexusai.termux.TermuxCommandRequest("cd '${dir.absolutePath}' && ${skill.manifest.testCommand}", timeoutMs = 120_000)) }
+                                status = res.fold(
+                                    onSuccess = { hubTr("Skill test exit=", "Teste da skill exit=") + it.exitCode + "\n" + it.formatForAgent().take(900) },
+                                    onFailure = { "ERROR: ${it.message}" },
+                                )
+                            }
+                        }) { Text(hubTr("Test", "Testar"), style = MaterialTheme.typography.labelSmall) }
+                        OutlinedButton(onClick = { scope.launch { AppGraph.agentSkills.setEnabled(skill.manifest.id, !skill.enabled) } }) { Text(if (skill.enabled) hubTr("Disable", "Desativar") else hubTr("Enable", "Ativar"), style = MaterialTheme.typography.labelSmall) }
+                        OutlinedButton(onClick = { scope.launch { AppGraph.agentSkills.delete(skill.manifest.id) } }) { Text(hubTr("Delete", "Excluir"), style = MaterialTheme.typography.labelSmall) }
                     }
                 }
             }

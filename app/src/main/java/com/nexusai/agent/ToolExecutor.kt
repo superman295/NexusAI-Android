@@ -27,6 +27,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlin.math.hypot
 
 data class ToolResult(
@@ -329,6 +330,10 @@ class ToolExecutor(
         var captureSucceeded = false
     }
 
+    /** Real tools invoked by this run and best-effort file paths present in their arguments. */
+    val usedToolNames: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    val touchedFiles: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
     private var lastRead: ScreenRead? = null
 
     /** The pending [ScreenWatch] of the last screen read, if that read ended early; clears it. */
@@ -350,6 +355,8 @@ class ToolExecutor(
      */
     suspend fun execute(call: InputItem.FunctionCall, current: CompressedScreen?, fromHelper: Boolean = false): ToolResult {
         helperCall = fromHelper
+        usedToolNames += call.name
+        touchedFiles += extractFileReferences(call.argumentsJson)
         return try {
             executeInner(call, current).let {
                 // Any output but the user's own answer, a memory tool's echo or the user's own contacts and alarms is text the user did not write.
@@ -361,6 +368,26 @@ class ToolExecutor(
         } finally {
             helperCall = false
         }
+    }
+
+    private fun extractFileReferences(argumentsJson: String): List<String> {
+        val root = runCatching { Json.parseToJsonElement(argumentsJson) as? JsonObject }.getOrNull() ?: return emptyList()
+        val out = LinkedHashSet<String>()
+        fun walk(obj: JsonObject) {
+            obj.forEach { (key, value) ->
+                val k = key.lowercase()
+                if ((k.endsWith("path") || k.endsWith("file") || k.endsWith("dir") || k == "working_dir" || k == "project_dir" || k == "output" || k == "input") && value is JsonPrimitive) {
+                    value.contentOrNull?.takeIf { it.length in 1..500 && !it.startsWith("{") }?.let(out::add)
+                }
+                (value as? JsonObject)?.let(::walk)
+                (value as? JsonArray)?.filterIsInstance<JsonObject>()?.forEach(::walk)
+                if ((k == "paths" || k == "files") && value is JsonArray) {
+                    value.filterIsInstance<JsonPrimitive>().mapNotNull { it.contentOrNull }.filter { it.length in 1..500 }.forEach(out::add)
+                }
+            }
+        }
+        walk(root)
+        return out.take(40)
     }
 
     private suspend fun executeInner(call: InputItem.FunctionCall, current: CompressedScreen?): ToolResult =

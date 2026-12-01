@@ -156,3 +156,17 @@ class TokenBudgetTest {
         assertFalse(FeatureToggles.isDisabled("finish", setOf("device")))
     }
 }
+
+class TokenBudgetContextWindowTest {
+    @Test fun modelContextWindowIsEnforcedEvenWithoutMinuteLimits() = kotlinx.coroutines.runBlocking {
+        TokenBudgetManager.reset()
+        val client = object : ModelClient {
+            override suspend fun next(instructions: String, input: List<InputItem>, tools: List<ToolSpec>, onTextDelta: (String) -> Unit): ModelTurn =
+                ModelTurn("ok", emptyList(), Usage(10, 1))
+        }
+        val wrapped = TokenBudgetManager.wrap("ctx", RateLimits(), client, contextWindowTokens = 1200)
+        val huge = "x".repeat(20_000)
+        val err = runCatching { wrapped.next("inst", listOf(InputItem.UserText(huge)), emptyList()) {} }.exceptionOrNull()
+        org.junit.Assert.assertTrue(err is ModelException)
+    }
+}
