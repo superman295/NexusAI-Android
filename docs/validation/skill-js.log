@@ -1,0 +1,13 @@
+v12.22.9
+8.5.1
+{"scripts":{"test":"node test.js","build":"node build.js"},"devDependencies":{}}
+
+> test
+> node test.js
+
+test pass
+
+> build
+> node build.js
+
+build pass

@@ -1,0 +1,4 @@
+Ubuntu clang version 14.0.0-1ubuntu1.1
+Target: x86_64-pc-linux-gnu
+cmake version 3.22.1
+syntax ok: /tmp/nexus-cpp-skill-test/main.cpp

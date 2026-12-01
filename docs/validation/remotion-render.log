@@ -1,0 +1,158 @@
+ok:node
+ok:npm
+ok:npx
+ok:ffmpeg
+x86_64
+Wrote to /tmp/nexus-remotion-validation/project/package.json:
+
+{
+  "name": "project",
+  "version": "1.0.0",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "description": ""
+}
+
+
+
+
+added 242 packages, and audited 243 packages in 8s
+
+48 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+Downloading from: https://remotion.media/chromium-headless-shell-linux-x64-158.0.8127.2.zip?clear
+Downloading Chrome Headless Shell https://www.remotion.dev/chrome-headless-shell
+Getting Headless Shell - 9.5 Mb/102.5 Mb
+Getting Headless Shell - 19.1 Mb/102.5 Mb
+Getting Headless Shell - 28.6 Mb/102.5 Mb
+Getting Headless Shell - 38.2 Mb/102.5 Mb
+Getting Headless Shell - 47.7 Mb/102.5 Mb
+Getting Headless Shell - 57.3 Mb/102.5 Mb
+Getting Headless Shell - 66.8 Mb/102.5 Mb
+Getting Headless Shell - 76.4 Mb/102.5 Mb
+Getting Headless Shell - 85.9 Mb/102.5 Mb
+Getting Headless Shell - 95.5 Mb/102.5 Mb
+Got Headless Shell
+Bundling 6%
+Bundling 21%
+Bundling 32%
+Bundling 43%
+Bundling 54%
+Bundling 65%
+Bundling 71%
+Bundling 76%
+Bundling 81%
+Bundling 87%
+Bundling 92%
+Bundling 98%
+Bundling 100%
+Getting composition
+⚡️ Cached bundle. Subsequent renders will be faster.
+Composition          Hello
+Codec                h264
+Output               out/nexus-example.mp4
+Concurrency          4x
+Rendered 0/90
+Rendered 1/90, time remaining: 20s
+Rendered 2/90, time remaining: 10s
+Rendered 3/90, time remaining: 7s
+Rendered 4/90, time remaining: 5s
+Rendered 5/90, time remaining: 4s
+Rendered 6/90, time remaining: 3s
+Rendered 7/90, time remaining: 3s
+Rendered 8/90, time remaining: 2s
+Rendered 9/90, time remaining: 2s
+Rendered 10/90, time remaining: 2s
+Rendered 11/90, time remaining: 2s
+Rendered 12/90, time remaining: 2s
+Rendered 13/90, time remaining: 2s
+Rendered 14/90, time remaining: 1s
+Rendered 15/90, time remaining: 1s
+Rendered 16/90, time remaining: 1s
+Rendered 17/90, time remaining: 1s
+Rendered 18/90, time remaining: 1s
+Rendered 19/90, time remaining: 1s
+Rendered 20/90, time remaining: 1s
+Rendered 21/90, time remaining: 1s
+Rendered 22/90, time remaining: 1s
+Rendered 23/90, time remaining: 1s
+Rendered 24/90, time remaining: 1s
+Rendered 25/90, time remaining: 1s
+Rendered 26/90, time remaining: 1s
+Rendered 27/90, time remaining: 1s
+Rendered 28/90, time remaining: 1s
+Rendered 29/90, time remaining: 1s
+Rendered 30/90, time remaining: 1s
+Rendered 31/90, time remaining: 1s
+Rendered 32/90, time remaining: 1s
+Rendered 33/90, time remaining: 1s
+Rendered 34/90, time remaining: 1s
+Rendered 35/90, time remaining: 1s
+Rendered 36/90, time remaining: 0s
+Rendered 37/90, time remaining: 0s
+Rendered 38/90, time remaining: 0s
+Rendered 39/90, time remaining: 0s
+Rendered 40/90, time remaining: 0s
+Rendered 41/90, time remaining: 0s
+Rendered 42/90, time remaining: 0s
+Rendered 42/90, time remaining: 0s
+Rendered 43/90, time remaining: 0s
+Rendered 44/90, time remaining: 0s
+Rendered 45/90, time remaining: 0s
+Rendered 46/90, time remaining: 0s
+Rendered 47/90, time remaining: 0s
+Rendered 48/90, time remaining: 0s
+Rendered 49/90, time remaining: 0s
+Rendered 50/90, time remaining: 0s
+Rendered 51/90, time remaining: 0s
+Rendered 52/90, time remaining: 0s
+Rendered 53/90, time remaining: 0s
+Rendered 54/90, time remaining: 0s
+Rendered 55/90, time remaining: 0s
+Rendered 56/90, time remaining: 0s
+Rendered 57/90, time remaining: 0s
+Rendered 58/90, time remaining: 0s
+Rendered 59/90, time remaining: 0s
+Rendered 60/90, time remaining: 0s
+Rendered 61/90, time remaining: 0s
+Rendered 62/90, time remaining: 0s
+Rendered 63/90, time remaining: 0s
+Rendered 64/90, time remaining: 0s
+Rendered 65/90, time remaining: 0s
+Rendered 66/90, time remaining: 0s
+Rendered 67/90, time remaining: 0s
+Rendered 68/90, time remaining: 0s
+Rendered 69/90, time remaining: 0s
+Rendered 70/90, time remaining: 0s
+Rendered 71/90, time remaining: 0s
+Rendered 72/90, time remaining: 0s
+Rendered 73/90, time remaining: 0s
+Rendered 74/90, time remaining: 0s
+Rendered 75/90, time remaining: 0s
+Rendered 76/90, time remaining: 0s
+Rendered 77/90, time remaining: 0s
+Rendered 78/90, time remaining: 0s
+Rendered 79/90, time remaining: 0s
+Rendered 80/90, time remaining: 0s
+Rendered 81/90, time remaining: 0s
+Rendered 82/90, time remaining: 0s
+Rendered 83/90, time remaining: 0s
+Rendered 83/90, time remaining: 0s
+Rendered 84/90, time remaining: 0s
+Rendered 85/90, time remaining: 0s
+Rendered 86/90, time remaining: 0s
+Rendered 87/90, time remaining: 0s
+Rendered 88/90, time remaining: 0s
+Rendered 89/90, time remaining: 0s
+Encoded 22/90
+Encoded 72/90
+Encoded 90/90
++                    out/nexus-example.mp4 11.8 kB
+-rw-r--r-- 1 ubuntu ubuntu 12K Dec  1 04:50 out/nexus-example.mp4
