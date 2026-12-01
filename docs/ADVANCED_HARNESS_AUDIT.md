@@ -47,6 +47,8 @@ It reports deterministic keyword/evidence quality, latency, direct baseline inpu
 
 ## Automated validation available in this environment
 
+- Full JVM unit-test suite: 1,355 tests, 0 failures, 0 errors, 1 skipped.
+
 - JavaScript fixture: `node --check`, `npm test` and `npm run build` passed locally with Node v12.22.9.
 - C++ fixture: clang++ syntax-only validation, CMake configure and Ninja build passed locally.
 - ARM64 native sample: clang++ `aarch64-linux-gnu` + LLD produced an ELF64 shared object; readelf verified `Machine: AArch64` and exported `opua_native_mod_name` / `opua_native_mod_entry` symbols.

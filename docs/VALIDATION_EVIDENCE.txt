@@ -1,0 +1,22 @@
+NEXUS AI 2.0 automated validation evidence
+
+JavaScript fixture commands: node --check index.js; npm test --silent; npm run build --silent
+js test passed
+js build validation passed
+
+C++ host validation: clang++ -std=c++17 -fsyntax-only src/main.cpp; cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release; cmake --build build
+exit code: 0
+
+ARM64 cross-compile command: clang++ --target=aarch64-linux-gnu -std=c++17 -fPIC -shared -nostdlib -fuse-ld=lld src/main.cpp -o libnexus_native_sample.so
+exit code: 0
+readelf evidence:
+  Class:                             ELF64
+  Type:                              DYN (Shared object file)
+  Machine:                           AArch64
+exported symbol evidence:
+     1: 000000000001036c    12 FUNC    GLOBAL DEFAULT    8 opua_native_mod_name
+     2: 0000000000010378     8 FUNC    GLOBAL DEFAULT    8 opua_native_mod_entry
+     7: 000000000001036c    12 FUNC    GLOBAL DEFAULT    8 opua_native_mod_name
+     8: 0000000000010378     8 FUNC    GLOBAL DEFAULT    8 opua_native_mod_entry
+
+Important: this is a generic ARM64 shared object validation. It is not LeviLauncher/Preloader SDK compatibility evidence because no official SDK/ABI contract was available in this environment.
