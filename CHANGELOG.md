@@ -1,5 +1,19 @@
 # Changelog — NEXUS AI
 
+## [4.2.0] - 2026-12-01
+
+### Proactive notification and event monitoring
+- Fixed the root cause of NEXUS not appearing in Android notification-access settings: `NexusAINotificationListener` is now declared in the manifest with `BIND_NOTIFICATION_LISTENER_SERVICE` and the official notification-listener intent action.
+- Added a persistent-agent monitoring card with a direct Android settings button, permission/service connection state, app selection, sender/include/exclude filters, quiet hours, sensitive-content blocking, event budget and recent decisions.
+- Added pre-model duplicate suppression, per-trigger rate limiting, durable per-hour event budgets, bounded monitor history and retention cleanup. Notifications do not call the model unless a durable objective trigger matches.
+- Connected accepted notifications to persistent events (`notification`, `notification.<package>`, `gmail.message`) and materialize authorized durable background tasks only when objectives match.
+- Added official Gmail API polling through the existing Google connector, with first-poll baseline, new-message IDs and compact sender/subject evidence rather than relying only on truncated notification text.
+- Added external HTTPS API/webhook-inbox monitors with encrypted bearer storage, response hashing, 15-minute minimum interval, first-poll baselines and credential redaction.
+- Added local file/directory monitors for new, changed and removed files, without automatically uploading file contents.
+- Wired GitHub event polling, Gmail polling, external monitors and file monitors into periodic WorkManager recovery without idle model polling.
+- Emulator validation proved manifest visibility, listener enablement/live binding, real notification capture and end-to-end activation of a persistent objective as a durable background task. Physical Galaxy A54 and real Gmail/provider validation remain required.
+- Detailed documentation: `docs/PROACTIVE_EVENTS.md`.
+
 ## [4.1.0] - 2026-12-01
 
 ### Authentication and official provider integrations

@@ -1,3 +1,15 @@
+## 2026-12-01 — NEXUS 4.2 proactive notification/event monitoring
+
+- Fixed notification listener visibility by declaring `NexusAINotificationListener` with the official bind permission and intent filter.
+- Added user-controlled monitor configuration, filters, quiet hours, privacy controls, durable event history, duplicate suppression, trigger rate limiting and per-hour budgets.
+- Connected accepted notifications to persistent events and durable objective activation; unmatched events do not consume model tokens.
+- Added official Gmail API polling with baseline behavior, external HTTPS/webhook-inbox monitors and local file/directory monitors.
+- Local validation before release build: **1,383 tests, 0 failures, 0 errors, 1 skipped**.
+- Emulator API 30 validation: service visible/enabled/live, real shell notification captured, and a test persistent objective activated as a durable background task. Details: `docs/PROACTIVE_EVENTS.md`.
+- Release validation: `lintRelease` and `assembleRelease` passed; APK signed and apksigner-verified. SHA-256 `f2d80e7ecb3ae9c30eaa6330c85985b5582a41bf019d5f296cc0880a972467a3`.
+- Physical Galaxy A54, real Gmail account/provider execution and Samsung battery behavior still require user validation.
+
+
 
 ## 2026-12-01 — NEXUS 4.0 Persistent Agent Engine + Universal Skills
 
