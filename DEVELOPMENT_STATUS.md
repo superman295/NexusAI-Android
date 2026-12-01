@@ -22,7 +22,7 @@
 - Release lint vital checks during `assembleRelease`: passed
 - Signed release APK generation: passed
 - APK signature verification with `apksigner`: passed
-- Release APK SHA-256: `6891212c51cbdb2ab90b7ced9a94124f550b8a97e6a18e4c7e6755d3594640c0`
+- Release APK SHA-256: `ba19b26b910a48d07dec579aa811c1f156cb9e048f41d7a5a4fd4b77a475adfd`
 - V2 signer certificate SHA-256: `a4a61ec5a3e000c8a1abc722cb34c3b904ba7e7fb43fc5c96dc48dc10c379a4a`
 
 ## NEXUS 2.0 harness additions
