@@ -8,7 +8,7 @@
 - Added installable SKILL.md Agent Skills, safe zip extraction, local/HTTPS/GitHub source resolution, custom skill creation, progressive loading and central extension UI.
 - Added real operational catalog scripts for Remotion, FFmpeg, Playwright, Blender, ElevenLabs, GitHub Actions, Google Drive, Supabase, JavaScript/TypeScript, C/C++ ARM64 and Minecraft Bedrock verification.
 - Local validation before release build: **1,365 tests, 0 failures, 0 errors, 1 skipped**. Real evidence: Remotion MP4 render, FFmpeg conversion, JavaScript build/test, C++ syntax validation and Minecraft manifest validation. Full details: `docs/VALIDATION_NEXUS_4.md`.
-- Release validation: lintRelease/assembleRelease passed; APK signed and apksigner-verified. SHA-256 `b45b1c4740d1a5d2f3275f8bb9e1c2440889d24fe0679a11baff814fa367252d`.
+- Release validation: lintRelease/assembleRelease passed; APK signed and apksigner-verified. SHA-256 `edbfed03cc7191d1a98a9cb7a838a5549ce6c18ac7683ed06efd267fc9722449`.
 - Still requires physical/user validation: Galaxy A54, real provider credentials, real Termux/MCP/SSH/OAuth accounts, long-running OEM background behavior and API-dependent media/cloud services.
 
 

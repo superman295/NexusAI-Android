@@ -6,6 +6,7 @@
 - Added four autonomy operation levels selectable in chat/status: Chat normal, Agente, Agente Expert and Agente Persistente. They are orthogonal to the existing intelligence modes and change step budget, reasoning floor and operational instructions.
 - Added durable persistent objectives with responsibilities, priorities, intervals, event triggers, execution states, correction limits, local/remote/hybrid environment selection, history, selective memory, checkpoints and recovery after process interruption.
 - Persistent activation uses the real durable background queue and is event/schedule-driven; event-only objectives do not poll or loop the model while idle.
+- WorkManager timer recovery now evaluates persistent objectives before deciding the queue is empty, so scheduled objectives are materialized even when no task is currently pending.
 - Added GitHub Actions workflow completion/failure polling converted into durable objective events, bounded to five-minute intervals.
 - Added persistent-agent UI for objective creation, state, pending/completed tasks, next activation, relevant memories, tools, files, token use, estimated cost, decision/result history and pause/resume/cancel controls.
 - Added model capability adaptation for context windows, tool caps, reasoning support, hosted web search and streaming, including non-streaming fallback for compatible/local chat-completions servers.

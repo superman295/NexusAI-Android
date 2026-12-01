@@ -32,7 +32,14 @@ class BackgroundTaskWorker(
         val store = AppGraph.backgroundTasks
         // A RUNNING task is only crash/interruption recovery when the service is not alive in this process.
         // Otherwise a timer firing during execution would requeue the very task being executed.
-        if (!AutonomousTaskService.isActive) store.recoverInterruptedTasks()
+        if (!AutonomousTaskService.isActive) {
+            store.recoverInterruptedTasks()
+            // Persistent objectives are materialized into real queue tasks only at their due time.
+            // A timer recovery may therefore fire while the queue is still empty; evaluate objectives here
+            // before deciding there is no work, otherwise a durable objective could sleep past its schedule.
+            runCatching { AppGraph.persistentAgent.pollGitHubEvents(AppGraph.github) }
+            runCatching { AppGraph.persistentAgent.tick() }
+        }
         val hasPending = store.load().any {
             it.status in setOf(
                 BackgroundTaskStatus.QUEUED,

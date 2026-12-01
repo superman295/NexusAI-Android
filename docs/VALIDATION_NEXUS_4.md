@@ -19,6 +19,7 @@ The unit suite includes deterministic tests covering:
 - completion history, selective episodic/procedural memory and recurring scheduling;
 - event matching and GitHub repository parsing;
 - the regression preventing event-only `intervalMinutes = 0` objectives from endlessly reactivating without a real event;
+- release-code review fix: timer recovery now evaluates persistent objectives before deciding no background work exists, preventing scheduled objectives from sleeping past their due time when the task queue is empty;
 - operation-level policies for Chat, Agent, Agent Expert and Persistent operation;
 - conservative model capability profiles and context-window adaptation;
 - non-streaming fallback parsing for compatible chat-completions endpoints.
@@ -54,7 +55,7 @@ MCP initialize/tools-list loopback tests already exist in the suite. Real MCP se
 - `assembleRelease`: passed.
 - ARM64 APK signed with the preserved release certificate.
 - `apksigner verify --print-certs`: passed.
-- APK SHA-256: `b45b1c4740d1a5d2f3275f8bb9e1c2440889d24fe0679a11baff814fa367252d`
+- APK SHA-256: `edbfed03cc7191d1a98a9cb7a838a5549ce6c18ac7683ed06efd267fc9722449`
 - Signer certificate SHA-256: `a4a61ec5a3e000c8a1abc722cb34c3b904ba7e7fb43fc5c96dc48dc10c379a4a`
 
 ## Environment-specific limitations
