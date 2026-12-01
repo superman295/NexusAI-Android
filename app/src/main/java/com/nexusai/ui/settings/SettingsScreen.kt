@@ -63,6 +63,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -102,6 +104,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
@@ -126,6 +129,7 @@ data class AccountInfo(
             AuthMode.API_KEY -> if (hasApiKey) tr("Using API key", "API 키 사용 중") else tr("Enter an API key", "API 키를 넣어 주세요")
             AuthMode.CLAUDE, AuthMode.GROK, AuthMode.GEMINI -> ModelProviders.label(mode) + " · " +
                 if (hasApiKey) tr("Using API key", "API 키 사용 중") else tr("Enter an API key", "API 키를 넣어 주세요")
+            AuthMode.VERTEX -> "Vertex AI · " + if (hasApiKey) tr("service account saved", "서비스 계정 저장됨", "conta de serviço salva") else tr("Configure service account", "서비스 계정을 설정해 주세요", "Configure a conta de serviço")
             AuthMode.COMPATIBLE -> ModelProviders.label(mode) + " · " + when {
                 compatibleBaseUrl.isBlank() -> tr("Enter the server address", "서버 주소를 넣어 주세요")
                 !hasModel -> tr("Choose a model", "모델을 골라 주세요")
@@ -662,6 +666,8 @@ private fun AccountCard(
     val context = LocalContext.current
     var loginJob by remember { mutableStateOf<Job?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var authDiag by remember { mutableStateOf<String?>(null) }
+    var checkingAuth by remember { mutableStateOf(false) }
     var keyText by rememberSaveable { mutableStateOf("") }
     var keySaved by remember { mutableStateOf(false) }
     var signingOut by remember { mutableStateOf(false) }
@@ -686,7 +692,17 @@ private fun AccountCard(
             try {
                 val current = if (consent) planStore.load() else null
                 val selected = current?.let { com.nexusai.auth.PlanRegistration(it.clientId, it.subject, it.email) } ?: chosen
-                val signed = com.nexusai.auth.PlanLogin(http, planStore).login(selected, consent, current?.idToken) { url ->
+                val lifecycleOwner = context as? LifecycleOwner
+                val awaitForeground: suspend () -> Unit = {
+                    val started = System.currentTimeMillis()
+                    while (lifecycleOwner != null && lifecycleOwner.lifecycle.currentState != Lifecycle.State.RESUMED) {
+                        if (System.currentTimeMillis() - started > 10 * 60_000L) {
+                            throw com.nexusai.auth.AuthException(tr("Returned sign-in waited too long for the app to come back to the foreground", "앱이 포그라운드로 돌아오기를 너무 오래 기다렸어요", "O login retornado esperou tempo demais o aplicativo voltar para o foreground"), stage = "foreground resume", exceptionType = "timeout")
+                        }
+                        delay(500)
+                    }
+                }
+                val signed = com.nexusai.auth.PlanLogin(http, planStore, awaitForeground = awaitForeground).login(selected, consent, current?.idToken) { url ->
                     try {
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                     } catch (e: ActivityNotFoundException) {
@@ -752,7 +768,7 @@ private fun AccountCard(
             choose,
         )
         Segmented(
-            listOf(AuthMode.CLAUDE, AuthMode.GROK, AuthMode.GEMINI).map { it to ModelProviders.label(it) } +
+            listOf(AuthMode.CLAUDE, AuthMode.GROK, AuthMode.GEMINI, AuthMode.VERTEX).map { it to ModelProviders.label(it) } +
                 (AuthMode.COMPATIBLE to tr("Other", "기타")),
             account.mode,
             choose,
@@ -841,9 +857,20 @@ private fun AccountCard(
                         fontSize = 12.5.sp, lineHeight = 18.sp, color = c.textSub,
                     )
                 }
+                PuButton(if (checkingAuth) tr("Checking connection…", "연결 확인 중…", "Verificando conexão…") else tr("Diagnose ChatGPT connection", "ChatGPT 연결 진단", "Diagnosticar conexão ChatGPT"), {
+                    checkingAuth = true
+                    scope.launch {
+                        authDiag = runCatching {
+                            com.nexusai.auth.AuthConnectivity.format(com.nexusai.auth.AuthConnectivity.check(http))
+                        }.getOrElse { it.message ?: it.javaClass.simpleName }
+                        checkingAuth = false
+                    }
+                }, Modifier.fillMaxWidth(), kind = ButtonKind.OUTLINE, enabled = !checkingAuth)
+                authDiag?.let { Text(it, fontSize = 12.sp, lineHeight = 17.sp, color = c.textSub, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) }
                 error?.let { Text(it, fontSize = 12.5.sp, color = c.danger) }
             }
             AuthMode.COMPATIBLE -> CompatibleServerFields(settings, account, scope, onAccountChanged)
+            AuthMode.VERTEX -> VertexAiFields(settings, scope, onAccountChanged)
             AuthMode.API_KEY, AuthMode.CLAUDE, AuthMode.GROK, AuthMode.GEMINI -> {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     val title = if (account.mode == AuthMode.API_KEY) tr("OpenAI API key", "OpenAI API 키") else ModelProviders.label(account.mode) + tr(" API key", " API 키")
@@ -886,6 +913,63 @@ private fun AccountCard(
         // Board Settings: the way to the Usage screen.
         UsageSummary(onOpenUsage)
     }
+}
+
+@Composable
+private fun VertexAiFields(settings: SettingsStore, scope: CoroutineScope, onAccountChanged: () -> Unit) {
+    val c = pu
+    var project by rememberSaveable { mutableStateOf("") }
+    var location by rememberSaveable { mutableStateOf("us-central1") }
+    var serviceJson by rememberSaveable { mutableStateOf("") }
+    var saved by remember { mutableStateOf(false) }
+    var testResult by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        project = settings.vertexProject.first()
+        location = settings.vertexLocation.first()
+        serviceJson = settings.readSecret(SettingsStore.KEY_VERTEX_SERVICE_ACCOUNT).orEmpty()
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Vertex AI · Google Cloud", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = c.text)
+        Text(
+            tr(
+                "Uses the official Vertex AI OpenAI-compatible endpoint. Paste a service-account JSON created by you; it is stored encrypted and used only for Google OAuth JWT bearer token renewal. API usage is billed by Google Cloud, separately from Gemini app subscriptions.",
+                "공식 Vertex AI OpenAI 호환 엔드포인트를 사용해요. 직접 만든 서비스 계정 JSON을 넣으면 암호화해서 저장하고 Google OAuth JWT bearer 토큰 갱신에만 사용해요. API 사용량은 Gemini 앱 구독과 별도로 Google Cloud에 청구돼요.",
+                "Usa o endpoint oficial OpenAI-compatible do Vertex AI. Cole um JSON de conta de serviço criado por você; ele é armazenado criptografado e usado apenas para renovação de token OAuth JWT bearer do Google. O uso da API é cobrado pelo Google Cloud, separado da assinatura do app Gemini.",
+            ),
+            fontSize = 12.5.sp, lineHeight = 18.sp, color = c.textSub,
+        )
+    }
+    CompatibleField(project, { project = it; saved = false }, tr("Google Cloud project id", "Google Cloud 프로젝트 ID", "ID do projeto Google Cloud"), secret = false)
+    CompatibleField(location, { location = it; saved = false }, tr("Vertex location, e.g. us-central1", "Vertex 위치 예: us-central1", "Local do Vertex, ex.: us-central1"), secret = false)
+    CompatibleLargeField(serviceJson, { serviceJson = it; saved = false }, tr("Service account JSON", "서비스 계정 JSON", "JSON da conta de serviço"))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PuButton(if (saved) tr("Saved", "저장됨") else tr("Save", "저장"), {
+            scope.launch {
+                settings.setVertexConfig(project, location, serviceJson)
+                saved = true
+                onAccountChanged()
+            }
+        }, Modifier.weight(1f), height = 44.dp, radius = 12.dp, fontSize = 14)
+        PuButton(if (busy) tr("Testing…", "테스트 중…", "Testando…") else tr("Test token", "토큰 테스트", "Testar token"), {
+            busy = true
+            testResult = null
+            scope.launch {
+                testResult = try {
+                    com.nexusai.auth.VertexAiAuth.parseServiceAccount(serviceJson)
+                    val token = com.nexusai.auth.VertexAiAuth.accessToken(com.nexusai.app.AppGraph.http, serviceJson)
+                    settings.writeSecret(SettingsStore.KEY_VERTEX_TOKEN_CACHE, com.nexusai.auth.VertexAiAuth.encodeCache(token))
+                    tr("Token renewal OK (expires in ${(token.expiresAt - System.currentTimeMillis() / 1000) / 60} min)", "토큰 갱신 성공(${(token.expiresAt - System.currentTimeMillis() / 1000) / 60}분 후 만료)", "Renovação de token OK (expira em ${(token.expiresAt - System.currentTimeMillis() / 1000) / 60} min)")
+                } catch (e: com.nexusai.auth.AuthException) {
+                    e.message ?: e.javaClass.simpleName
+                } catch (e: Exception) {
+                    tr("Vertex token test failed", "Vertex 토큰 테스트 실패", "Falha no teste de token Vertex") + " · " + e.javaClass.simpleName
+                }
+                busy = false
+            }
+        }, Modifier.weight(1f), kind = ButtonKind.OUTLINE, height = 44.dp, radius = 12.dp, enabled = !busy && serviceJson.isNotBlank(), fontSize = 14)
+    }
+    testResult?.let { Text(it, fontSize = 12.5.sp, lineHeight = 17.sp, color = if (it.startsWith("Token") || it.startsWith("토큰") || it.startsWith("Renovação")) c.textSub else c.danger) }
 }
 
 /** Settings for [AuthMode.COMPATIBLE]: a known server or any address, and its key (none for a local server). */
@@ -960,6 +1044,31 @@ private fun CompatibleServerFields(settings: SettingsStore, account: AccountInfo
         Text(
             tr("Next, choose a model from the model menu on the chat screen.", "이제 대화 화면의 모델 메뉴에서 모델을 골라 주세요."),
             fontSize = 12.5.sp, lineHeight = 18.sp, color = c.textSub,
+        )
+    }
+}
+
+@Composable
+private fun CompatibleLargeField(value: String, onChange: (String) -> Unit, placeholder: String) {
+    val c = pu
+    val fieldShape = RoundedCornerShape(14.dp)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(132.dp)
+            .clip(fieldShape)
+            .border(1.dp, c.inputBorder, fieldShape)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+    ) {
+        if (value.isEmpty()) Text(placeholder, fontSize = 15.sp, color = c.textSub)
+        BasicTextField(
+            value,
+            onChange,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+            textStyle = TextStyle(fontFamily = MonoStyle.fontFamily, fontSize = 12.sp, color = c.text),
+            cursorBrush = SolidColor(c.accent),
+            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         )
     }
 }

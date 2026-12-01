@@ -2,6 +2,7 @@ package com.nexusai.app
 
 import com.nexusai.auth.ApiKeyAuth
 import com.nexusai.auth.SettingsPlanStore
+import com.nexusai.auth.VertexAiAuth
 import com.nexusai.model.ChatCompletionsClient
 import com.nexusai.model.ClaudeClient
 import com.nexusai.model.ModelAuth
@@ -46,6 +47,14 @@ sealed interface ModelBackend {
     }
 }
 
+private val vertexHttp by lazy {
+    OkHttpClient.Builder()
+        .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+        .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+        .callTimeout(45, java.util.concurrent.TimeUnit.SECONDS)
+        .build()
+}
+
 /**
  * The provider and sign-in these settings choose, or null when it has nothing configured (signed out, no key).
  * [planAuth] is the caller's one plan sign-in.
@@ -59,6 +68,29 @@ internal suspend fun SettingsStore.backendFor(mode: AuthMode, planAuth: ModelAut
     AuthMode.CLAUDE -> providerKey(mode).first().takeIf { it.isNotBlank() }?.let { ModelBackend.Claude(it, lightModel.first()) }
     AuthMode.GROK, AuthMode.GEMINI -> providerKey(mode).first().takeIf { it.isNotBlank() }?.let { key ->
         ModelBackend.Chat(mode, ModelProviders.endpoint(mode)!!, key)
+    }
+    AuthMode.VERTEX -> {
+        val project = vertexProject.first().trim()
+        val location = vertexLocation.first().trim().ifBlank { "us-central1" }
+        val serviceAccount = readSecret(SettingsStore.KEY_VERTEX_SERVICE_ACCOUNT).orEmpty()
+        if (project.isBlank() || serviceAccount.isBlank()) {
+            null
+        } else {
+            val now = System.currentTimeMillis() / 1000
+            val cached = VertexAiAuth.decodeCache(readSecret(SettingsStore.KEY_VERTEX_TOKEN_CACHE))
+            val token = if (cached != null && cached.expiresAt - now > 300) {
+                cached
+            } else {
+                VertexAiAuth.accessToken(vertexHttp, serviceAccount).also {
+                    writeSecret(SettingsStore.KEY_VERTEX_TOKEN_CACHE, VertexAiAuth.encodeCache(it))
+                }
+            }
+            val endpoint = com.nexusai.model.ChatCompletionsClient.Endpoint(
+                VertexAiAuth.openAiBaseUrl(project, location),
+                "Check the Vertex AI service account, project, location and Vertex AI API enablement",
+            )
+            ModelBackend.Chat(mode, endpoint, token.accessToken)
+        }
     }
     // A local server may take no key; a server and a model are what it needs.
     AuthMode.COMPATIBLE -> compatibleBaseUrl.first().takeIf { it.isNotBlank() && modelFor(mode).first().isNotBlank() }?.let { base ->

@@ -327,6 +327,29 @@ class PlanAuthTest {
         }
     }
 
+    @Test fun tokenExchangeWaitsForForegroundAfterLoopbackCallback() = runBlocking {
+        val store = MemoryPlanStore()
+        val releaseForeground = CompletableDeferred<Unit>()
+        var waited = false
+        val login = async {
+            PlanLogin(http, store, tokenClient(), awaitForeground = {
+                waited = true
+                releaseForeground.await()
+            }, port = 0).login { url ->
+                val q = query(url)
+                server.enqueue(tokenAnswer(q.getValue("nonce")!!))
+                back(q, "CODE", "oaiapp_1")
+            }
+        }
+        delay(300)
+        assertTrue(waited)
+        assertFalse(login.isCompleted)
+        assertEquals(0, server.requestCount)
+        releaseForeground.complete(Unit)
+        assertEquals("AT", login.await().accessToken)
+        assertEquals(1, server.requestCount)
+    }
+
     /** The browser's redirect back to the loopback callback. */
     private fun back(q: Map<String, String?>, code: String?, clientId: String?, error: String? = null) {
         val url = q.getValue("redirect_uri")!!.toHttpUrl().newBuilder().apply {

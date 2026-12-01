@@ -35,7 +35,7 @@ class LoopbackServer(
         socket = try {
             ServerSocket(port, 1, InetAddress.getByName("127.0.0.1"))
         } catch (e: IOException) {
-            throw AuthException(tr("Couldn't open the sign-in server", "로그인 서버를 열 수 없어요"))
+            throw AuthException(tr("Couldn't open the sign-in server on the loopback port", "루프백 포트에서 로그인 서버를 열 수 없어요", "Não foi possível abrir o servidor de login na porta loopback"), stage = "loopback bind", exceptionType = e.javaClass.simpleName, cause = e)
         }
     }
 
@@ -66,7 +66,7 @@ class LoopbackServer(
         while (true) {
             currentCoroutineContext().ensureActive()
             val remaining = deadline - System.currentTimeMillis()
-            if (remaining <= 0) throw AuthException(tr("Sign-in timed out", "로그인 시간이 지났어요"))
+            if (remaining <= 0) throw AuthException(tr("Sign-in timed out while waiting for the browser loopback callback", "브라우저 루프백 콜백을 기다리다 로그인 시간이 지났어요", "Login expirou enquanto aguardava o callback loopback do navegador"), stage = "loopback callback", exceptionType = "timeout")
             // Short accept slices so cancellation is noticed promptly.
             server.soTimeout = remaining.coerceAtMost(POLL_MS).toInt().coerceAtLeast(1)
             val client = try {
@@ -75,7 +75,7 @@ class LoopbackServer(
                 continue
             } catch (e: IOException) {
                 currentCoroutineContext().ensureActive() // A failure here would outrank the cancel and hide the real error.
-                throw AuthException(tr("The sign-in server ran into a problem", "로그인 서버에 문제가 생겼어요"))
+                throw AuthDiagnostics.networkException("loopback callback accept", "http://127.0.0.1", e)
             }
             client.use { handle(it, expectedState)?.let { params -> return params } }
         }

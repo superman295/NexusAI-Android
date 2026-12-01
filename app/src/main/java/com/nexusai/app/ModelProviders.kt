@@ -38,6 +38,7 @@ object ModelProviders {
         AuthMode.CLAUDE -> KEY_CLAUDE
         AuthMode.GROK -> KEY_XAI
         AuthMode.GEMINI -> KEY_GEMINI
+        AuthMode.VERTEX -> null
         AuthMode.COMPATIBLE -> KEY_COMPATIBLE
     }
 
@@ -47,6 +48,7 @@ object ModelProviders {
         AuthMode.CLAUDE -> MODEL_CLAUDE
         AuthMode.GROK -> MODEL_GROK
         AuthMode.GEMINI -> MODEL_GEMINI
+        AuthMode.VERTEX -> MODEL_VERTEX
         AuthMode.COMPATIBLE -> MODEL_COMPATIBLE
     }
 
@@ -55,6 +57,7 @@ object ModelProviders {
         AuthMode.CLAUDE -> ClaudeClient.DEFAULT_MODEL
         AuthMode.GROK -> GROK_DEFAULT
         AuthMode.GEMINI -> GEMINI_DEFAULT
+        AuthMode.VERTEX -> "gemini-2.5-flash"
         // No id fits every server: the one model a server lists, or the one the user picks (see [upgrades]).
         AuthMode.COMPATIBLE -> ""
     }
@@ -67,7 +70,7 @@ object ModelProviders {
     fun lightModel(mode: AuthMode): String? = when (mode) {
         AuthMode.CHATGPT, AuthMode.API_KEY -> SettingsStore.ROUTINE_LIGHT_MODEL
         AuthMode.CLAUDE -> ClaudeClient.LIGHT_MODEL
-        AuthMode.GROK, AuthMode.GEMINI, AuthMode.COMPATIBLE -> null
+        AuthMode.GROK, AuthMode.GEMINI, AuthMode.VERTEX, AuthMode.COMPATIBLE -> null
     }
 
     /** [lightModel], or the newer one of its family the provider's own list showed last. */
@@ -84,7 +87,7 @@ object ModelProviders {
     fun presets(mode: AuthMode): List<String> = when (mode) {
         AuthMode.CHATGPT, AuthMode.API_KEY -> MODEL_PRESETS
         AuthMode.CLAUDE -> ClaudeClient.MODELS
-        AuthMode.GROK, AuthMode.GEMINI, AuthMode.COMPATIBLE -> emptyList()
+        AuthMode.GROK, AuthMode.GEMINI, AuthMode.VERTEX, AuthMode.COMPATIBLE -> emptyList()
     }
 
     /** Fast mode is OpenAI's priority tier: the ChatGPT plan and an API key can ask for it, other providers have none. */
@@ -113,6 +116,7 @@ object ModelProviders {
         AuthMode.CLAUDE -> "Claude"
         AuthMode.GROK -> "Grok"
         AuthMode.GEMINI -> "Gemini"
+        AuthMode.VERTEX -> "Vertex AI"
         AuthMode.COMPATIBLE -> tr("OpenAI-compatible", "OpenAI 호환")
     }
 
@@ -126,6 +130,7 @@ object ModelProviders {
             when (mode) {
                 AuthMode.CLAUDE -> ClaudeClient.listModels(ClaudeClient.sdkClient(apiKey))
                 AuthMode.GROK, AuthMode.GEMINI -> ChatCompletionsClient.listModels(endpoint(mode)!!, apiKey, http).filter(::chatCapable)
+                AuthMode.VERTEX -> emptyList()
                 AuthMode.COMPATIBLE -> ChatCompletionsClient.listModels(compatibleEndpoint(baseUrl), apiKey, http).filter(::chatCapable)
                 // [apiKey] is the plan sign-in's access token: the account's own catalog, in the server's order.
                 AuthMode.CHATGPT -> com.nexusai.auth.PlanModels.list(http, apiKey)
@@ -155,6 +160,7 @@ object ModelProviders {
     private val MODEL_CLAUDE = stringPreferencesKey("model_claude")
     private val MODEL_GROK = stringPreferencesKey("model_grok")
     private val MODEL_GEMINI = stringPreferencesKey("model_gemini")
+    private val MODEL_VERTEX = stringPreferencesKey("model_vertex")
     private val MODEL_COMPATIBLE = stringPreferencesKey("model_compatible")
 
     /** Where the newer default and light model found in [mode]'s own list are kept. */

@@ -285,7 +285,7 @@ internal suspend fun loadAccount(settings: SettingsStore): AccountInfo {
         mode = mode,
         chatGptSignedIn = plan != null,
         email = plan?.email,
-        hasApiKey = settings.providerKey(mode).first().isNotBlank(),
+        hasApiKey = if (mode == com.nexusai.app.AuthMode.VERTEX) settings.readSecret(SettingsStore.KEY_VERTEX_SERVICE_ACCOUNT).orEmpty().isNotBlank() else settings.providerKey(mode).first().isNotBlank(),
         planEnabled = plan?.canUsePlan == true,
         compatibleBaseUrl = settings.compatibleBaseUrl.first(),
         hasModel = settings.model.first().isNotBlank(),

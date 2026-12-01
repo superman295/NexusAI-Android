@@ -30,6 +30,7 @@ object ModelCapabilityAdapter {
             AuthMode.CLAUDE -> ModelCapabilityProfile(true, true, true, true, 200_000, 256, "Claude tools/streaming/web-search capable when enabled")
             AuthMode.GROK -> ModelCapabilityProfile(true, true, true, false, 131_072, 128, "Grok chat-completions compatible profile")
             AuthMode.GEMINI -> ModelCapabilityProfile(true, true, true, false, 1_000_000, 128, "Gemini OpenAI-compatible endpoint profile")
+            AuthMode.VERTEX -> ModelCapabilityProfile(true, true, id.contains("thinking") || id.contains("pro"), false, 1_000_000, 128, "Vertex AI OpenAI-compatible endpoint profile")
             AuthMode.COMPATIBLE -> {
                 val localish = id.contains("ollama") || id.contains("llama") || id.contains("qwen") || id.contains("local")
                 ModelCapabilityProfile(

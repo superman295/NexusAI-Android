@@ -296,7 +296,14 @@ class PlanTokenClient(
                 val text = r.body?.string().orEmpty()
                 if (!r.isSuccessful) {
                     val code = errorCode(text)
-                    throw AuthException(tr("Sign-in server error (HTTP ${r.code}${code?.let { ", $it" }.orEmpty()})", "로그인 서버 오류 (HTTP ${r.code}${code?.let { ", $it" }.orEmpty()})"), r.code, code)
+                    val host = request.url.host
+                    throw AuthException(
+                        tr("Authentication endpoint error during token request ($host; HTTP ${r.code}${code?.let { ", $it" }.orEmpty()})", "토큰 요청 중 인증 엔드포인트 오류 ($host; HTTP ${r.code}${code?.let { ", $it" }.orEmpty()})", "Erro do endpoint de autenticação durante a requisição de token ($host; HTTP ${r.code}${code?.let { ", $it" }.orEmpty()})"),
+                        r.code,
+                        code,
+                        stage = "token request",
+                        exceptionType = "HTTP",
+                    )
                 }
                 try {
                     json.parseToJsonElement(text).jsonObject
@@ -305,7 +312,7 @@ class PlanTokenClient(
                 }
             }
         } catch (e: IOException) {
-            throw AuthException(tr("Couldn't reach the sign-in server because of a network error", "네트워크 오류로 로그인 서버에 연결할 수 없어요"))
+            throw AuthDiagnostics.networkException("token request/refresh", request.url.toString(), e)
         }
     }
 
@@ -456,6 +463,8 @@ class PlanLogin(
     private val http: OkHttpClient,
     private val store: PlanStore,
     private val tokens: PlanTokenClient = PlanTokenClient(http),
+    /** Suspends until the user is back in the app; Android/Data Saver may block token exchange while it is backgrounded. */
+    private val awaitForeground: suspend () -> Unit = {},
     /** The loopback port; 0 picks a free one. A saved account moves to a free one if this is taken. */
     private val port: Int = PlanConfig.LOOPBACK_PORT,
     private val replacedSessions: CoroutineScope = REPLACED_SESSIONS,
@@ -506,6 +515,9 @@ class PlanLogin(
             }
             // Kept at once: a code that fails later must not cost a second registration.
             if (saved == null) store.saveRegistration(PlanRegistration(clientId))
+            // The authorization code is already safely received. Complete the network exchange when the app is
+            // resumed, not while Android/OEM background network policy can make it fail as a false generic network error.
+            awaitForeground()
             val t = tokens.exchange(clientId, params.getValue("code"), pkce.verifier, redirect, nonce)
             if (expectedSubject != null && t.subject != expectedSubject) {
                 // A client registered just now is that other account's own: it stays, known by who it is.

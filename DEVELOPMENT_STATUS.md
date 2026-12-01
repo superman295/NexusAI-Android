@@ -78,3 +78,13 @@
 - Local AI requires a user-installed OpenAI-compatible local server; no large offline model is bundled.
 
 Final 3.0.0 validation: 1,347 unit tests passed (0 failures/errors, 1 skipped); lintRelease and signed assembleRelease passed; JS/C++ fixtures validated; generic ARM64 ELF compiled and inspected. APK SHA-256 `9139eef553c7ca1a6445f796414e876c6e20d17e0985f9507b5810d263c7a7f4`.
+
+## 2026-12-01 — NEXUS AI 4.1.0 auth/providers
+
+- Corrigido o login por conta ChatGPT com espera de retorno ao primeiro plano antes da troca authorization-code → token, reduzindo falhas causadas por restrições de rede em segundo plano.
+- Adicionados diagnósticos específicos de autenticação com etapa, HTTP, classe de exceção e motivo sanitizado, sem tokens/códigos.
+- Adicionado probe de conectividade ChatGPT na tela de conexões.
+- Adicionado módulo real de clientes CLI oficiais Codex, Claude Code e Gemini CLI, com catálogo, guia, status e execução confirmada via Termux/worker.
+- Adicionada integração Vertex AI por endpoint oficial OpenAI-compatible, service-account JSON criptografado, JWT bearer RS256 e renovação OAuth.
+- Documentada matriz de capacidades/cobrança em `docs/PROVIDER_INTEGRATIONS.md` e validação/limitações em `docs/VALIDATION_NEXUS_4_1.md`.
+- Testes de unidade e build release executados; resultados finais constam na release 4.1.0.

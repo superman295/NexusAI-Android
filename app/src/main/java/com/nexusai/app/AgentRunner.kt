@@ -656,6 +656,7 @@ class AgentRunner(
                     registry = { deps ->
                         com.nexusai.agent.ToolRegistry.modules(deps) + listOf(
                             com.nexusai.agent.TermuxModule(AppGraph.termuxBridge, deps.confirming),
+                            com.nexusai.agent.OfficialCliModule(AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
                             com.nexusai.agent.AdvancedFileModule(AppGraph.advancedFiles),
                             com.nexusai.agent.CodingModule(AppGraph.projects, AppGraph.codingEngine, AppGraph.termuxBridge),
                             com.nexusai.agent.GitHubModule(AppGraph.github, java.io.File(context.filesDir, "advanced/artifacts"), deps.confirming),

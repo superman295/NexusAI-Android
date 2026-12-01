@@ -44,7 +44,7 @@ object OAuthTokenEndpoint {
                 val text = r.body?.string().orEmpty()
                 if (!r.isSuccessful) {
                     val code = errorCode(text)
-                    throw AuthException(tr("Couldn't get a token (HTTP ${r.code}${code?.let { ", $it" }.orEmpty()})", "토큰 발급에 실패했어요 (HTTP ${r.code}${code?.let { ", $it" }.orEmpty()})"), r.code)
+                    throw AuthException(tr("Token endpoint error during OAuth exchange (${request.url.host}; HTTP ${r.code}${code?.let { ", $it" }.orEmpty()})", "OAuth 교환 중 토큰 엔드포인트 오류 (${request.url.host}; HTTP ${r.code}${code?.let { ", $it" }.orEmpty()})", "Erro do endpoint de token durante a troca OAuth (${request.url.host}; HTTP ${r.code}${code?.let { ", $it" }.orEmpty()})"), r.code, code, stage = "OAuth token exchange", exceptionType = "HTTP")
                 }
                 try {
                     json.parseToJsonElement(text).jsonObject
@@ -53,7 +53,7 @@ object OAuthTokenEndpoint {
                 }
             }
         } catch (e: IOException) {
-            throw AuthException(tr("Couldn't get a token because of a network error", "네트워크 오류로 토큰을 받지 못했어요"))
+            throw AuthDiagnostics.networkException("OAuth token exchange", url, e)
         }
         val access = body.str("access_token") ?: throw AuthException(tr("The token response has no access_token", "토큰 응답에 access_token이 없어요"))
         val expiresIn = (body["expires_in"] as? JsonPrimitive)?.let { it.longOrNull ?: it.contentOrNull?.toLongOrNull() }
@@ -68,7 +68,7 @@ object OAuthTokenEndpoint {
                 if (!r.isSuccessful) throw AuthException(tr("Couldn't revoke the token (HTTP ${r.code})", "토큰을 취소하지 못했어요 (HTTP ${r.code})"), r.code)
             }
         } catch (e: IOException) {
-            throw AuthException(tr("Couldn't revoke the token because of a network error", "네트워크 오류로 토큰을 취소하지 못했어요"))
+            throw AuthDiagnostics.networkException("OAuth token revocation", url, e)
         }
     }
 

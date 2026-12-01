@@ -26,7 +26,7 @@ import kotlinx.coroutines.withContext
 private val Context.dataStore by preferencesDataStore(name = "settings")
 
 /** The model provider; [COMPATIBLE] is any OpenAI-compatible server at a base URL (see [CompatibleEndpoints]). */
-enum class AuthMode { CHATGPT, API_KEY, CLAUDE, GROK, GEMINI, COMPATIBLE }
+enum class AuthMode { CHATGPT, API_KEY, CLAUDE, GROK, GEMINI, VERTEX, COMPATIBLE }
 
 enum class ReasoningEffort { LOW, MEDIUM, HIGH }
 
@@ -267,6 +267,19 @@ class SettingsStore internal constructor(
 
     /** [AuthMode.COMPATIBLE]'s server, a base URL ending with a slash; empty until one is saved. */
     val compatibleBaseUrl: Flow<String> = store.data.map { it[COMPATIBLE_BASE_URL] ?: "" }
+
+    /** Vertex AI OpenAI endpoint settings; credentials are the encrypted service account JSON, not a pasted access token. */
+    val vertexProject: Flow<String> = store.data.map { it[VERTEX_PROJECT] ?: "" }
+    val vertexLocation: Flow<String> = store.data.map { it[VERTEX_LOCATION] ?: "us-central1" }
+
+    suspend fun setVertexConfig(project: String, location: String, serviceAccountJson: String) {
+        store.edit { prefs ->
+            prefs[VERTEX_PROJECT] = project.trim()
+            prefs[VERTEX_LOCATION] = location.trim().ifBlank { "us-central1" }.lowercase()
+        }
+        writeSecret(KEY_VERTEX_SERVICE_ACCOUNT, serviceAccountJson.trim().ifEmpty { null })
+        if (serviceAccountJson.isBlank()) writeSecret(KEY_VERTEX_TOKEN_CACHE, null)
+    }
 
     /**
      * Saves [baseUrl] (already [CompatibleEndpoints.parse]d). Another server has other model ids, so the model
@@ -598,6 +611,8 @@ class SettingsStore internal constructor(
         /** The one client id per install of earlier builds; becomes a registration when next read. */
         const val KEY_PLAN_CLIENT = "chatgpt_plan_client"
         const val KEY_PLAN_HOST = "chatgpt_plan_host"
+        const val KEY_VERTEX_SERVICE_ACCOUNT = "vertex_service_account_json"
+        const val KEY_VERTEX_TOKEN_CACHE = "vertex_token_cache"
 
         private val LEGACY_API_KEY = stringPreferencesKey("api_key")
         /** The older ChatGPT sign-in's tokens; see [dropRetiredSecrets]. */
@@ -609,6 +624,8 @@ class SettingsStore internal constructor(
         private val PLAN_PAUSED_UNTIL = longPreferencesKey("plan_paused_until")
         private val AUTH_MODE = stringPreferencesKey("auth_mode")
         private val COMPATIBLE_BASE_URL = stringPreferencesKey("compatible_base_url")
+        private val VERTEX_PROJECT = stringPreferencesKey("vertex_project")
+        private val VERTEX_LOCATION = stringPreferencesKey("vertex_location")
         private val FAST_MODE = booleanPreferencesKey("fast_mode")
         private val REASONING = stringPreferencesKey("reasoning_effort")
         private val OPERATION_MODE = stringPreferencesKey("operation_mode")

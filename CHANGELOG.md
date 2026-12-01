@@ -1,5 +1,15 @@
 # Changelog — NEXUS AI
 
+## [4.1.0] - 2026-12-01
+
+### Authentication and official provider integrations
+- Fixed the ChatGPT account login network failure by waiting for foreground resume before the OAuth authorization-code exchange, reducing Android/One UI background-network failures after browser sign-in.
+- Replaced generic authentication network errors with safe stage/host/HTTP/exception diagnostics that redact tokens, authorization codes and credentials.
+- Added unauthenticated ChatGPT connectivity diagnostics for OpenID discovery and API reachability.
+- Added official CLI integration for OpenAI Codex, Anthropic Claude Code and Google Gemini CLI through confirmed Termux/worker execution; interactive login remains inside the official clients.
+- Added Vertex AI support through the official regional OpenAI-compatible endpoint, encrypted service-account JSON, RS256 JWT bearer OAuth renewal and encrypted token cache.
+- Documented capabilities and billing distinctions for ChatGPT subscription, OpenAI/Claude/Gemini APIs, Vertex AI, Groq, OpenRouter, custom endpoints and local models.
+
 ## [4.0.0] - 2026-12-01
 
 ### Persistent Agent Engine

@@ -96,7 +96,8 @@ class LoopbackServerTest {
             LoopbackServer(freePort(), 200).awaitCode("s")
             fail("expected timeout")
         } catch (e: AuthException) {
-            assertEquals("로그인 시간이 지났어요", e.message)
+            assertTrue(e.message!!.contains("로그인 시간이 지났어요"))
+            assertEquals("loopback callback", e.stage)
         }
     }
 
@@ -106,7 +107,8 @@ class LoopbackServerTest {
                 LoopbackServer(busy.localPort, 2_000).awaitCode("s")
                 fail("expected port busy")
             } catch (e: AuthException) {
-                assertEquals("로그인 서버를 열 수 없어요", e.message)
+                assertTrue(e.message!!.contains("로그인 서버를 열 수 없어요"))
+            assertEquals("loopback bind", e.stage)
             }
         }
     }
