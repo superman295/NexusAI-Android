@@ -1,16 +1,12 @@
 name: Release check
 
-# Checks the files of a published release: the checksum file matches the APK, the APK is signed with the project's
-# key, and its version matches the tag. The APK is built and signed on the maintainer's machine, so this workflow
-# checks what was uploaded; it does not build it.
-
 on:
   release:
     types: [published]
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag to check, such as v0.0.1
+        description: Release tag to check, such as v2.0.0
         required: true
 
 permissions:
@@ -23,22 +19,29 @@ jobs:
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
       GH_TOKEN: ${{ github.token }}
-      # SHA-256 of the release signing certificate. See "Releasing" in CONTRIBUTING.md.
       EXPECTED_CERT: a4a61ec5a3e000c8a1abc722cb34c3b904ba7e7fb43fc5c96dc48dc10c379a4a
     steps:
       - name: Download the release files
         run: |
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
-            --pattern NEXUS AI.apk --pattern NEXUS AI.apk.sha256
+          mkdir -p release-files
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir release-files --clobber
+          apk="$(find release-files -maxdepth 1 -name '*.apk' -type f | sort | head -n 1)"
+          checksum="$(find release-files -maxdepth 1 -name '*.apk.sha256' -type f | sort | head -n 1)"
+          test -n "$apk"
+          test -n "$checksum"
+          echo "APK=$apk" >> "$GITHUB_ENV"
+          echo "CHECKSUM=$checksum" >> "$GITHUB_ENV"
 
       - name: Checksum file matches the APK
-        run: sha256sum --check --strict NEXUS AI.apk.sha256
+        run: |
+          cd release-files
+          sha256sum --check --strict "$(basename "$CHECKSUM")"
 
       - name: APK is signed with the project's key
         run: |
           tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
           echo "BUILD_TOOLS=$tools" >> "$GITHUB_ENV"
-          "$tools/apksigner" verify --print-certs NEXUS AI.apk > certs.txt 2>&1
+          "$tools/apksigner" verify --print-certs "$APK" > certs.txt 2>&1
           cat certs.txt
           cert="$(grep -m1 -oE 'certificate SHA-256 digest: [0-9a-f]{64}' certs.txt | grep -oE '[0-9a-f]{64}' || true)"
           echo "certificate: $cert"
