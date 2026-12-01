@@ -18,7 +18,7 @@
 | Multiagent runtime files | present | removed | backup tag vs current tree |
 | Active multiagent tools | `agent_orchestrate`, `agent_delegate`, `agent_team_benchmark`, agent management | none | registry/modules removed |
 | Intelligence modes | 7 legacy broad modes, including multiagent/development/autonomous | 9 focused modes including Auto/manual selection | `IntelligenceModes.kt` |
-| 2.0.0 APK size | 18,471,412 bytes | 18422260 bytes | local artifact |
+| APK size | 18,471,412 bytes | 18,422,260 bytes | local artifact |
 | Delegation/helper model | fast helper could receive delegated work | disabled; one selected model executes | `AgentRunner.kt` |
 | Tool selection | dynamic >128-cap system | preserved + mode-specific ranking hints | `ToolExecutor.kt` tests |
 
@@ -33,9 +33,9 @@ Runtime comparison requiring the same real model/provider (time to first token, 
 
 ## Final artifact
 
-- APK: 
-- Size: 18422260 bytes
-- SHA-256: 
+- APK: `dist/NexusAI-v3.0.0-arm64-release.apk`
+- Size: 18,422,260 bytes
+- SHA-256: `9139eef553c7ca1a6445f796414e876c6e20d17e0985f9507b5810d263c7a7f4`
 - versionCode/versionName: 3 / 3.0.0
-- V2 signer certificate SHA-256: 
--  and : successful.
+- V2 signer certificate SHA-256: `a4a61ec5a3e000c8a1abc722cb34c3b904ba7e7fb43fc5c96dc48dc10c379a4a`
+- `lintRelease` and `assembleRelease`: successful.

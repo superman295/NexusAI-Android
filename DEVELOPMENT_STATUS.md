@@ -64,4 +64,4 @@
 - Android/OEM battery policy can still delay or stop background execution; no restriction is bypassed.
 - Local AI requires a user-installed OpenAI-compatible local server; no large offline model is bundled.
 
-Final 3.0.0 validation: 1,347 unit tests passed (0 failures/errors, 1 skipped); lintRelease and signed assembleRelease passed; JS/C++ fixtures validated; generic ARM64 ELF compiled and inspected. APK SHA-256 .
+Final 3.0.0 validation: 1,347 unit tests passed (0 failures/errors, 1 skipped); lintRelease and signed assembleRelease passed; JS/C++ fixtures validated; generic ARM64 ELF compiled and inspected. APK SHA-256 `9139eef553c7ca1a6445f796414e876c6e20d17e0985f9507b5810d263c7a7f4`.
