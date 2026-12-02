@@ -2,7 +2,6 @@ package com.nexusai.agent
 
 import com.nexusai.model.ToolSpec
 import com.nexusai.risk.RiskCategory
-import com.nexusai.risk.RiskGate
 import com.nexusai.selfawareness.NexusSelfAwarenessEngine
 import kotlinx.serialization.json.JsonObject
 
@@ -12,7 +11,7 @@ import kotlinx.serialization.json.JsonObject
  */
 internal class SelfAwarenessModule(
     private val engine: NexusSelfAwarenessEngine,
-    private val gate: RiskGate,
+    private val gate: UserGate,
 ) : ToolModule {
     override val specs: List<ToolSpec> get() = SPECS
 

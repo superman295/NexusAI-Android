@@ -3,7 +3,6 @@ package com.nexusai.agent
 import com.nexusai.evolution.SelfEvolutionEngine
 import com.nexusai.model.ToolSpec
 import com.nexusai.risk.RiskCategory
-import com.nexusai.risk.RiskGate
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
@@ -16,7 +15,7 @@ import kotlinx.serialization.json.put
  */
 internal class SelfEvolutionModule(
     private val engine: SelfEvolutionEngine,
-    private val gate: RiskGate,
+    private val gate: UserGate,
 ) : ToolModule {
     override val specs: List<ToolSpec> get() = SPECS
 

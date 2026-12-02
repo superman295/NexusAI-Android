@@ -326,7 +326,7 @@ object AppGraph {
             http = http,
             secretReader = { key ->
                 settings.readSecret(key)?.takeIf { it.isNotBlank() }
-                    ?: if (key == "google_oauth_access_token") connectors.google.value?.tokens?.accessToken else null
+                    ?: if (key == "google_oauth_access_token") runCatching { connectors.google.accessToken() }.getOrNull() else null
             },
             autonomy = autonomy,
             audit = audit,

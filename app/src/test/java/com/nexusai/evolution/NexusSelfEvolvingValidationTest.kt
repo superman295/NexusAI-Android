@@ -6,6 +6,7 @@ import com.nexusai.agent.SelfEvolutionModule
 import com.nexusai.agent.SmartSetupAndStudioModule
 import com.nexusai.agent.ToolContext
 import com.nexusai.agent.ToolResult
+import com.nexusai.agent.UserGate
 import com.nexusai.autonomy.AutonomyController
 import com.nexusai.autonomy.AutonomyLevel
 import com.nexusai.autonomy.PermanentCategoryGrant
@@ -15,6 +16,7 @@ import com.nexusai.github.GitHubClient
 import com.nexusai.persistent.PersistentAgentStore
 import com.nexusai.plugins.PluginStore
 import com.nexusai.remote.RemoteServerStore
+import com.nexusai.risk.RiskCategory
 import com.nexusai.screen.CompressedScreen
 import com.nexusai.security.AuditLogStore
 import com.nexusai.selfawareness.NexusSelfAwarenessEngine
@@ -51,6 +53,17 @@ import java.io.File
  */
 class NexusSelfEvolvingValidationTest {
     @get:Rule val tmp = TemporaryFolder()
+
+    private val allowGate = object : UserGate {
+        override suspend fun confirm(category: RiskCategory, summary: String): Boolean = true
+        override suspend fun ask(question: String, options: List<String>): String = options.firstOrNull().orEmpty()
+        override suspend fun handToUser(reason: String) {}
+    }
+    private val denyGate = object : UserGate {
+        override suspend fun confirm(category: RiskCategory, summary: String): Boolean = false
+        override suspend fun ask(question: String, options: List<String>): String = ""
+        override suspend fun handToUser(reason: String) {}
+    }
 
     private val dummyCtx = object : ToolContext {
         override val screen: CompressedScreen? = null
@@ -91,7 +104,8 @@ class NexusSelfEvolvingValidationTest {
             autonomy = autonomy,
             hasGitHubToken = { true },
         )
-        val mod = SelfAwarenessModule(engine)
+        val mod = SelfAwarenessModule(engine, allowGate)
+        val deniedMod = SelfAwarenessModule(engine, denyGate)
 
         val inspected = mod.run("nexus_self_inspect", buildJsonObject {}, dummyCtx)
         assertTrue(inspected.output.contains("NEXUS AI 5.0.0"))
@@ -100,6 +114,11 @@ class NexusSelfEvolvingValidationTest {
         val diag = mod.run("nexus_self_diagnose", buildJsonObject {}, dummyCtx)
         assertTrue(diag.output.contains("autonomy=SUPERVISED"))
         assertTrue(diag.output.contains("GitHub API"))
+
+        // RiskGate denial must block sensitive configuration changes
+        val cfgDenied = deniedMod.run("nexus_self_configure", buildJsonObject { put("key", "autonomy_level"); put("value", "AUTONOMOUS") }, dummyCtx)
+        assertTrue(cfgDenied.output.contains("DECLINED"))
+        assertEquals(AutonomyLevel.SUPERVISED, autonomy.config().level)
 
         val cfgOk = mod.run("nexus_self_configure", buildJsonObject { put("key", "autonomy_level"); put("value", "AUTONOMOUS") }, dummyCtx)
         assertTrue(cfgOk.output.contains("AUTONOMOUS"))
@@ -125,8 +144,8 @@ class NexusSelfEvolvingValidationTest {
             autonomy = autonomy,
             commandRunner = ::realShellRunner,
         )
-        val evoMod = SelfEvolutionModule(evo)
-        val autoMod = AutonomyControlModule(autonomy)
+        val evoMod = SelfEvolutionModule(evo, allowGate)
+        val autoMod = AutonomyControlModule(autonomy, allowGate)
 
         // v1: working Python dynamic extension (no APK rebuild)
         val v1 = evoMod.run(
@@ -144,6 +163,8 @@ class NexusSelfEvolvingValidationTest {
             dummyCtx,
         )
         assertTrue(v1.output.contains("v1"))
+        // Verify synced plugin uses valid hyphenated ID and is actually installed in PluginStore
+        assertTrue(plugins.load().any { it.manifest.id == "evo-word-counter" })
         val testV1 = evoMod.run("evolution_test_extension", buildJsonObject { put("id", "word_counter") }, dummyCtx)
         assertTrue(testV1.output.startsWith("PASSED:"))
 
@@ -198,6 +219,7 @@ class NexusSelfEvolvingValidationTest {
         server.start()
         try {
             val autonomy = AutonomyController(File(root, "autonomy.json"))
+            autonomy.grantCategory(PermanentCategoryGrant("native_update"))
             val gh = GitHubClient(OkHttpClient(), { "test_token" }, server.url("/").toString().trimEnd('/'))
             val evo = SelfEvolutionEngine(
                 storeFile = File(root, "evo.json"),
@@ -209,7 +231,7 @@ class NexusSelfEvolvingValidationTest {
                 github = gh,
             )
 
-            // Must block security core path
+            // Must block security core path and SelfEvolutionEngine itself
             val blocked = evo.proposeNativeUpdate(
                 owner = "superman295",
                 repo = "NexusAI-Android",
@@ -219,6 +241,16 @@ class NexusSelfEvolvingValidationTest {
                 fileEdits = mapOf("app/src/main/java/com/nexusai/security/AuditLogStore.kt" to "// bad"),
             )
             assertEquals("BLOCKED_SECURITY", blocked.status)
+
+            val blockedSelf = evo.proposeNativeUpdate(
+                owner = "superman295",
+                repo = "NexusAI-Android",
+                baseBranch = "main",
+                newBranch = "evo/bad-self",
+                summary = "Attempt to alter guard",
+                fileEdits = mapOf("app/src/main/java/com/nexusai/evolution/SelfEvolutionEngine.kt" to "// bad"),
+            )
+            assertEquals("BLOCKED_SECURITY", blockedSelf.status)
 
             // Valid non-security file succeeds and requires user approval before APK install
             val okProp = evo.proposeNativeUpdate(
@@ -243,6 +275,7 @@ class NexusSelfEvolvingValidationTest {
         val remotes = RemoteServerStore(File(root, "remotes.json"))
         val audit = AuditLogStore(File(root, "audit.json"))
 
+        autonomy.grantCategory(PermanentCategoryGrant("smart_setup"))
         val setup = SmartEnvironmentSetup(autonomy, remotes) { cmd -> realShellRunner(cmd, root) }
         val pyCheck = setup.probeTool("python")
         assertEquals("INSTALLED", pyCheck.status)
@@ -251,10 +284,17 @@ class NexusSelfEvolvingValidationTest {
         val pyInstallVerify = setup.installAndVerify("python")
         assertTrue(pyInstallVerify.contains("VERIFIED"))
 
-        // Real Creative Studio: SVG + SRT + WAV + real playable MP4 video via FFmpeg!
+        // Real Creative Studio: SVG + SRT + WAV + real playable MP4 video via FFmpeg (and shell-injection rejection)
         val studio = CreativeStudioEngine(File(root, "studio"), ::realShellRunner)
         val social = SocialCommercialConnectors(OkHttpClient(), { null }, autonomy, audit)
-        val mod = SmartSetupAndStudioModule(setup, social, studio)
+        val mod = SmartSetupAndStudioModule(setup, social, studio, allowGate)
+
+        val injectedVid = mod.run(
+            "studio_produce_video",
+            buildJsonObject { put("filename", "bad"); put("bg_color", "0x000000; echo injected") },
+            dummyCtx,
+        )
+        assertTrue(injectedVid.output.contains("invalid bg_color"))
 
         val img = mod.run("studio_generate_image", buildJsonObject { put("filename", "cover"); put("title", "NEXUS AI 5.0"); put("subtitle", "Self-Evolving Agent") }, dummyCtx)
         assertTrue(img.output.contains("cover.svg"))
@@ -271,23 +311,26 @@ class NexusSelfEvolvingValidationTest {
         )
         assertTrue(srt.output.contains("captions.srt"))
 
-        val srtFile = File(root, "studio/captions.srt")
-        val vid = mod.run(
-            "studio_produce_video",
-            buildJsonObject {
-                put("filename", "demo_video")
-                put("duration_sec", 2)
-                put("width", 320)
-                put("height", 180)
-                put("subtitle_path", srtFile.absolutePath)
-            },
-            dummyCtx,
-        )
-        assertTrue("Expected real MP4 creation, got: ${vid.output}", vid.output.contains("demo_video.mp4"))
-        val mp4File = File(root, "studio/demo_video.mp4")
-        assertTrue(mp4File.isFile && mp4File.length() > 1000L)
-        val header = mp4File.readBytes().copyOfRange(4, 8).toString(Charsets.US_ASCII)
-        assertEquals("ftyp", header)
+        val hasFfmpeg = realShellRunner("command -v ffmpeg", root).first == 0
+        if (hasFfmpeg) {
+            val srtFile = File(root, "studio/captions.srt")
+            val vid = mod.run(
+                "studio_produce_video",
+                buildJsonObject {
+                    put("filename", "demo_video")
+                    put("duration_sec", 2)
+                    put("width", 320)
+                    put("height", 180)
+                    put("subtitle_path", srtFile.absolutePath)
+                },
+                dummyCtx,
+            )
+            assertTrue("Expected real MP4 creation, got: ${vid.output}", vid.output.contains("demo_video.mp4"))
+            val mp4File = File(root, "studio/demo_video.mp4")
+            assertTrue(mp4File.isFile && mp4File.length() > 1000L)
+            val header = mp4File.readBytes().copyOfRange(4, 8).toString(Charsets.US_ASCII)
+            assertEquals("ftyp", header)
+        }
 
         // External social publish must require approval unless granted, and kill-switch blocks everything
         val publishBlocked = social.instagramPublish("123", "https://example.com/a.jpg", "Test")

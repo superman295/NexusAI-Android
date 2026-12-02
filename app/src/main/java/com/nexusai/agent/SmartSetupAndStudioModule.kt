@@ -2,7 +2,6 @@ package com.nexusai.agent
 
 import com.nexusai.model.ToolSpec
 import com.nexusai.risk.RiskCategory
-import com.nexusai.risk.RiskGate
 import com.nexusai.setup.SmartEnvironmentSetup
 import com.nexusai.studio.CreativeStudioEngine
 import com.nexusai.studio.SocialCommercialConnectors
@@ -24,7 +23,7 @@ internal class SmartSetupAndStudioModule(
     private val setup: SmartEnvironmentSetup,
     private val social: SocialCommercialConnectors,
     private val studio: CreativeStudioEngine,
-    private val gate: RiskGate,
+    private val gate: UserGate,
 ) : ToolModule {
     override val specs: List<ToolSpec> get() = SPECS
 

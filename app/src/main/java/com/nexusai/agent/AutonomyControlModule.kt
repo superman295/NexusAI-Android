@@ -5,7 +5,6 @@ import com.nexusai.autonomy.AutonomyLevel
 import com.nexusai.autonomy.PermanentCategoryGrant
 import com.nexusai.model.ToolSpec
 import com.nexusai.risk.RiskCategory
-import com.nexusai.risk.RiskGate
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.doubleOrNull
@@ -19,7 +18,7 @@ import kotlinx.serialization.json.put
  */
 internal class AutonomyControlModule(
     private val controller: AutonomyController,
-    private val gate: RiskGate,
+    private val gate: UserGate,
 ) : ToolModule {
     override val specs: List<ToolSpec> get() = SPECS
 
