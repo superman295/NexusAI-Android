@@ -328,6 +328,11 @@ class AgentRunner(
             if (!quiet) toast(if (running.value) tr("Already running", "이미 실행 중이에요") else NO_SERVICE)
             return false
         }
+        val budgetBlock = runCatching { AppGraph.autonomy.checkDailyBudget() }.getOrNull()
+        if (budgetBlock != null) {
+            if (!quiet) toast(budgetBlock)
+            return false
+        }
         val files = source.allowed(attachments)
         var overlay: OverlaySession? = null
         // Atomic: the slot is taken and the job published together, and an older run's completion frees the slot
@@ -547,10 +552,13 @@ class AgentRunner(
             val economyInstructions = if (economyMode) {
                 "\n\n# Economy mode\nMinimize unnecessary output tokens: answer directly, avoid repetition, prefer compact plans and summaries, load additional context/tools only when needed, and never sacrifice correctness, safety or required verification."
             } else ""
+            val selfAwarenessBlock = runCatching { AppGraph.selfAwareness.buildPromptSummary() }.getOrNull().orEmpty()
             val instructions = if (simpleConversation) {
                 baseInstructions + economyInstructions
             } else {
-                baseInstructions + "\n\n# Operational mode\n" + modeInstructions + economyInstructions
+                baseInstructions + "\n\n# Operational mode\n" + modeInstructions +
+                    (if (selfAwarenessBlock.isNotBlank()) "\n\n# Self-Awareness & Evolution\n$selfAwarenessBlock" else "") +
+                    economyInstructions
             }
             val memoryNote = AgentPrompt.memoryNote(chosen, policy.inject)
             val title = chats.conversations().first().firstOrNull { it.id == id }?.title
@@ -700,6 +708,10 @@ class AgentRunner(
             com.nexusai.agent.FileEventMonitorModule(AppGraph.fileEventMonitors, deps.confirming),
                             com.nexusai.agent.AgentSkillModule(AppGraph.agentSkills, AppGraph.advancedFiles, AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
                             com.nexusai.agent.ScopedMemoryModule(AppGraph.scopedMemory),
+                            com.nexusai.agent.SelfAwarenessModule(AppGraph.selfAwareness, deps.confirming),
+                            com.nexusai.agent.SelfEvolutionModule(AppGraph.selfEvolution, deps.confirming),
+                            com.nexusai.agent.AutonomyControlModule(AppGraph.autonomy, deps.confirming),
+                            com.nexusai.agent.SmartSetupAndStudioModule(AppGraph.smartSetup, AppGraph.socialConnectors, AppGraph.creativeStudio, deps.confirming),
                         )
                     },
                     maxOfferedTools = configuredToolLimit,
@@ -970,6 +982,15 @@ class AgentRunner(
                 else -> RequestKind.CHAT
             }
             guarded("usage log") { usage.record(kind, count = calls) }
+            val inCostRate = runCatching { settings.inputCostPerMillionUsd.first() }.getOrDefault(0.0)
+            val outCostRate = runCatching { settings.outputCostPerMillionUsd.first() }.getOrDefault(0.0)
+            val estSpend = if (inCostRate > 0.0 || outCostRate > 0.0) {
+                (lastRunInputTokens / 1_000_000.0) * inCostRate + (lastRunOutputTokens / 1_000_000.0) * outCostRate
+            } else {
+                val runTokens = lastRunInputTokens + lastRunOutputTokens
+                if (runTokens > 0) (runTokens / 1_000_000.0) * 1.0 else calls * 0.001
+            }
+            runCatching { AppGraph.autonomy.recordSpend(estSpend, category = "chat") }
         }
         rawStream = ""
         _streamingText.value = ""
