@@ -2,6 +2,8 @@ package com.nexusai.agent
 
 import com.nexusai.evolution.SelfEvolutionEngine
 import com.nexusai.model.ToolSpec
+import com.nexusai.risk.RiskCategory
+import com.nexusai.risk.RiskGate
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
@@ -14,6 +16,7 @@ import kotlinx.serialization.json.put
  */
 internal class SelfEvolutionModule(
     private val engine: SelfEvolutionEngine,
+    private val gate: RiskGate,
 ) : ToolModule {
     override val specs: List<ToolSpec> get() = SPECS
 
@@ -51,7 +54,13 @@ internal class SelfEvolutionModule(
                     ok("Installed dynamic extension [${rec.id}] '${rec.name}' v${rec.activeVersion} (no APK rebuild required; script=${rec.scriptPath.ifEmpty { "inline" }})")
                 }
                 "evolution_test_extension" -> {
-                    val (passed, out) = engine.testExtension(args.requireStr("id"))
+                    val extId = args.requireStr("id")
+                    val ext = engine.listExtensions().firstOrNull { it.id == extId }
+                    val cmdPreview = ext?.versions?.firstOrNull { it.version == ext.activeVersion }
+                        ?.let { it.testCommand.ifBlank { it.commandTemplate } }
+                        ?.take(200) ?: extId
+                    if (!gate.confirm(RiskCategory.CHANGE, "Run test command for extension '$extId': $cmdPreview")) return declined()
+                    val (passed, out) = engine.testExtension(extId)
                     if (passed) ok("PASSED:\n$out") else fail("TEST FAILED:\n$out")
                 }
                 "evolution_rollback" -> {
@@ -61,12 +70,18 @@ internal class SelfEvolutionModule(
                 "evolution_native_update" -> {
                     val filesObj = args["files"]?.jsonObject ?: throw IllegalArgumentException("files object (path -> content) required")
                     val files = filesObj.mapValues { it.value.jsonPrimitive.content }
+                    val owner = args.str("owner") ?: "superman295"
+                    val repo = args.str("repo") ?: "NexusAI-Android"
+                    val branch = args.requireStr("branch")
+                    val summary = args.requireStr("summary")
+                    val prompt = "Create GitHub branch '$branch' on $owner/$repo, commit ${files.size} file(s) (${files.keys.joinToString(", ")}), and optionally trigger CI? Summary: $summary"
+                    if (!gate.confirm(RiskCategory.CHANGE, prompt)) return declined()
                     val prop = engine.proposeNativeUpdate(
-                        owner = args.str("owner") ?: "superman295",
-                        repo = args.str("repo") ?: "NexusAI-Android",
+                        owner = owner,
+                        repo = repo,
                         baseBranch = args.str("base_branch") ?: "main",
-                        newBranch = args.requireStr("branch"),
-                        summary = args.requireStr("summary"),
+                        newBranch = branch,
+                        summary = summary,
                         fileEdits = files,
                         triggerCiWorkflow = args.str("ci_workflow") ?: "ci.yml",
                     )
@@ -85,6 +100,7 @@ internal class SelfEvolutionModule(
 
     private fun ok(text: String) = ToolResult(text, null, null, null)
     private fun fail(text: String) = ToolResult("ERROR: $text", null, null, null)
+    private fun declined() = ToolResult("DECLINED by user", null, null, null)
 
     companion object {
         val SPECS: List<ToolSpec> = listOf(

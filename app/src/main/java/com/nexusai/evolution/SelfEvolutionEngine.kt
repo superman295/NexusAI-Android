@@ -21,7 +21,9 @@ object SecurityCoreGuard {
         "auth/",
         "risk/",
         "autonomy/",
-        "evolution/SecurityCoreGuard",
+        "evolution/",
+        "SelfEvolutionEngine",
+        "SecurityCoreGuard",
         "AndroidManifest.xml",
         "SettingsStore.kt",
         "SecretBox",
@@ -199,10 +201,12 @@ class SelfEvolutionEngine(
 
     /** Executes the extension's real test command and records verifiable pass/fail evidence. */
     suspend fun testExtension(id: String): Pair<Boolean, String> {
+        autonomy.checkAllowed("evolution_test", "test:$id")?.let { throw SecurityException(it) }
         val snap = readSnap()
         val ext = snap.extensions.firstOrNull { it.id == id } ?: return false to "Extension '$id' not found"
         val ver = ext.versions.firstOrNull { it.version == ext.activeVersion } ?: return false to "Active version missing"
         val cmd = ver.testCommand.ifBlank { ver.commandTemplate }
+        SecurityCoreGuard.validateDynamicScript(cmd)?.let { throw SecurityException(it) }
         val workdir = File(scriptsDir, ext.id).apply { mkdirs() }
         val (exitCode, output) = commandRunner(cmd, workdir)
         val passed = exitCode == 0
@@ -282,8 +286,13 @@ class SelfEvolutionEngine(
         for ((path, content) in fileEdits) {
             commitResults += gh.putFile(owner, repo, path, content, "feat(self-evolution): $summary", newBranch)
         }
+        var ciTriggered = false
         val ciOut = if (!triggerCiWorkflow.isNullOrBlank()) {
-            runCatching { gh.triggerWorkflow(owner, repo, triggerCiWorkflow, newBranch) }.getOrElse { "CI trigger skipped: ${it.message}" }
+            runCatching {
+                val res = gh.triggerWorkflow(owner, repo, triggerCiWorkflow, newBranch)
+                ciTriggered = true
+                res
+            }.getOrElse { "CI trigger failed: ${it.message}" }
         } else {
             "CI not triggered"
         }
@@ -292,7 +301,7 @@ class SelfEvolutionEngine(
             branch = newBranch,
             summary = summary,
             files = fileEdits.keys.toList(),
-            status = if (!triggerCiWorkflow.isNullOrBlank()) "CI_TRIGGERED" else "CREATED",
+            status = if (ciTriggered) "CI_TRIGGERED" else "CREATED",
             detail = "branch=$branchOut; commits=${commitResults.size}; ci=$ciOut; user approval required before installing resulting APK",
             requiresUserInstallApproval = true,
         )
@@ -307,20 +316,24 @@ class SelfEvolutionEngine(
     }
 
     private suspend fun syncToPluginStore(record: DynamicExtensionRecord, ver: DynamicExtensionVersion) {
+        val pluginId = "evo-${record.id.replace('_', '-').lowercase()}".take(48).trimEnd('-')
+        val toolName = record.id.replace('-', '_').lowercase().let {
+            if (it.firstOrNull()?.isLetter() == true) it else "ext_$it"
+        }.take(48)
         val manifest = PluginManifest(
-            id = "evo_${record.id}",
-            name = "${record.name} (v${ver.version})",
+            id = pluginId,
+            name = "${record.name} (v${ver.version})".take(80),
             version = "${ver.version}.0.0",
-            description = ver.description,
+            description = ver.description.take(500),
             author = "NEXUS Self-Evolution",
             tools = listOf(
                 PluginToolDecl(
-                    name = record.id,
-                    description = ver.description,
+                    name = toolName,
+                    description = ver.description.take(500),
                     command = ver.commandTemplate,
                 ),
             ),
         )
-        runCatching { pluginStore.install(json.encodeToString(manifest)) }
+        pluginStore.install(json.encodeToString(manifest))
     }
 }
