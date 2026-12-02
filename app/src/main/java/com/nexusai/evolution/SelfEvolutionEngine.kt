@@ -160,7 +160,7 @@ class SelfEvolutionEngine(
             }
         }
 
-        val safeId = id.lowercase().replace(Regex("[^a-z0-9_-]"), "_").trim('_').ifEmpty { "ext_${UUID.randomUUID().toString().take(6)}" }
+        val safeId = id.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_').ifEmpty { "ext_${UUID.randomUUID().toString().take(6)}" }
         scriptsDir.mkdirs()
         val extDir = File(scriptsDir, safeId).apply { mkdirs() }
         val snap = readSnap()
@@ -251,8 +251,9 @@ class SelfEvolutionEngine(
         summary: String,
         fileEdits: Map<String, String>,
         triggerCiWorkflow: String? = "ci.yml",
+        userApproved: Boolean = false,
     ): NativeUpdateProposal {
-        autonomy.checkAllowed("native_update", "propose:$owner/$repo:$newBranch")?.let { throw SecurityException(it) }
+        autonomy.checkAllowed("native_update", "propose:$owner/$repo:$newBranch", userApproved = userApproved)?.let { throw SecurityException(it) }
         for (path in fileEdits.keys) {
             SecurityCoreGuard.validateNativePath(path)?.let { blocked ->
                 val p = NativeUpdateProposal(

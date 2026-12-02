@@ -58,7 +58,7 @@ internal class SelfEvolutionModule(
                     val cmdPreview = ext?.versions?.firstOrNull { it.version == ext.activeVersion }
                         ?.let { it.testCommand.ifBlank { it.commandTemplate } }
                         ?.take(200) ?: extId
-                    if (!gate.confirm(RiskCategory.CHANGE, "Run test command for extension '$extId': $cmdPreview")) return declined()
+                    if (!gate.confirm(RiskCategory.SECURITY, "Run test command for extension '$extId': $cmdPreview")) return declined()
                     val (passed, out) = engine.testExtension(extId)
                     if (passed) ok("PASSED:\n$out") else fail("TEST FAILED:\n$out")
                 }
@@ -74,7 +74,7 @@ internal class SelfEvolutionModule(
                     val branch = args.requireStr("branch")
                     val summary = args.requireStr("summary")
                     val prompt = "Create GitHub branch '$branch' on $owner/$repo, commit ${files.size} file(s) (${files.keys.joinToString(", ")}), and optionally trigger CI? Summary: $summary"
-                    if (!gate.confirm(RiskCategory.CHANGE, prompt)) return declined()
+                    if (!gate.confirm(RiskCategory.SECURITY, prompt)) return declined()
                     val prop = engine.proposeNativeUpdate(
                         owner = owner,
                         repo = repo,
@@ -83,6 +83,7 @@ internal class SelfEvolutionModule(
                         summary = summary,
                         fileEdits = files,
                         triggerCiWorkflow = args.str("ci_workflow") ?: "ci.yml",
+                        userApproved = true,
                     )
                     if (prop.status == "BLOCKED_SECURITY" || prop.status == "FAILED") {
                         fail("${prop.status}: ${prop.detail}")

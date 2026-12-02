@@ -275,7 +275,7 @@ class NexusSelfEvolvingValidationTest {
         val remotes = RemoteServerStore(File(root, "remotes.json"))
         val audit = AuditLogStore(File(root, "audit.json"))
 
-        autonomy.grantCategory(PermanentCategoryGrant("smart_setup"))
+        autonomy.grantCategory(PermanentCategoryGrant("environment_setup"))
         val setup = SmartEnvironmentSetup(autonomy, remotes) { cmd -> realShellRunner(cmd, root) }
         val pyCheck = setup.probeTool("python")
         assertEquals("INSTALLED", pyCheck.status)

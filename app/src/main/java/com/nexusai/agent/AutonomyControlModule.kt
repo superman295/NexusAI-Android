@@ -48,14 +48,14 @@ internal class AutonomyControlModule(
                 }
                 "autonomy_set_level" -> {
                     val lvl = AutonomyLevel.valueOf(args.requireStr("level").uppercase())
-                    if (!gate.confirm(RiskCategory.CHANGE, "Change NEXUS autonomy level to ${lvl.name}?")) return declined()
+                    if (!gate.confirm(RiskCategory.SECURITY, "Change NEXUS autonomy level to ${lvl.name}?")) return declined()
                     controller.setLevel(lvl)
                     ok("Autonomy level set to ${lvl.name}")
                 }
                 "autonomy_kill_switch" -> {
                     val active = args.bool("active") ?: true
                     val reason = args.str("reason") ?: ""
-                    if (!active && !gate.confirm(RiskCategory.CHANGE, "Disable NEXUS emergency kill-switch and resume autonomous execution?")) {
+                    if (!active && !gate.confirm(RiskCategory.SECURITY, "Disable NEXUS emergency kill-switch and resume autonomous execution?")) {
                         return declined()
                     }
                     controller.setKillSwitch(active, reason)
@@ -66,7 +66,7 @@ internal class AutonomyControlModule(
                     val maxCost = args["max_daily_cost_usd"]?.jsonPrimitive?.doubleOrNull ?: 2.0
                     val startH = args.int("start_hour") ?: 0
                     val endH = args.int("end_hour") ?: 23
-                    if (!gate.confirm(RiskCategory.CHANGE, "Grant permanent authorization for category '$cat' (maxDailyCost=$$maxCost, hours=$startH-$endH)?")) {
+                    if (!gate.confirm(RiskCategory.SECURITY, "Grant permanent authorization for category '$cat' (maxDailyCost=$$maxCost, hours=$startH-$endH)?")) {
                         return declined()
                     }
                     val grant = PermanentCategoryGrant(

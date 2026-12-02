@@ -104,8 +104,8 @@ class SmartEnvironmentSetup(
         }
     }
 
-    suspend fun installAndVerify(toolId: String): String {
-        autonomy.checkAllowed("environment_setup", "install:$toolId")?.let { return it }
+    suspend fun installAndVerify(toolId: String, userApproved: Boolean = false): String {
+        autonomy.checkAllowed("environment_setup", "install:$toolId", userApproved = userApproved)?.let { return it }
         val recipe = catalog.firstOrNull { it.id.equals(toolId.trim(), ignoreCase = true) }
             ?: return "ERROR: unknown tool '$toolId'"
         if (!recipe.arm64TermuxCompatible) {

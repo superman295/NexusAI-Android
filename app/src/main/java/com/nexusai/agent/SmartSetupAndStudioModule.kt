@@ -45,8 +45,8 @@ internal class SmartSetupAndStudioModule(
                 }
                 "smart_setup_install" -> {
                     val toolId = args.requireStr("tool")
-                    if (!gate.confirm(RiskCategory.CHANGE, "Install and verify '$toolId' via Termux package manager?")) return ToolResult("DECLINED: user declined smart_setup_install for '$toolId'.", null, null, null)
-                    val res = setup.installAndVerify(toolId)
+                    if (!gate.confirm(RiskCategory.SECURITY, "Install and verify '$toolId' via Termux package manager?")) return ToolResult("DECLINED: user declined smart_setup_install for '$toolId'.", null, null, null)
+                    val res = setup.installAndVerify(toolId, userApproved = true)
                     if (res.startsWith("ERROR:") || res.startsWith("BLOCKED:") || res.startsWith("APPROVAL_REQUIRED:")) {
                         ToolResult(res, null, null, null)
                     } else {

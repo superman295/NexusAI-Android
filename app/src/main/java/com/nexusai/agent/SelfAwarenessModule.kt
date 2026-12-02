@@ -52,7 +52,7 @@ internal class SelfAwarenessModule(
                         normKey == "daily_budget_usd" -> true
                         else -> false
                     }
-                    if (needsConfirm && !gate.confirm(RiskCategory.CHANGE, "Configure NEXUS setting '$key' = '$value'?")) {
+                    if (needsConfirm && !gate.confirm(RiskCategory.SECURITY, "Configure NEXUS setting '$key' = '$value'?")) {
                         return declined()
                     }
                     val res = engine.configureFeature(key, value)

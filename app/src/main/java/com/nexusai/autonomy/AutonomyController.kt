@@ -50,6 +50,7 @@ data class AutonomyConfig(
     val killSwitchReason: String = "",
     val dailyBudgetUsd: Double = 5.0,
     val spentTodayUsd: Double = 0.0,
+    val categorySpendTodayUsd: Map<String, Double> = emptyMap(),
     val permanentGrants: List<PermanentCategoryGrant> = emptyList(),
     val learnings: List<OperationalLearningEntry> = emptyList(),
 )
@@ -73,6 +74,7 @@ class AutonomyController(
         "apk_install",
         "native_update",
         "smart_setup",
+        "environment_setup",
     )
 
     fun config(): AutonomyConfig = synchronized(lock) {
@@ -114,9 +116,19 @@ class AutonomyController(
         next
     }
 
-    fun recordSpend(usd: Double): AutonomyConfig = synchronized(lock) {
+    fun recordSpend(usd: Double, category: String? = null): AutonomyConfig = synchronized(lock) {
         val cfg = config()
-        val next = cfg.copy(spentTodayUsd = (cfg.spentTodayUsd + usd.coerceAtLeast(0.0)))
+        val delta = usd.coerceAtLeast(0.0)
+        val normCat = category?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        val nextCatSpend = if (normCat != null) {
+            cfg.categorySpendTodayUsd + (normCat to ((cfg.categorySpendTodayUsd[normCat] ?: 0.0) + delta))
+        } else {
+            cfg.categorySpendTodayUsd
+        }
+        val next = cfg.copy(
+            spentTodayUsd = cfg.spentTodayUsd + delta,
+            categorySpendTodayUsd = nextCatSpend,
+        )
         save(next)
         next
     }
@@ -143,7 +155,12 @@ class AutonomyController(
      * kill-switch, budget, time window, and permanent grants.
      * Returns null if allowed, or a concrete refusal/approval-required message if blocked.
      */
-    fun checkAllowed(category: String, action: String, estimatedCostUsd: Double = 0.0): String? {
+    fun checkAllowed(
+        category: String,
+        action: String,
+        estimatedCostUsd: Double = 0.0,
+        userApproved: Boolean = false,
+    ): String? {
         val cfg = config()
         if (cfg.killSwitchActive) {
             return "BLOCKED: NEXUS emergency kill-switch is active (${cfg.killSwitchReason.ifBlank { "manual halt" }})."
@@ -160,11 +177,14 @@ class AutonomyController(
             if (!inWindow) {
                 return "BLOCKED: category '$normCat' is outside its authorized hours (${grant.startHour}:00-${grant.endHour}:00)."
             }
-            if (grant.maxDailyCostUsd > 0.0 && (cfg.spentTodayUsd + estimatedCostUsd) > grant.maxDailyCostUsd) {
+            val catSpent = cfg.categorySpendTodayUsd[normCat] ?: 0.0
+            if (grant.maxDailyCostUsd > 0.0 && (catSpent + estimatedCostUsd) > grant.maxDailyCostUsd) {
                 return "BLOCKED: category '$normCat' exceeds its maxDailyCostUsd ($${grant.maxDailyCostUsd})."
             }
             return null
         }
+
+        if (userApproved) return null
 
         if (normCat in externalApprovalCategories) {
             return "APPROVAL_REQUIRED: '$normCat' ($action) requires explicit user authorization or a permanent category grant."
