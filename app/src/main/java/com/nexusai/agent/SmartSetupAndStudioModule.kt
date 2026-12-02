@@ -118,7 +118,27 @@ internal class SmartSetupAndStudioModule(
             ToolSpec("social_drive_list", "List files via official Google Drive API.", obj("query" to str("Optional Drive query."), "page_size" to buildJsonObject { put("type", "integer") })),
             ToolSpec("social_tiktok_metrics", "Fetch account metrics via official TikTok Open API.", obj()),
             ToolSpec("studio_generate_image", "Generate a real SVG visual graphic/thumbnail in the Creative Studio.", obj("filename" to str("Output filename."), "title" to str("Main title text."), "subtitle" to str("Optional subtitle."), "bg_hex" to str("Background hex."), "accent_hex" to str("Accent hex."), required = listOf("filename", "title"))),
-            ToolSpec("studio_generate_subtitles", "Generate a real SRT subtitle file from timed cues.", obj("filename" to str("Output .srt filename."), "cues" to buildJsonObject { put("type", "array"); put("description", "Array of {start_sec, end_sec, text}.") }, required = listOf("filename", "cues"))),
+            ToolSpec(
+                "studio_generate_subtitles",
+                "Generate a real SRT subtitle file from timed cues.",
+                obj(
+                    "filename" to str("Output .srt filename."),
+                    "cues" to buildJsonObject {
+                        put("type", "array")
+                        put("description", "Array of {start_sec, end_sec, text}.")
+                        put(
+                            "items",
+                            obj(
+                                "start_sec" to buildJsonObject { put("type", "number") },
+                                "end_sec" to buildJsonObject { put("type", "number") },
+                                "text" to str("Subtitle text."),
+                                required = listOf("start_sec", "end_sec", "text"),
+                            ),
+                        )
+                    },
+                    required = listOf("filename", "cues"),
+                ),
+            ),
             ToolSpec("studio_produce_video", "Render a real playable MP4 video with audio and optional SRT subtitles using FFmpeg.", obj("filename" to str("Output .mp4 filename."), "duration_sec" to buildJsonObject { put("type", "integer") }, "width" to buildJsonObject { put("type", "integer") }, "height" to buildJsonObject { put("type", "integer") }, "bg_color" to str("FFmpeg hex color (e.g. 0x0F172A)."), "audio_path" to str("Optional WAV/MP3 path."), "subtitle_path" to str("Optional SRT path."), required = listOf("filename"))),
             ToolSpec("studio_list_assets", "List generated images, audio, subtitles, and videos in the Creative Studio workspace.", obj()),
         )

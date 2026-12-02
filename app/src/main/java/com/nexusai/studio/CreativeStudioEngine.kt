@@ -136,12 +136,17 @@ class CreativeStudioEngine(
         val safeName = sanitizeName(filename, ".mp4")
         val outFile = File(workspaceDir, safeName)
         val dur = durationSec.coerceIn(1, 120)
+        val safeW = (width.coerceIn(64, 3840) / 2) * 2
+        val safeH = (height.coerceIn(64, 2160) / 2) * 2
+        val safeColor = bgColor.trim()
+        if (!BG_COLOR_REGEX.matches(safeColor)) {
+            return null to "ERROR: invalid bg_color '$bgColor'; expected hex (0xRRGGBB or #RRGGBB) or color name."
+        }
         val wav = audioFile ?: File(generateAudioWav(safeName.removeSuffix(".mp4") + "_audio.wav", dur.toDouble()).path)
 
+        val lavfiInput = "color=c=$safeColor:s=${safeW}x${safeH}:d=$dur"
         val cmd = buildString {
-            append("ffmpeg -y -f lavfi -i color=c=").append(bgColor)
-                .append(":s=").append(width).append("x").append(height)
-                .append(":d=").append(dur)
+            append("ffmpeg -y -f lavfi -i ").append(shellQuote(lavfiInput))
                 .append(" -i ").append(shellQuote(wav.absolutePath))
             if (subtitleFile != null && subtitleFile.isFile) {
                 append(" -i ").append(shellQuote(subtitleFile.absolutePath))
@@ -191,4 +196,8 @@ class CreativeStudioEngine(
     }
 
     private fun shellQuote(s: String): String = "'" + s.replace("'", "'\"'\"'") + "'"
+
+    companion object {
+        private val BG_COLOR_REGEX = Regex("""^(0x[0-9A-Fa-f]{6}|#[0-9A-Fa-f]{6}|[A-Za-z]{3,20})$""")
+    }
 }
