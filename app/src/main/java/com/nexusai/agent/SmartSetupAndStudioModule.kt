@@ -1,6 +1,8 @@
 package com.nexusai.agent
 
 import com.nexusai.model.ToolSpec
+import com.nexusai.risk.RiskCategory
+import com.nexusai.risk.RiskGate
 import com.nexusai.setup.SmartEnvironmentSetup
 import com.nexusai.studio.CreativeStudioEngine
 import com.nexusai.studio.SocialCommercialConnectors
@@ -22,6 +24,7 @@ internal class SmartSetupAndStudioModule(
     private val setup: SmartEnvironmentSetup,
     private val social: SocialCommercialConnectors,
     private val studio: CreativeStudioEngine,
+    private val gate: RiskGate,
 ) : ToolModule {
     override val specs: List<ToolSpec> get() = SPECS
 
@@ -42,7 +45,9 @@ internal class SmartSetupAndStudioModule(
                     }
                 }
                 "smart_setup_install" -> {
-                    val res = setup.installAndVerify(args.requireStr("tool"))
+                    val toolId = args.requireStr("tool")
+                    if (!gate.confirm(RiskCategory.CHANGE, "Install and verify '$toolId' via Termux package manager?")) return ToolResult("DECLINED: user declined smart_setup_install for '$toolId'.", null, null, null)
+                    val res = setup.installAndVerify(toolId)
                     if (res.startsWith("ERROR:") || res.startsWith("BLOCKED:") || res.startsWith("APPROVAL_REQUIRED:")) {
                         ToolResult(res, null, null, null)
                     } else {

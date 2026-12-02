@@ -1,6 +1,8 @@
 package com.nexusai.agent
 
 import com.nexusai.model.ToolSpec
+import com.nexusai.risk.RiskCategory
+import com.nexusai.risk.RiskGate
 import com.nexusai.selfawareness.NexusSelfAwarenessEngine
 import kotlinx.serialization.json.JsonObject
 
@@ -10,6 +12,7 @@ import kotlinx.serialization.json.JsonObject
  */
 internal class SelfAwarenessModule(
     private val engine: NexusSelfAwarenessEngine,
+    private val gate: RiskGate,
 ) : ToolModule {
     override val specs: List<ToolSpec> get() = SPECS
 
@@ -40,7 +43,20 @@ internal class SelfAwarenessModule(
                     )
                 }
                 "nexus_self_configure" -> {
-                    val res = engine.configureFeature(args.requireStr("key"), args.requireStr("value"))
+                    val key = args.requireStr("key")
+                    val value = args.requireStr("value")
+                    val normKey = key.trim().lowercase()
+                    val needsConfirm = when {
+                        normKey == "autonomy_level" -> true
+                        normKey == "kill_switch" && value.trim().lowercase() !in setOf("true", "1", "on", "yes") -> true
+                        normKey.startsWith("plugin:") -> true
+                        normKey == "daily_budget_usd" -> true
+                        else -> false
+                    }
+                    if (needsConfirm && !gate.confirm(RiskCategory.CHANGE, "Configure NEXUS setting '$key' = '$value'?")) {
+                        return declined()
+                    }
+                    val res = engine.configureFeature(key, value)
                     if (res.startsWith("ERROR:") || res.startsWith("DENIED:")) ToolResult(res, null, null, null) else ok(res)
                 }
                 else -> fail("unknown tool $name")
@@ -52,6 +68,7 @@ internal class SelfAwarenessModule(
 
     private fun ok(text: String) = ToolResult(text, null, null, null)
     private fun fail(text: String) = ToolResult("ERROR: $text", null, null, null)
+    private fun declined() = ToolResult("DECLINED by user", null, null, null)
 
     companion object {
         val SPECS: List<ToolSpec> = listOf(

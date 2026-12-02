@@ -4,6 +4,8 @@ import com.nexusai.autonomy.AutonomyController
 import com.nexusai.autonomy.AutonomyLevel
 import com.nexusai.autonomy.PermanentCategoryGrant
 import com.nexusai.model.ToolSpec
+import com.nexusai.risk.RiskCategory
+import com.nexusai.risk.RiskGate
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.doubleOrNull
@@ -17,6 +19,7 @@ import kotlinx.serialization.json.put
  */
 internal class AutonomyControlModule(
     private val controller: AutonomyController,
+    private val gate: RiskGate,
 ) : ToolModule {
     override val specs: List<ToolSpec> get() = SPECS
 
@@ -46,12 +49,16 @@ internal class AutonomyControlModule(
                 }
                 "autonomy_set_level" -> {
                     val lvl = AutonomyLevel.valueOf(args.requireStr("level").uppercase())
+                    if (!gate.confirm(RiskCategory.CHANGE, "Change NEXUS autonomy level to ${lvl.name}?")) return declined()
                     controller.setLevel(lvl)
                     ok("Autonomy level set to ${lvl.name}")
                 }
                 "autonomy_kill_switch" -> {
                     val active = args.bool("active") ?: true
                     val reason = args.str("reason") ?: ""
+                    if (!active && !gate.confirm(RiskCategory.CHANGE, "Disable NEXUS emergency kill-switch and resume autonomous execution?")) {
+                        return declined()
+                    }
                     controller.setKillSwitch(active, reason)
                     ok("Kill-switch active=$active")
                 }
@@ -60,6 +67,9 @@ internal class AutonomyControlModule(
                     val maxCost = args["max_daily_cost_usd"]?.jsonPrimitive?.doubleOrNull ?: 2.0
                     val startH = args.int("start_hour") ?: 0
                     val endH = args.int("end_hour") ?: 23
+                    if (!gate.confirm(RiskCategory.CHANGE, "Grant permanent authorization for category '$cat' (maxDailyCost=$$maxCost, hours=$startH-$endH)?")) {
+                        return declined()
+                    }
                     val grant = PermanentCategoryGrant(
                         category = cat,
                         maxDailyCostUsd = maxCost,
@@ -98,6 +108,7 @@ internal class AutonomyControlModule(
 
     private fun ok(text: String) = ToolResult(text, null, null, null)
     private fun fail(text: String) = ToolResult("ERROR: $text", null, null, null)
+    private fun declined() = ToolResult("DECLINED by user", null, null, null)
 
     companion object {
         val SPECS: List<ToolSpec> = listOf(

@@ -71,6 +71,8 @@ class AutonomyController(
         "external_message",
         "financial_transaction",
         "apk_install",
+        "native_update",
+        "smart_setup",
     )
 
     fun config(): AutonomyConfig = synchronized(lock) {
@@ -138,7 +140,7 @@ class AutonomyController(
         if (cfg.killSwitchActive) {
             return "BLOCKED: NEXUS emergency kill-switch is active (${cfg.killSwitchReason.ifBlank { "manual halt" }})."
         }
-        if (cfg.dailyBudgetUsd > 0.0 && (cfg.spentTodayUsd + estimatedCostUsd) > cfg.dailyBudgetUsd) {
+        if (cfg.dailyBudgetUsd > 0.0 && (cfg.spentTodayUsd >= cfg.dailyBudgetUsd || (cfg.spentTodayUsd + estimatedCostUsd) > cfg.dailyBudgetUsd)) {
             return "BLOCKED: daily budget limit ($${cfg.dailyBudgetUsd}) would be exceeded."
         }
         val normCat = category.trim().lowercase()
@@ -207,6 +209,12 @@ class AutonomyController(
         val updated = (cfg.learnings.filterNot { it.id == entry.id } + entry).takeLast(400)
         save(cfg.copy(learnings = updated))
         entry
+    }
+
+    fun clearLearnings(): AutonomyConfig = synchronized(lock) {
+        val next = config().copy(learnings = emptyList())
+        save(next)
+        next
     }
 
     fun recallLearnings(query: String, kind: String? = null, limit: Int = 6): List<OperationalLearningEntry> {
