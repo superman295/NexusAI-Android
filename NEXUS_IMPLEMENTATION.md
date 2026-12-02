@@ -39,6 +39,17 @@ NEXUS AI is an independent Android application derived from the audited OpenPhon
 
 See `docs/ADVANCED_HARNESS_AUDIT.md` for the requirement matrix, validation evidence and remaining physical-device limitations.
 
+## NEXUS 5.0 — Self-Evolving Autonomous Agent
+
+- **Self-Awareness Engine (`NexusSelfAwarenessEngine`, `SelfAwarenessModule`)**: exposes live architecture overview, subsystem health diagnostics (Termux, GitHub, Autonomy/Kill-Switch, Plugins, Skills, Persistent Objectives, Background Tasks, Remote Servers, recent errors), safe runtime feature configuration (`autonomy_level`, `kill_switch`, `daily_budget_usd`), and injects a compact self-awareness summary into the main agent prompt for any connected provider/model.
+- **Self-Improvement Engine (`SelfEvolutionEngine`, `SelfEvolutionModule`, `SecurityCoreGuard`)**:
+  - *Non-APK evolution*: creates, versions, runs real shell tests, installs into `PluginStore`, and rolls back dynamic tools/skills/scripts without rebuilding the APK.
+  - *Native GitHub evolution*: validates repo-relative paths against immutable `SecurityCoreGuard` (blocking `security/`, `auth/`, `risk/`, `autonomy/`, `AndroidManifest.xml`, `SettingsStore.kt`, `SecretBox`, `keystore`, `proguard`, path traversal, and privilege-escalation commands), creates a branch, commits files, and triggers CI for user-authorized APK installation.
+- **Autonomy & Operational Learning (`AutonomyController`, `AutonomyControlModule`)**: levels `MANUAL`, `SUPERVISED`, `AUTONOMOUS`, `PROACTIVE`, immediate kill-switch, daily USD budget tracking, permanent category grants with cost/schedule bounds, mandatory gates on external actions (`social_publish`, `external_message`, `financial_transaction`, `apk_install`), and operational experience/solution memory (`operational_learn` / `operational_recall`) without modifying model weights.
+- **Smart Environment Setup (`SmartEnvironmentSetup`)**: probes and installs compatible tools (`python`, `node`, `git`, `clang`, `cmake`, `ffmpeg`) on Termux ARM64, and directs incompatible tools (`android-ndk`, `remotion`, `playwright`) to remote SSH/worker or GitHub Actions execution.
+- **Official Social/Commercial Connectors (`SocialCommercialConnectors`)**: official REST endpoints for YouTube Data API v3, Instagram Graph API (publish gated by `AutonomyController`), Gmail API, Google Drive API, and TikTok Open API; credentials read via secure secret lookup only.
+- **Creative Studio (`CreativeStudioEngine`)**: produces real persistent assets — SVG images, SRT subtitles, 16-bit PCM WAV audio, and H.264/AAC MP4 videos rendered via FFmpeg.
+
 ## Security
 
 - Credentials remain in Android Keystore-backed storage or provider-approved secure storage; no provider authentication restriction is bypassed.

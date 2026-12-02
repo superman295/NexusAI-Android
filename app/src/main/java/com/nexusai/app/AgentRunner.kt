@@ -547,10 +547,13 @@ class AgentRunner(
             val economyInstructions = if (economyMode) {
                 "\n\n# Economy mode\nMinimize unnecessary output tokens: answer directly, avoid repetition, prefer compact plans and summaries, load additional context/tools only when needed, and never sacrifice correctness, safety or required verification."
             } else ""
+            val selfAwarenessBlock = runCatching { AppGraph.selfAwareness.buildPromptSummary() }.getOrNull().orEmpty()
             val instructions = if (simpleConversation) {
                 baseInstructions + economyInstructions
             } else {
-                baseInstructions + "\n\n# Operational mode\n" + modeInstructions + economyInstructions
+                baseInstructions + "\n\n# Operational mode\n" + modeInstructions +
+                    (if (selfAwarenessBlock.isNotBlank()) "\n\n# Self-Awareness & Evolution\n$selfAwarenessBlock" else "") +
+                    economyInstructions
             }
             val memoryNote = AgentPrompt.memoryNote(chosen, policy.inject)
             val title = chats.conversations().first().firstOrNull { it.id == id }?.title
@@ -700,6 +703,10 @@ class AgentRunner(
             com.nexusai.agent.FileEventMonitorModule(AppGraph.fileEventMonitors, deps.confirming),
                             com.nexusai.agent.AgentSkillModule(AppGraph.agentSkills, AppGraph.advancedFiles, AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
                             com.nexusai.agent.ScopedMemoryModule(AppGraph.scopedMemory),
+                            com.nexusai.agent.SelfAwarenessModule(AppGraph.selfAwareness),
+                            com.nexusai.agent.SelfEvolutionModule(AppGraph.selfEvolution),
+                            com.nexusai.agent.AutonomyControlModule(AppGraph.autonomy),
+                            com.nexusai.agent.SmartSetupAndStudioModule(AppGraph.smartSetup, AppGraph.socialConnectors, AppGraph.creativeStudio),
                         )
                     },
                     maxOfferedTools = configuredToolLimit,

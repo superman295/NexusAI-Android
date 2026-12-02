@@ -143,6 +143,30 @@ object AppGraph {
     lateinit var documentationIndex: DocumentationIndexStore
         private set
 
+    /** NEXUS 5.0 Autonomy Controller (4 levels, permanent grants, kill-switch, operational learning). */
+    lateinit var autonomy: com.nexusai.autonomy.AutonomyController
+        private set
+
+    /** NEXUS 5.0 Self-Awareness Engine (internal inspection, diagnostics, non-UI config). */
+    lateinit var selfAwareness: com.nexusai.selfawareness.NexusSelfAwarenessEngine
+        private set
+
+    /** NEXUS 5.0 Self-Evolution Engine (dynamic extensions + rollback + guarded native GitHub updates). */
+    lateinit var selfEvolution: com.nexusai.evolution.SelfEvolutionEngine
+        private set
+
+    /** NEXUS 5.0 Smart Environment Setup (ARM64 compatibility + authorized install + remote fallback). */
+    lateinit var smartSetup: com.nexusai.setup.SmartEnvironmentSetup
+        private set
+
+    /** NEXUS 5.0 Official Social & Commercial API Connectors. */
+    lateinit var socialConnectors: com.nexusai.studio.SocialCommercialConnectors
+        private set
+
+    /** NEXUS 5.0 Integrated Creative Studio (SVG, SRT, WAV, FFmpeg MP4 video). */
+    lateinit var creativeStudio: com.nexusai.studio.CreativeStudioEngine
+        private set
+
     /** Secret-redacted security & action audit log. */
     lateinit var audit: AuditLogStore
         private set
@@ -263,6 +287,50 @@ object AppGraph {
         browserAutomation = BrowserAutomation(app)
         codeIndex = CodeIndexStore(File(advDir, "code_indexes"))
         documentationIndex = DocumentationIndexStore(File(advDir, "documentation_indexes"))
+        autonomy = com.nexusai.autonomy.AutonomyController(File(advDir, "autonomy_policy.json"))
+        selfAwareness = com.nexusai.selfawareness.NexusSelfAwarenessEngine(
+            appVersion = "5.0.0",
+            applicationId = app.packageName,
+            pluginStore = pluginStore,
+            skillStore = agentSkills,
+            persistentStore = persistentObjectives,
+            backgroundStore = backgroundTasks,
+            remoteStore = remoteServers,
+            auditStore = audit,
+            autonomy = autonomy,
+            termuxBridge = termuxBridge,
+            hasGitHubToken = { !settings.readSecret(GitHubClient.SECRET_NAME).isNullOrBlank() },
+        )
+        val termuxCmdRunner: suspend (String, File) -> Pair<Int, String> = { cmd, wd ->
+            val res = termuxBridge.execute(
+                com.nexusai.termux.TermuxCommandRequest(command = cmd, workingDir = wd.absolutePath),
+            )
+            res.exitCode to (res.stdout + if (res.stderr.isNotBlank()) "\n${res.stderr}" else "")
+        }
+        selfEvolution = com.nexusai.evolution.SelfEvolutionEngine(
+            storeFile = File(advDir, "self_evolution.json"),
+            scriptsDir = File(advDir, "evolution_extensions"),
+            pluginStore = pluginStore,
+            auditStore = audit,
+            autonomy = autonomy,
+            commandRunner = termuxCmdRunner,
+            github = github,
+        )
+        smartSetup = com.nexusai.setup.SmartEnvironmentSetup(
+            autonomy = autonomy,
+            remoteStore = remoteServers,
+            commandRunner = { cmd -> termuxCmdRunner(cmd, advDir) },
+        )
+        socialConnectors = com.nexusai.studio.SocialCommercialConnectors(
+            http = http,
+            secretReader = { settings.readSecret(it) },
+            autonomy = autonomy,
+            audit = audit,
+        )
+        creativeStudio = com.nexusai.studio.CreativeStudioEngine(
+            workspaceDir = File(advDir, "creative_studio"),
+            commandRunner = termuxCmdRunner,
+        )
         runner = AgentRunner(app, settings, http, chats, uiVisible, usage, memories, memories, SqliteConversationSearch(app), connectors)
         // A run the previous process died in left its question unanswered: say so in that conversation.
         val startedAt = System.currentTimeMillis()

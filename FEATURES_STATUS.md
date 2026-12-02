@@ -79,6 +79,19 @@ Auditoria viva da versão 1.0.0 e ponto de controle da evolução 2.0. Estados:
 - Testes completos da `main` antes das correções: aprovados.
 - APKs alpha foram compilados nesta branch. A validação final está descrita em DEVELOPMENT_STATUS.md. Ainda não validado ponta a ponta: dispositivo físico Galaxy A54/Termux e execução real contra APIs/provedores/SSH/ADB configurados pelo usuário.
 
+## NEXUS 5.0 — Self-Evolving Autonomous Agent
+
+| Funcionalidade 5.0 | Código / Ferramentas | Dependências | Estado real |
+|---|---|---|---|
+| Self-Awareness Engine | `NexusSelfAwarenessEngine`, `nexus_self_inspect`, `nexus_self_capabilities`, `nexus_self_diagnose`, `nexus_self_configure` | nenhuma (injeta resumo no prompt do agente principal) | **Funcional e testado** (testes unitários + integração no `AgentRunner`/`AppGraph`) |
+| Autoaprimoramento sem rebuild de APK | `SelfEvolutionEngine`, `evolution_list`, `evolution_create_extension`, `evolution_test_extension`, `evolution_rollback` | Termux/shell para rodar scripts; sincroniza com `PluginStore` | **Funcional e testado** (criação, execução real Python, falha deliberada v2, rollback v1) |
+| Atualização nativa via GitHub + `SecurityCoreGuard` | `evolution_native_update`, `SecurityCoreGuard` | GitHub PAT + workflow CI | **Funcional e testado** (MockWebServer branch/commit/CI + bloqueio de caminhos de segurança); build/instalação real do APK requer aprovação do usuário e dispositivo |
+| Controle de autonomia, kill-switch e aprendizado operacional | `AutonomyController`, `autonomy_status`, `autonomy_set_level`, `autonomy_kill_switch`, `autonomy_grant_category`, `operational_learn`, `operational_recall` | armazenamento local | **Funcional e testado** (níveis, orçamento diário, grants por categoria, kill-switch imediato, recall de experiências) |
+| Configuração inteligente de ambiente | `SmartEnvironmentSetup`, `smart_setup_check`, `smart_setup_install` | Termux ARM64 (ou SSH/GitHub Actions para NDK/Remotion/Playwright) | **Funcional e testado** (probe real de Python + fallback remoto para Playwright); instalação real no Termux exige dispositivo |
+| Conectores oficiais sociais/comerciais | `SocialCommercialConnectors`, `social_youtube_trends`, `social_instagram_insights`, `social_instagram_publish`, `social_gmail_list`, `social_drive_list`, `social_tiktok_metrics` | tokens/chaves oficiais do usuário no Keystore | **Implementado e testado em gate/segurança**; chamadas reais dependem de credenciais OAuth/API do usuário |
+| Creative Studio (SVG, SRT, WAV, MP4) | `CreativeStudioEngine`, `studio_generate_image`, `studio_generate_subtitles`, `studio_produce_video`, `studio_list_assets` | FFmpeg (no Termux ou ambiente de execução) | **Funcional e testado** (gera SVG, SRT, WAV e vídeo MP4 real com header `ftyp` via FFmpeg) |
+| Monitoramento proativo e tarefas persistentes | `NotificationMonitorService`, `FileEventMonitor`, `ExternalEventMonitor`, `BackgroundTaskStore`, `PersistentAgentEngine` | permissões Android / Doze / APIs externas | **Funcional em testes unitários**; monitoramento físico no Galaxy A54/Android 17 exige dispositivo |
+
 ## Limitações reais restantes e validação externa necessária
 
 1. Galaxy A54 físico/Termux continua necessário; o APK release final é ARM64-only por otimização, portanto validação em x86/armeabi exige variante separada para validar RUN_COMMAND, ADB, Shizuku, acessibilidade visual, bateria, SSH e LeviLauncher em condições reais.
