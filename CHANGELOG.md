@@ -1,5 +1,15 @@
 # Changelog — NEXUS AI
 
+## [5.0.0] - 2026-12-02
+
+### Self-Evolving Autonomous Agent
+- Added **NEXUS Self-Awareness Engine** (`NexusSelfAwarenessEngine`, `SelfAwarenessModule`): live architecture inspection, subsystem diagnostics (Termux, GitHub, autonomy/kill-switch, plugins, skills, persistent objectives, background tasks, remote servers, recent errors), confirmed runtime configuration (`nexus_self_configure`), and automatic self-awareness prompt injection for all connected models.
+- Added **Self-Improvement Engine** (`SelfEvolutionEngine`, `SelfEvolutionModule`, `SecurityCoreGuard`): non-APK dynamic tool/skill/script creation, versioning, real shell testing, `PluginStore` sync (`evo-<id>`), and rollback; native GitHub branch/commit/CI workflow protected by immutable `SecurityCoreGuard` (blocking `security/`, `auth/`, `risk/`, `autonomy/`, `evolution/`, `AndroidManifest.xml`, `SettingsStore.kt`, `SecretBox`, `keystore`, `proguard`).
+- Added **Autonomy Control & Operational Learning** (`AutonomyController`, `AutonomyControlModule`): `MANUAL`, `SUPERVISED`, `AUTONOMOUS`, `PROACTIVE` levels, immediate emergency kill-switch, daily and per-category USD budgets enforced in `AgentRunner`, permanent category grants with schedule/cost bounds, `RiskCategory.SECURITY` always-confirm gates, operational experience memory (`operational_learn` / `operational_recall`), and `FullWipe` cleanup.
+- Added **Smart Environment Setup** (`SmartEnvironmentSetup`): ARM64 Termux compatibility probing and confirmed installation (`python`, `node`, `git`, `clang`, `cmake`, `ffmpeg`), plus remote SSH/worker or GitHub Actions guidance for incompatible tools (`android-ndk`, `remotion`, `playwright`).
+- Added **Official Social/Commercial Connectors & Creative Studio** (`SocialCommercialConnectors`, `CreativeStudioEngine`, `SmartSetupAndStudioModule`): official REST connectors for YouTube Data v3, Instagram Graph (with approval gate), Gmail, Google Drive (reusing Google OAuth connector with auto-refresh), and TikTok Open API; real SVG, SRT, 16-bit PCM WAV, and H.264/AAC MP4 video rendering via FFmpeg.
+- Physical Galaxy A54 / Android 17 validation (Termux, NotificationListener, SSH, OAuth) remains pending on-device testing.
+
 ## [4.2.0] - 2026-12-01
 
 ### Proactive notification and event monitoring
