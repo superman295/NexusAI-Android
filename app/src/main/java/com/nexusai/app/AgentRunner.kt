@@ -299,9 +299,6 @@ class AgentRunner(
         val inTok = lastRunInputTokens
         val outTok = lastRunOutputTokens
         val cost = if (inputCost <= 0.0 && outputCost <= 0.0) 0.0 else (inTok / 1_000_000.0) * inputCost + (outTok / 1_000_000.0) * outputCost
-        if (cost > 0.0) {
-            runCatching { AppGraph.autonomy.recordSpend(cost) }
-        }
         return BackgroundRunResult(
             reply = lastRunReply.orEmpty().take(4000),
             toolsUsed = lastRunToolsUsed.orEmpty(),
@@ -985,9 +982,15 @@ class AgentRunner(
                 else -> RequestKind.CHAT
             }
             guarded("usage log") { usage.record(kind, count = calls) }
-            val runTokens = lastRunInputTokens + lastRunOutputTokens
-            val estSpend = if (runTokens > 0) (runTokens / 1_000_000.0) * 1.0 else calls * 0.001
-            runCatching { AppGraph.autonomy.recordSpend(estSpend) }
+            val inCostRate = runCatching { settings.inputCostPerMillionUsd.first() }.getOrDefault(0.0)
+            val outCostRate = runCatching { settings.outputCostPerMillionUsd.first() }.getOrDefault(0.0)
+            val estSpend = if (inCostRate > 0.0 || outCostRate > 0.0) {
+                (lastRunInputTokens / 1_000_000.0) * inCostRate + (lastRunOutputTokens / 1_000_000.0) * outCostRate
+            } else {
+                val runTokens = lastRunInputTokens + lastRunOutputTokens
+                if (runTokens > 0) (runTokens / 1_000_000.0) * 1.0 else calls * 0.001
+            }
+            runCatching { AppGraph.autonomy.recordSpend(estSpend, category = "chat") }
         }
         rawStream = ""
         _streamingText.value = ""
