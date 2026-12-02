@@ -100,6 +100,14 @@ class AutonomyController(
 
     fun isKillSwitchActive(): Boolean = config().killSwitchActive
 
+    fun checkDailyBudget(estimatedCostUsd: Double = 0.0): String? {
+        val cfg = config()
+        if (cfg.dailyBudgetUsd > 0.0 && (cfg.spentTodayUsd >= cfg.dailyBudgetUsd || (cfg.spentTodayUsd + estimatedCostUsd) > cfg.dailyBudgetUsd)) {
+            return "BLOCKED: daily budget limit ($${cfg.dailyBudgetUsd}) reached (spent=$${String.format("%.4f", cfg.spentTodayUsd)})."
+        }
+        return null
+    }
+
     fun setDailyBudget(usd: Double): AutonomyConfig = synchronized(lock) {
         val next = config().copy(dailyBudgetUsd = usd.coerceAtLeast(0.0))
         save(next)

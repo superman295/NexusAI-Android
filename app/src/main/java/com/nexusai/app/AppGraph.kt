@@ -301,6 +301,7 @@ object AppGraph {
             termuxBridge = termuxBridge,
             hasGitHubToken = { !settings.readSecret(GitHubClient.SECRET_NAME).isNullOrBlank() },
         )
+        val termuxSharedRoot = (app.getExternalFilesDir("nexus_workspace") ?: advDir).apply { mkdirs() }
         val termuxCmdRunner: suspend (String, File) -> Pair<Int, String> = { cmd, wd ->
             val res = termuxBridge.execute(
                 com.nexusai.termux.TermuxCommandRequest(command = cmd, workingDir = wd.absolutePath),
@@ -309,7 +310,7 @@ object AppGraph {
         }
         selfEvolution = com.nexusai.evolution.SelfEvolutionEngine(
             storeFile = File(advDir, "self_evolution.json"),
-            scriptsDir = File(advDir, "evolution_extensions"),
+            scriptsDir = File(termuxSharedRoot, "evolution_extensions").apply { mkdirs() },
             pluginStore = pluginStore,
             auditStore = audit,
             autonomy = autonomy,
@@ -319,16 +320,19 @@ object AppGraph {
         smartSetup = com.nexusai.setup.SmartEnvironmentSetup(
             autonomy = autonomy,
             remoteStore = remoteServers,
-            commandRunner = { cmd -> termuxCmdRunner(cmd, advDir) },
+            commandRunner = { cmd -> termuxCmdRunner(cmd, termuxSharedRoot) },
         )
         socialConnectors = com.nexusai.studio.SocialCommercialConnectors(
             http = http,
-            secretReader = { settings.readSecret(it) },
+            secretReader = { key ->
+                settings.readSecret(key)?.takeIf { it.isNotBlank() }
+                    ?: if (key == "google_oauth_access_token") connectors.google.value?.tokens?.accessToken else null
+            },
             autonomy = autonomy,
             audit = audit,
         )
         creativeStudio = com.nexusai.studio.CreativeStudioEngine(
-            workspaceDir = File(advDir, "creative_studio"),
+            workspaceDir = File(termuxSharedRoot, "creative_studio").apply { mkdirs() },
             commandRunner = termuxCmdRunner,
         )
         runner = AgentRunner(app, settings, http, chats, uiVisible, usage, memories, memories, SqliteConversationSearch(app), connectors)

@@ -299,6 +299,9 @@ class AgentRunner(
         val inTok = lastRunInputTokens
         val outTok = lastRunOutputTokens
         val cost = if (inputCost <= 0.0 && outputCost <= 0.0) 0.0 else (inTok / 1_000_000.0) * inputCost + (outTok / 1_000_000.0) * outputCost
+        if (cost > 0.0) {
+            runCatching { AppGraph.autonomy.recordSpend(cost) }
+        }
         return BackgroundRunResult(
             reply = lastRunReply.orEmpty().take(4000),
             toolsUsed = lastRunToolsUsed.orEmpty(),
@@ -326,6 +329,11 @@ class AgentRunner(
     ): Boolean {
         if (source == Source.ASSIST && NexusAIAccessibilityService.instance?.overlay == null) {
             if (!quiet) toast(if (running.value) tr("Already running", "이미 실행 중이에요") else NO_SERVICE)
+            return false
+        }
+        val budgetBlock = runCatching { AppGraph.autonomy.checkDailyBudget() }.getOrNull()
+        if (budgetBlock != null) {
+            if (!quiet) toast(budgetBlock)
             return false
         }
         val files = source.allowed(attachments)
@@ -977,6 +985,9 @@ class AgentRunner(
                 else -> RequestKind.CHAT
             }
             guarded("usage log") { usage.record(kind, count = calls) }
+            val runTokens = lastRunInputTokens + lastRunOutputTokens
+            val estSpend = if (runTokens > 0) (runTokens / 1_000_000.0) * 1.0 else calls * 0.001
+            runCatching { AppGraph.autonomy.recordSpend(estSpend) }
         }
         rawStream = ""
         _streamingText.value = ""
