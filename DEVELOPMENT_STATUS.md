@@ -1,3 +1,8 @@
+## 2026-12-03 — NEXUS 5.1.1 diagnostics layout hotfix
+
+- Fixed the Advanced Hub diagnostic row layout visible on a portrait phone: long Termux/provider values no longer squeeze labels into vertical one-character text.
+- This is a UI-only hotfix over 5.1.0 and does not alter the reasoning protocol implementation.
+
 ## 2026-12-03 — NEXUS 5.1.0 real reasoning intelligence
 
 - Implemented provider/model-aware reasoning levels, per-model persistence, adaptive local resolution, internal agent controls, diagnostics and dynamic UI filtering.

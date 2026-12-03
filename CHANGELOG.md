@@ -1,5 +1,10 @@
 # Changelog — NEXUS AI
 
+## [5.1.1] - 2026-12-03
+
+### Diagnostics layout hotfix
+- Fixed Advanced Hub diagnostic rows so long provider/tool values no longer compress labels into vertical one-character columns; labels and values now use bounded weighted widths and wrap correctly in portrait orientation.
+
 ## [5.1.0] - 2026-12-03
 
 ### Real provider-aware reasoning intelligence
