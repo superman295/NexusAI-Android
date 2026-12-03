@@ -61,3 +61,13 @@ The benchmark statically validates model output; it does **not** execute generat
 - Provider behavior is validated locally through exact mocked request/response transport tests and static capability rules derived from official provider documentation.
 - Final account-backed verification must be performed on the Galaxy A54 after entering authorized provider credentials. The in-app benchmark is explicitly money-gated because live benchmark calls may consume paid tokens.
 - Provider catalogs are necessarily conservative. If a provider deploys a new level before NEXUS knows it, the app reports the currently known support rather than inventing unsupported values.
+
+## 5.1.1 hotfix validation
+
+- `compileDebugKotlin`, full unit tests (**1,407 tests, 0 failures, 0 errors, 1 skipped**) and final `lintRelease assembleRelease` passed for 5.1.1.
+- Signed release APK: `NexusAI-v5.1.1-arm64-release.apk`.
+- SHA-256: `9d782548a038591b2e9b7b9a0586c190fa9c4f4b4a3f91020ef47283d0f0ceb7`.
+- `apksigner verify --print-certs`: same release certificate SHA-256 `a4a61ec5a3e000c8a1abc722cb34c3b904ba7e7fb43fc5c96dc48dc10c379a4a`.
+- `aapt2 dump badging`: `com.nexusai.android`, `versionCode=11`, `versionName=5.1.1`.
+- Emulator in-place update proof over 5.1.0: `adb install -r` returned `Success`; `firstInstallTime` stayed `2026-12-03 01:46:26`, `lastUpdateTime` became `2026-12-03 04:28:11`.
+- Visual smoke validation after the hotfix: Advanced Hub diagnostic label/value rows render side by side in portrait without the one-character vertical compression seen in 5.1.0.
