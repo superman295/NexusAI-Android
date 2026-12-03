@@ -328,6 +328,11 @@ class AgentRunner(
             if (!quiet) toast(if (running.value) tr("Already running", "이미 실행 중이에요") else NO_SERVICE)
             return false
         }
+        val killActive = runCatching { AppGraph.autonomy.isKillSwitchActive() }.getOrDefault(false)
+        if (killActive) {
+            if (!quiet) toast("BLOCKED: NEXUS emergency kill-switch is active.")
+            return false
+        }
         val budgetBlock = runCatching { AppGraph.autonomy.checkDailyBudget() }.getOrNull()
         if (budgetBlock != null) {
             if (!quiet) toast(budgetBlock)

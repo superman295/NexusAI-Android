@@ -164,13 +164,13 @@ class NexusSelfAwarenessEngine(
                 val pluginId = normKey.removePrefix("plugin:")
                 val enable = value.trim().lowercase() in setOf("true", "1", "on", "enable", "enabled")
                 val updated = pluginStore.setEnabled(pluginId, enable)
-                if (updated != null) "Plugin '$pluginId' enabled=$enable" else "ERROR: plugin '$pluginId' not found"
+                if (updated) "Plugin '$pluginId' enabled=$enable" else "ERROR: plugin '$pluginId' not found"
             }
             normKey.startsWith("skill:") -> {
                 val skillId = normKey.removePrefix("skill:")
                 val enable = value.trim().lowercase() in setOf("true", "1", "on", "enable", "enabled")
                 val updated = skillStore.setEnabled(skillId, enable)
-                if (updated != null) "Skill '$skillId' enabled=$enable" else "ERROR: skill '$skillId' not found"
+                if (updated) "Skill '$skillId' enabled=$enable" else "ERROR: skill '$skillId' not found"
             }
             settingWriter != null -> settingWriter.invoke(normKey, value.trim())
             else -> "ERROR: unknown configurable key '$key'"

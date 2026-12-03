@@ -56,7 +56,8 @@ class PluginStore(
     suspend fun install(manifestJson: String): InstalledPlugin = mutex.withLock {
         ensureLoadedLocked()
         val manifest = PluginEngine.parseManifest(manifestJson)
-        val plugin = InstalledPlugin(manifest, enabled = true, installedAtMs = now())
+        val previous = _plugins.value.firstOrNull { it.manifest.id == manifest.id }
+        val plugin = InstalledPlugin(manifest, enabled = previous?.enabled ?: true, installedAtMs = previous?.installedAtMs ?: now())
         _plugins.value = (_plugins.value.filterNot { it.manifest.id == manifest.id } + plugin).sortedBy { it.manifest.name.lowercase() }
         saveLocked()
         plugin

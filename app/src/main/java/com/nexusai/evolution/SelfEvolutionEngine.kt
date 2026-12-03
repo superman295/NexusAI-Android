@@ -5,6 +5,7 @@ import com.nexusai.github.GitHubClient
 import com.nexusai.plugins.PluginManifest
 import com.nexusai.plugins.PluginStore
 import com.nexusai.plugins.PluginToolDecl
+import com.nexusai.remote.RemoteServerStore
 import com.nexusai.security.AuditLogStore
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -331,7 +332,7 @@ class SelfEvolutionEngine(
                 PluginToolDecl(
                     name = toolName,
                     description = ver.description.take(500),
-                    command = ver.commandTemplate,
+                    command = "cd " + RemoteServerStore.shellQuote(File(scriptsDir, record.id).absolutePath) + " && (" + ver.commandTemplate + ")",
                 ),
             ),
         )

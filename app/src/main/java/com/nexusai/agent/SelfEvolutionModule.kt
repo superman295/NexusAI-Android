@@ -40,6 +40,8 @@ internal class SelfEvolutionModule(
                     ok(sb.toString().trimEnd())
                 }
                 "evolution_create_extension" -> {
+                    val cmdPreview = args.requireStr("command_template").take(240)
+                    if (!gate.confirm(RiskCategory.SECURITY, "Create/update dynamic extension '${args.requireStr("id")}' with executable command: $cmdPreview")) return declined()
                     val rec = engine.createOrUpgradeExtension(
                         id = args.requireStr("id"),
                         name = args.requireStr("name"),
@@ -63,7 +65,9 @@ internal class SelfEvolutionModule(
                     if (passed) ok("PASSED:\n$out") else fail("TEST FAILED:\n$out")
                 }
                 "evolution_rollback" -> {
-                    val rec = engine.rollbackExtension(args.requireStr("id"), args.int("target_version"))
+                    val rollbackId = args.requireStr("id")
+                    if (!gate.confirm(RiskCategory.CHANGE, "Roll back dynamic extension '$rollbackId' to a previous version?")) return declined()
+                    val rec = engine.rollbackExtension(rollbackId, args.int("target_version"))
                     ok("Rolled back [${rec.id}] to v${rec.activeVersion}")
                 }
                 "evolution_native_update" -> {

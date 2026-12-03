@@ -126,6 +126,23 @@ class NexusSelfEvolvingValidationTest {
 
         val cfgBlocked = mod.run("nexus_self_configure", buildJsonObject { put("key", "grant_android_permission"); put("value", "true") }, dummyCtx)
         assertTrue(cfgBlocked.output.startsWith("DENIED:"))
+
+        val missingPlugin = engine.configureFeature("plugin:no_such_plugin", "true")
+        assertTrue(missingPlugin.contains("not found"))
+    }
+
+    @Test
+    fun pluginReinstallPreservesDisabledStateAndOriginalInstallTime() = runBlocking {
+        val plugins = PluginStore(File(tmp.root, "plugins_state.json"), now = { 1000L })
+        fun manifest(version: String) = """
+            {"id":"state-test","name":"State Test","version":"$version","tools":[{"name":"run","description":"Run","command":"echo ok","timeoutSec":5}]}
+        """.trimIndent()
+        val first = plugins.install(manifest("1.0"))
+        assertTrue(first.enabled)
+        assertTrue(plugins.setEnabled("state-test", false))
+        val updated = plugins.install(manifest("1.1"))
+        assertFalse(updated.enabled)
+        assertEquals(1000L, updated.installedAtMs)
     }
 
     @Test
@@ -165,6 +182,9 @@ class NexusSelfEvolvingValidationTest {
         assertTrue(v1.output.contains("v1"))
         // Verify synced plugin uses valid hyphenated ID and is actually installed in PluginStore
         assertTrue(plugins.load().any { it.manifest.id == "evo-word-counter" })
+        val syncedCommand = plugins.load().first { it.manifest.id == "evo-word-counter" }.manifest.tools.first().command
+        assertTrue(syncedCommand.contains("cd '"))
+        assertTrue(syncedCommand.contains("word_counter"))
         val testV1 = evoMod.run("evolution_test_extension", buildJsonObject { put("id", "word_counter") }, dummyCtx)
         assertTrue(testV1.output.startsWith("PASSED:"))
 
@@ -350,4 +370,48 @@ class NexusSelfEvolvingValidationTest {
         assertEquals(50, reloaded.progressPercent)
         assertFalse(reloaded.checkpoints.isEmpty())
     }
+    @Test
+    fun autonomyDailyBudgetResetsAndPermanentGrantRunLimitIsEnforced() = runBlocking {
+        var day = "2026-12-02"
+        val controller = AutonomyController(
+            File(tmp.root, "autonomy_budget.json"),
+            dayKeyProvider = { day },
+        )
+        controller.recordSpend(1.25, "coding")
+        assertEquals(1.25, controller.config().spentTodayUsd, 0.0001)
+        day = "2026-12-03"
+        assertEquals(0.0, controller.config().spentTodayUsd, 0.0001)
+        assertEquals("2026-12-03", controller.config().spendDay)
+
+        controller.grantCategory(PermanentCategoryGrant("limited_category", maxRunsPerDay = 1))
+        assertEquals(null, controller.checkAllowed("limited_category", "first_run"))
+        val second = controller.checkAllowed("limited_category", "second_run")
+        assertTrue(second!!.contains("maxRunsPerDay"))
+    }
+
+    @Test
+    fun instagramPublishUsesOfficialContainerThenPublishFlow() = runBlocking {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"id":"container123"}"""))
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"id":"media456"}"""))
+        server.start()
+        try {
+            val autonomy = AutonomyController(File(tmp.root, "autonomy_social.json"))
+            autonomy.grantCategory(PermanentCategoryGrant("social_publish"))
+            val social = SocialCommercialConnectors(
+                http = OkHttpClient(),
+                secretReader = { key -> if (key == SocialCommercialConnectors.SECRET_INSTAGRAM_TOKEN) "test_token" else null },
+                autonomy = autonomy,
+                audit = AuditLogStore(File(tmp.root, "audit_social.json")),
+                instagramBaseUrl = server.url("/").toString().trimEnd('/'),
+            )
+            val out = social.instagramPublish("ig_user", "https://example.test/image.jpg", "caption")
+            assertTrue(out.contains("media456"))
+            assertTrue(server.takeRequest().path!!.contains("/ig_user/media?"))
+            assertTrue(server.takeRequest().path!!.contains("/ig_user/media_publish?"))
+        } finally {
+            server.shutdown()
+        }
+    }
+
 }

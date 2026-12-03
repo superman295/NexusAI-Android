@@ -2,6 +2,7 @@ package com.nexusai.app
 
 import android.content.Context
 import android.os.Environment
+import com.nexusai.BuildConfig
 import com.nexusai.background.BackgroundTaskStore
 import com.nexusai.persistent.PersistentAgentEngine
 import com.nexusai.persistent.PersistentAgentStore
@@ -289,7 +290,7 @@ object AppGraph {
         documentationIndex = DocumentationIndexStore(File(advDir, "documentation_indexes"))
         autonomy = com.nexusai.autonomy.AutonomyController(File(advDir, "autonomy_policy.json"))
         selfAwareness = com.nexusai.selfawareness.NexusSelfAwarenessEngine(
-            appVersion = "5.0.0",
+            appVersion = BuildConfig.VERSION_NAME,
             applicationId = app.packageName,
             pluginStore = pluginStore,
             skillStore = agentSkills,

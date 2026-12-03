@@ -1,5 +1,19 @@
 # Changelog — NEXUS AI
 
+## [5.0.1] - 2026-12-03
+
+### Continuity, security and update reliability
+- Continued the newer NEXUS 5.0 self-evolving implementation from GitHub instead of restarting the project.
+- Fixed self-awareness version reporting to use the real `BuildConfig.VERSION_NAME` instead of a hardcoded version.
+- Enforced the emergency kill-switch before every agent/model run, not only inside selected sensitive tools.
+- Fixed daily autonomy accounting: daily spend and per-category run counters now reset on date change, and permanent-grant `maxRunsPerDay` is enforced.
+- Dynamic extension creation/upgrade and rollback now require explicit user confirmation before executable commands are installed or changed.
+- Dynamic extension/plugin updates preserve the user's prior enabled/disabled state instead of silently re-enabling replaced plugins.
+- Generated dynamic plugin commands now execute from the extension workspace, so scripts referenced by relative paths are actually runnable.
+- Instagram publishing now performs the official two-step Graph API flow (media container creation followed by media publish) instead of stopping after container creation.
+- Fixed self-configuration reporting for missing plugins/skills; it no longer reports success when the target does not exist.
+- Release validation explicitly checks same-certificate, higher-version in-place upgrade from NEXUS 4.2.0 to 5.0.1 without uninstalling.
+
 ## [5.0.0] - 2026-12-02
 
 ### Self-Evolving Autonomous Agent

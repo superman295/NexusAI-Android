@@ -4,6 +4,9 @@ import com.nexusai.autonomy.AutonomyController
 import com.nexusai.security.AuditLogStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -51,8 +54,18 @@ class SocialCommercialConnectors(
         }
         val token = secretReader(SECRET_INSTAGRAM_TOKEN)
             ?: return "NOT_CONFIGURED: save '$SECRET_INSTAGRAM_TOKEN' in Connections."
-        val url = "$instagramBaseUrl/$igUserId/media?image_url=${URLEncoder.encode(imageUrl, "UTF-8")}&caption=${URLEncoder.encode(caption, "UTF-8")}&access_token=$token"
-        return auditedPost("instagram", "publish", url, "{}", bearer = null)
+        val containerUrl = "$instagramBaseUrl/$igUserId/media?image_url=${URLEncoder.encode(imageUrl, "UTF-8")}&caption=${URLEncoder.encode(caption, "UTF-8")}&access_token=$token"
+        val containerResponse = auditedPost("instagram", "create_media_container", containerUrl, "{}", bearer = null)
+        if (containerResponse.startsWith("ERROR:")) return containerResponse
+        val creationId = runCatching {
+            Json.parseToJsonElement(containerResponse).jsonObject["id"]?.jsonPrimitive?.content
+        }.getOrNull()
+        if (creationId.isNullOrBlank()) {
+            audit.record("social_instagram", "publish", "missing_creation_id", allowed = false)
+            return "ERROR: Instagram media container response did not include a creation id; nothing was published."
+        }
+        val publishUrl = "$instagramBaseUrl/$igUserId/media_publish?creation_id=${URLEncoder.encode(creationId, "UTF-8")}&access_token=$token"
+        return auditedPost("instagram", "publish", publishUrl, "{}", bearer = null)
     }
 
     suspend fun gmailListMessages(query: String = "", maxResults: Int = 10): String {

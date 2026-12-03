@@ -51,6 +51,8 @@ data class AutonomyConfig(
     val dailyBudgetUsd: Double = 5.0,
     val spentTodayUsd: Double = 0.0,
     val categorySpendTodayUsd: Map<String, Double> = emptyMap(),
+    val spendDay: String = "",
+    val categoryRunsToday: Map<String, Int> = emptyMap(),
     val permanentGrants: List<PermanentCategoryGrant> = emptyList(),
     val learnings: List<OperationalLearningEntry> = emptyList(),
 )
@@ -63,6 +65,10 @@ class AutonomyController(
     private val storeFile: File,
     private val now: () -> Long = System::currentTimeMillis,
     private val currentHour: () -> Int = { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) },
+    private val dayKeyProvider: () -> String = {
+        val c = Calendar.getInstance()
+        "%04d-%02d-%02d".format(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH))
+    },
 ) {
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true; encodeDefaults = true }
     private val lock = Any()
@@ -78,9 +84,29 @@ class AutonomyController(
     )
 
     fun config(): AutonomyConfig = synchronized(lock) {
-        if (!storeFile.isFile) return AutonomyConfig()
-        runCatching { json.decodeFromString<AutonomyConfig>(storeFile.readText()) }
-            .getOrDefault(AutonomyConfig())
+        val raw = if (!storeFile.isFile) AutonomyConfig() else {
+            runCatching { json.decodeFromString<AutonomyConfig>(storeFile.readText()) }
+                .getOrDefault(AutonomyConfig())
+        }
+        val day = dayKey()
+        if (raw.spendDay == day) return raw
+        val reset = raw.copy(
+            spentTodayUsd = 0.0,
+            categorySpendTodayUsd = emptyMap(),
+            categoryRunsToday = emptyMap(),
+            spendDay = day,
+        )
+        save(reset)
+        reset
+    }
+
+    private fun dayKey(): String = dayKeyProvider()
+
+    private fun recordRunLocked(category: String, cfg: AutonomyConfig): AutonomyConfig {
+        val runs = cfg.categoryRunsToday + (category to ((cfg.categoryRunsToday[category] ?: 0) + 1))
+        val next = cfg.copy(categoryRunsToday = runs)
+        save(next)
+        return next
     }
 
     private fun save(cfg: AutonomyConfig) = synchronized(lock) {
@@ -181,6 +207,11 @@ class AutonomyController(
             if (grant.maxDailyCostUsd > 0.0 && (catSpent + estimatedCostUsd) > grant.maxDailyCostUsd) {
                 return "BLOCKED: category '$normCat' exceeds its maxDailyCostUsd ($${grant.maxDailyCostUsd})."
             }
+            val catRuns = cfg.categoryRunsToday[normCat] ?: 0
+            if (grant.maxRunsPerDay > 0 && catRuns >= grant.maxRunsPerDay) {
+                return "BLOCKED: category '$normCat' reached maxRunsPerDay (${grant.maxRunsPerDay})."
+            }
+            synchronized(lock) { recordRunLocked(normCat, config()) }
             return null
         }
 
