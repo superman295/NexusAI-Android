@@ -18,6 +18,17 @@ Scope: real provider-aware reasoning effort selection, adaptive escalation, diag
 - `TokenBudgetTest` verifies effort-aware output reservation and that the internal benchmark tool is controlled by the Benchmarks toggle.
 - `NexusScopeTest` verifies the architectural wiring: per-model settings keys, real client payload fields, diagnostics initialization and internal reasoning tools.
 
+
+## Release/build/device validation
+
+- Final `lintRelease assembleRelease`: successful.
+- Signed release APK: `NexusAI-v5.1.0-arm64-release.apk`.
+- SHA-256: `29d1b5eeed49defdcf919ca6668f2aba8901c438314e61d459f9cafc593cd5fd`.
+- `apksigner verify --print-certs`: signer certificate SHA-256 matches the project's public release certificate `a4a61ec5a3e000c8a1abc722cb34c3b904ba7e7fb43fc5c96dc48dc10c379a4a`.
+- `aapt2 dump badging`: `com.nexusai.android`, `versionCode=10`, `versionName=5.1.0`.
+- Emulator in-place update proof: installed over 5.0.2 with `adb install -r`; Android returned `Success`, `versionCode=10`, `versionName=5.1.0`, `firstInstallTime` stayed `2026-12-03 01:46:26`, and `lastUpdateTime` changed to `2026-12-03 04:17:48`.
+- Visual UI smoke validation on the emulator: GPT-6.1 Terra shows Adaptive/Low/Medium/High/Extra high/Max; switching to GPT-6.1 Sol immediately reduces the visible choices to Adaptive/Low/Medium/High, proving model-specific filtering.
+
 ## User-visible behavior verified by implementation review
 
 - The reasoning selector defaults to Adaptive.
