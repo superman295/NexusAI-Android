@@ -631,7 +631,9 @@ class AgentRunner(
             val providerToolLimit = settings.effectiveToolLimit(backend.mode, options.model)
             val adaptedToolLimit = ModelCapabilityAdapter.adaptToolLimit(providerToolLimit, capabilityProfile)
             val configuredToolLimit = if (economyMode) minOf(adaptedToolLimit, 64) else adaptedToolLimit
-            val disabledFeatures = (if (settings.featureManualMode.first()) settings.disabledFeatureGroups.first() else emptySet()) + modePolicy.disabledFeatureGroups
+            val accessibilityVisualOff = if (settings.accessibilityVisualControlEnabled.first()) emptySet() else setOf("device")
+            val disabledFeatures = (if (settings.featureManualMode.first()) settings.disabledFeatureGroups.first() else emptySet()) +
+                modePolicy.disabledFeatureGroups + accessibilityVisualOff
             val loop = AgentLoop(
                 model,
                 ToolExecutor(

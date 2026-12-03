@@ -232,6 +232,13 @@ class SettingsStore internal constructor(
         }
     }
 
+    /** Explicit user opt-in for visual/accessibility phone control. Off by default; Android service permission is separate. */
+    val accessibilityVisualControlEnabled: Flow<Boolean> = store.data.map { it[ACCESSIBILITY_VISUAL_CONTROL] ?: false }
+
+    suspend fun setAccessibilityVisualControlEnabled(enabled: Boolean) {
+        store.edit { it[ACCESSIBILITY_VISUAL_CONTROL] = enabled }
+    }
+
     /** Manual feature switches in the chat side panel; automatic mode uses dynamic relevance instead of hard disables. */
     val featureManualMode: Flow<Boolean> = store.data.map { it[FEATURE_MANUAL_MODE] ?: false }
 
@@ -641,6 +648,7 @@ class SettingsStore internal constructor(
         private val AUTONOMY_LEVEL = intPreferencesKey("autonomy_level")
         private val ECONOMY_MODE = booleanPreferencesKey("economy_mode")
         private val APP_LANGUAGE = stringPreferencesKey("app_language")
+        private val ACCESSIBILITY_VISUAL_CONTROL = booleanPreferencesKey("accessibility_visual_control")
         private val FEATURE_MANUAL_MODE = booleanPreferencesKey("feature_manual_mode")
         private val DISABLED_FEATURE_GROUPS = stringPreferencesKey("disabled_feature_groups")
         private val MEMORY_ON = booleanPreferencesKey("memory_enabled")

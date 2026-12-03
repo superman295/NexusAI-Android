@@ -48,6 +48,8 @@ class TermuxCommandBridge(
 ) {
     private val json = Json { ignoreUnknownKeys = true }
 
+    fun hasAndroidContext(): Boolean = context != null
+
     private val _history = MutableStateFlow<List<TermuxCommandResult>>(emptyList())
     val history: StateFlow<List<TermuxCommandResult>> = _history.asStateFlow()
 

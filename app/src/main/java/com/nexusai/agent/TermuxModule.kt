@@ -95,6 +95,20 @@ internal class TermuxModule(
             CommandRiskLevel.SAFE -> Unit
         }
 
+        var preflight = "preflight: not_checked"
+        if (bridge.hasAndroidContext()) {
+            val st = runCatching { bridge.status() }.getOrNull()
+            if (st == null) {
+                return ToolResult("ERROR: RESULT_NOT_VERIFIED: Termux preflight could not be checked; command was not executed.", null, null, null)
+            }
+            if (!st.termuxInstalled) {
+                return ToolResult("ERROR: TOOL_UNAVAILABLE: Termux is not installed or not visible to NEXUS. Install/open Termux and allow external apps before terminal tasks.", null, null, null)
+            }
+            if (!st.runCommandPermissionGranted) {
+                return ToolResult("ERROR: PERMISSION_DENIED: Termux RUN_COMMAND permission is not granted to NEXUS. Enable it in Termux/Android app settings, then retry.", null, null, null)
+            }
+            preflight = "preflight: installed=true permission=true bridge=${st.httpBridgeReachable} active_processes=${st.activeProcesses}"
+        }
         val result = bridge.execute(
             TermuxCommandRequest(
                 command = command,
@@ -104,7 +118,7 @@ internal class TermuxModule(
                 env = env,
             ),
         )
-        return ok(result.formatForAgent())
+        return ok(preflight + "\n" + result.formatForAgent())
     }
 
     private fun ok(output: String) = ToolResult(output, null, null, null)

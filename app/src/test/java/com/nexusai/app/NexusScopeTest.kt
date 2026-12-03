@@ -7,30 +7,45 @@ import java.io.File
 
 class NexusScopeTest {
     @Test
-    fun manifestDoesNotExportVisualControlButDeclaresAuthorizedNotificationListener() {
+    fun manifestDeclaresOptionalAccessibilityAndAuthorizedNotificationListener() {
         val manifest = File("src/main/AndroidManifest.xml").readText()
-        assertFalse("accessibility service must not be declared", manifest.contains("BIND_ACCESSIBILITY_SERVICE"))
+        assertTrue("optional accessibility service must be declared", manifest.contains("BIND_ACCESSIBILITY_SERVICE"))
+        assertTrue("accessibility service intent filter is required", manifest.contains("android.accessibilityservice.AccessibilityService"))
+        assertTrue("accessibility service must not be exported", manifest.contains("android:name=\".service.NexusAIAccessibilityService\""))
+        assertTrue("accessibility service must not be exported", manifest.contains("android:exported=\"false\""))
         assertFalse("voice interaction service must not be declared", manifest.contains("BIND_VOICE_INTERACTION"))
         assertTrue("notification listener must be declared for Android settings", manifest.contains("BIND_NOTIFICATION_LISTENER_SERVICE"))
         assertTrue("notification listener intent filter is required", manifest.contains("android.service.notification.NotificationListenerService"))
     }
 
     @Test
-    fun singleModelRegistryDoesNotOfferDelegationOrVisualControlModules() {
+    fun singleModelRegistryDoesNotOfferDelegationModules() {
         val registry = File("src/main/java/com/nexusai/agent/ToolRegistry.kt").readText()
         assertFalse(registry.contains("MultiAgentAndMemoryModule"))
         assertFalse(registry.contains("SpecialistAgentExecutor"))
-        assertFalse(registry.contains("d.screen"))
     }
 
     @Test
-    fun registryDoesNotOfferVisualPhoneControlModules() {
+    fun registryOffersVisualControlOnlyAsUserControllableScreenTools() {
         val registry = File("src/main/java/com/nexusai/agent/ToolRegistry.kt").readText()
-        assertFalse(registry.contains("d.screen"))
-        assertFalse(registry.contains("VisionIntelligenceModule"))
-        assertFalse(registry.contains("ControlsModule"))
+        assertTrue("screen tools are offered so optional accessibility can work", registry.contains("d.screen"))
+        assertFalse("legacy visual-control modules stay out of the single-model registry", registry.contains("ControlsModule"))
         assertFalse(registry.contains("PhoneModule("))
         assertTrue(registry.contains("ReplyModule"))
         assertTrue(registry.contains("ConnectorModule"))
+    }
+
+    @Test
+    fun accessibilityVisualControlIsExplicitlyOptInAndSeparatelyConfigurable() {
+        val settings = File("src/main/java/com/nexusai/app/SettingsStore.kt").readText()
+        val runner = File("src/main/java/com/nexusai/app/AgentRunner.kt").readText()
+        val config = File("src/main/res/xml/accessibility_config.xml").readText()
+        assertTrue(settings.contains("accessibilityVisualControlEnabled"))
+        assertTrue(settings.contains("accessibility_visual_control"))
+        assertTrue("visual control defaults off", settings.contains("it[ACCESSIBILITY_VISUAL_CONTROL] ?: false"))
+        assertTrue(runner.contains("accessibilityVisualOff"))
+        assertTrue(runner.contains("setOf(\"device\")"))
+        assertTrue(config.contains("canPerformGestures=\"true\""))
+        assertTrue(config.contains("canRetrieveWindowContent=\"true\""))
     }
 }

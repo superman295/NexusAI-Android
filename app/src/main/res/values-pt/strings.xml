@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_service_description">Controle visual opcional: depois que você ativa nas configurações do Android, o NEXUS AI pode ler a tela atual e tocar, digitar e rolar apenas em ações confirmadas do agente.</string>
+    <string name="widget_ask_label">Barra de perguntas</string>
+    <string name="widget_ask_description">Digite ou fale uma tarefa; sugestões mostram o que pedir agora</string>
+    <string name="widget_ask_preview">Pergunte qualquer coisa</string>
+    <string name="widget_live_label">Tarefa atual</string>
+    <string name="widget_live_description">Acompanhe a tarefa atual passo a passo e interrompa pela tela inicial</string>
+    <string name="widget_live_preview">Ativando economia de bateria · Etapa 2</string>
+    <string name="widget_brief_label">Resumo do dia</string>
+    <string name="widget_brief_description">Um resumo de IA do restante do seu dia, atualizado em segundo plano</string>
+    <string name="widget_brief_preview">Próximo: reunião da equipe às 15:00, depois mais 1. Alarme 07:00.</string>
+    <string name="widget_actions_label">Ações rápidas</string>
+    <string name="widget_actions_description">Blocos de um toque para seus comandos salvos</string>
+    <string name="widget_actions_preview">Silenciar 1 hora · Ir para casa</string>
+    <string name="widget_routines_label">Rotinas</string>
+    <string name="widget_routines_description">Suas rotinas com a próxima execução e botão para executar</string>
+    <string name="widget_routines_preview">Resumo da manhã · Hoje 07:00</string>
+    <string name="widget_memory_label">Lembrar isto</string>
+    <string name="widget_memory_description">Anote algo para o NEXUS AI lembrar</string>
+    <string name="widget_memory_preview">Lembrar isto</string>
+    <string name="widget_actions_preview_1">Silenciar 1h</string>
+    <string name="widget_actions_preview_2">Ir para casa</string>
+    <string name="widget_actions_preview_3">Alertas</string>
+    <string name="widget_actions_preview_4">Amanhã</string>
+    <string name="widget_actions_preview_5">Alarme 7:00</string>
+    <string name="widget_actions_preview_6">Economia de bateria</string>
+    <string name="widget_live_preview_title">Economizar bateria</string>
+    <string name="widget_live_preview_stop">Parar</string>
+    <string name="widget_brief_preview_date">Ter, 11 nov · há 5 min</string>
+    <string name="widget_brief_preview_source">Escrito por IA no seu celular</string>
+    <string name="widget_brief_preview_more">Mais</string>
+    <string name="widget_routines_preview_count">2 ativas</string>
+    <string name="widget_routines_preview_1_title">Resumo da manhã</string>
+    <string name="widget_routines_preview_1_when">Hoje 07:00 · Todos os dias 07:00</string>
+    <string name="widget_routines_preview_2_title">Desacelerar</string>
+    <string name="widget_routines_preview_2_when">Hoje 23:00 · Todos os dias 23:00</string>
+    <string name="widget_memory_preview_title">Memória</string>
+    <string name="widget_memory_preview_1">Aniversário da mãe: 12 de março</string>
+    <string name="widget_memory_preview_2">Escritório: Gangnam</string>
+    <string name="widget_memory_preview_count">24 salvos</string>
+</resources>
