@@ -138,6 +138,8 @@ class AgentLoop(
     private val toolQueryHints: String = "",
     /** Jitter for retry waits (tests pass a seeded one). */
     private val random: kotlin.random.Random = kotlin.random.Random.Default,
+    /** Records the run outcome in the durable structured plan; null in tests/plain loops. */
+    private val onRunFinished: (suspend (blocked: Boolean) -> Unit)? = null,
 ) {
     private val helper = helperModel?.let { Helper(it, executor) }
 
@@ -188,6 +190,7 @@ class AgentLoop(
         } finally {
             steering.close()
         }
+        onRunFinished?.invoke(true)
         emit(failure)
     }
 
@@ -292,6 +295,8 @@ class AgentLoop(
         }
 
         var step = 0
+        var meaningfulActions = 0
+        var lastReviewAtActionCount = -1
         // The screen of the last step may still change (see Speculation); the next model call watches it.
         var watch: ScreenWatch? = null
         var overflowRetried = false
@@ -411,13 +416,19 @@ class AgentLoop(
                     continue
                 }
                 val result = executor.execute(call, current)
+                if (call.name == AgenticCognitionModule.REVIEW && !result.output.startsWith("ERROR")) {
+                    lastReviewAtActionCount = meaningfulActions
+                } else if (call.name !in AGENTIC_META_TOOLS && !result.output.startsWith("ERROR") && !result.output.startsWith("CANCELLED")) {
+                    meaningfulActions++
+                }
                 // Debug builds only: arguments and outputs carry typed text, messages and screen contents.
                 if (BuildConfig.DEBUG) {
                     TRACE.info("step=$step call=${call.name} args=${call.argumentsJson.take(300)} -> ${result.output.take(1500).replace('\n', '|')}")
                 }
                 // The user wrote while the run was finishing: it goes on with the new instruction instead.
                 val overridden = result.finishedSummary != null && !steering.closeIfEmpty()
-                val output = if (overridden) NOT_FINISHED else result.output
+                val reviewBlocked = result.finishedSummary != null && !overridden && meaningfulActions >= 2 && lastReviewAtActionCount < meaningfulActions
+                val output = if (overridden) NOT_FINISHED else if (reviewBlocked) REVIEW_REQUIRED else result.output
                 input += call
                 addOutput(InputItem.FunctionOutput(call.callId, annotate(output, step, description, result.screen)), result.screen)
                 result.screenshot?.let { addImage(input, it) }
@@ -434,12 +445,12 @@ class AgentLoop(
                     if (pkg != null && pkg !in NO_TIP_PACKAGES && stepText != null) actions.getOrPut(pkg) { ArrayList() } += stepText
                 }
                 addTips(input, result.screen, tipped)
-                if (appTips != null && result.finishedSummary != null && result.finishedOk && !overridden) {
+                if (appTips != null && result.finishedSummary != null && result.finishedOk && !overridden && !reviewBlocked) {
                     // The app with the most actions; the later one on a tie.
                     actions.entries.toList().asReversed().maxWithOrNull(compareBy { it.value.size })
                         ?.let { (pkg, list) -> emit(AgentEvent.DeviceTaskDone(pkg, list.toList(), result.finishedSummary)) }
                 }
-                if (result.finishedSummary != null) {
+                if (result.finishedSummary != null && !reviewBlocked) {
                     if (overridden) {
                         ended = true
                         continue
@@ -448,6 +459,7 @@ class AgentLoop(
                     // The model's stay_in_app is not taken on its word: a game it finished or a form it filled is
                     // not something the user stays to watch, so after working in an app only live media or a call keeps it.
                     val stayHonoured = result.stayInApp && (!worked || executor.playingOrInCall())
+                    onRunFinished?.invoke(false)
                     emit(AgentEvent.Finished(result.finishedSummary, stayHonoured))
                     return
                 }
@@ -719,6 +731,7 @@ class AgentLoop(
 
     private companion object {
         const val ONE_ACTION = "NOT RUN: one phone action per turn (update_plan and data tools may go along with it). Call it again if it is still needed on the screen above."
+        const val REVIEW_REQUIRED = "NOT FINISHED: structured review required. Call agent_review now, compare the evidence with every success criterion, then continue/replan if any gap remains. Only call finish again after that review shows completion or explains the concrete blocker."
         const val AFTER_FINISH = "NOT RUN: the user sent a new instruction before the task finished."
         const val NOT_FINISHED = "NOT FINISHED: the user sent a new instruction (below) while you were finishing. Follow it, then finish again."
         const val HELPER_DOWN = "ERROR: the helper is unavailable for the rest of this task; do this yourself."
@@ -728,6 +741,10 @@ class AgentLoop(
          * others were chosen on a screen it may change (or after a question not yet answered).
          */
         private val SINGLE: Set<String> = ToolExecutor.DEVICE_TOOLS + setOf("delegate", "ask_user", "hand_to_user", "finish")
+        private val AGENTIC_META_TOOLS = setOf(
+            "finish", "ask_user", "hand_to_user", "show_card", "update_plan", "search_tools", "remember", "forget",
+            AgenticCognitionModule.PLAN, AgenticCognitionModule.STEP, AgenticCognitionModule.REVIEW, AgenticCognitionModule.STATUS,
+        )
 
         /**
          * The calls of a turn that run: every update_plan and data tool (in order), and the first call that acts on

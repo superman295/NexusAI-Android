@@ -5,7 +5,7 @@ import java.time.LocalTime
 import java.time.ZonedDateTime
 
 /** A calendar event as BeforeEvent planning needs it; times in epoch ms. */
-data class UpcomingEvent(val title: String, val startsAt: Long, val location: String?, val allDay: Boolean = false)
+data class UpcomingEvent(val title: String, val startsAt: Long, val location: String?, val allDay: Boolean = false, val endsAt: Long = startsAt + 60 * 60_000L)
 
 /** [routineId] runs at [at], [minutes] before the event starting at [startsAt]. */
 data class EventFire(val routineId: Long, val at: Long, val title: String, val location: String, val startsAt: Long)

@@ -10,8 +10,15 @@ import java.time.LocalTime
  * the notification's header ("NEXUS AI · 아침 브리핑"); [sub] the switch's second line.
  */
 @Serializable
-enum class NudgeKind(private val labelEn: String, private val labelKo: String, private val subEn: String, private val subKo: String) {
+enum class NudgeKind(private val labelEn: String, private val labelKo: String, private val subEn: String, private val subKo: String, private val labelPt: String = labelEn, private val subPt: String = subEn) {
     BRIEFING("Morning briefing", "아침 브리핑", "Weather · schedule · parcels · overnight notifications", "날씨 · 일정 · 택배 · 밤사이 알림"),
+    MEETING(
+        "Meeting follow-up", "회의 후속 확인",
+        "When a calendar meeting has just ended, ask whether it happened and offer next steps",
+        "캘린더 회의가 막 끝났을 때 진행 여부를 확인하고 다음 단계를 제안",
+        "Acompanhamento de reunião",
+        "Quando uma reunião do calendário acabou de terminar, pergunta se aconteceu e oferece próximos passos",
+    ),
     LEAVE(
         "Time to leave", "출발 알림",
         "For events with a place, 10 minutes before you need to go · places are looked up on OpenStreetMap",
@@ -24,8 +31,8 @@ enum class NudgeKind(private val labelEn: String, private val labelKo: String, p
     TODO("To-do deadline", "할 일 기한", "Things you said, like \"I have to do ~ by tomorrow\"", "“내일까지 ~해야 해”라고 말한 것"),
     ROUTINE("Repeated request → routine suggestion", "반복하는 부탁 → 루틴 제안", "When you make the same request more than 3 times a week", "같은 부탁을 일주일에 3번 넘게 하면");
 
-    val label: String get() = tr(labelEn, labelKo)
-    val sub: String get() = tr(subEn, subKo)
+    val label: String get() = tr(labelEn, labelKo, labelPt)
+    val sub: String get() = tr(subEn, subKo, subPt)
 }
 
 /**

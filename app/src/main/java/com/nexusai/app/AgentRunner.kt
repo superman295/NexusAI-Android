@@ -771,6 +771,7 @@ class AgentRunner(
                             com.nexusai.agent.AgentSkillModule(AppGraph.agentSkills, AppGraph.advancedFiles, AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
                             com.nexusai.agent.ScopedMemoryModule(AppGraph.scopedMemory),
                             com.nexusai.agent.SelfAwarenessModule(AppGraph.selfAwareness, deps.confirming),
+                            com.nexusai.agent.AgenticCognitionModule(AppGraph.agenticCenter),
                             com.nexusai.agent.ReasoningControlModule(settings, deps.confirming, AppGraph.audit),
                             com.nexusai.agent.SelfEvolutionModule(AppGraph.selfEvolution, deps.confirming),
                             com.nexusai.agent.AutonomyControlModule(AppGraph.autonomy, deps.confirming),
@@ -796,6 +797,7 @@ class AgentRunner(
                 } else {
                     null
                 },
+                onRunFinished = { blocked -> AppGraph.agenticCenter.finish(blocked) },
             )
             steps = st.runSteps
             steering = queue

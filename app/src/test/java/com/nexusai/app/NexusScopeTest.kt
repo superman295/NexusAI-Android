@@ -30,7 +30,7 @@ class NexusScopeTest {
         val registry = File("src/main/java/com/nexusai/agent/ToolRegistry.kt").readText()
         assertTrue("screen tools are offered so optional accessibility can work", registry.contains("d.screen"))
         assertFalse("legacy visual-control modules stay out of the single-model registry", registry.contains("ControlsModule"))
-        assertFalse(registry.contains("PhoneModule("))
+        assertTrue("phone data tools stay in the single-model registry", registry.contains("PhoneModule("))
         assertTrue(registry.contains("ReplyModule"))
         assertTrue(registry.contains("ConnectorModule"))
     }
@@ -48,6 +48,22 @@ class NexusScopeTest {
         assertTrue(config.contains("canPerformGestures=\"true\""))
         assertTrue(config.contains("canRetrieveWindowContent=\"true\""))
     }
+    @Test
+    fun universalAgenticLoopAndMeetingFollowupAreWired() {
+        val loop = File("src/main/java/com/nexusai/agent/AgentLoop.kt").readText()
+        val runner = File("src/main/java/com/nexusai/app/AgentRunner.kt").readText()
+        val center = File("src/main/java/com/nexusai/app/AgenticCenter.kt").readText()
+        val proactive = File("src/main/java/com/nexusai/proactive/ProactiveEngine.kt").readText()
+        assertTrue(center.contains("successCriteria"))
+        assertTrue(center.contains("reviewNotes"))
+        assertTrue(loop.contains("REVIEW_REQUIRED"))
+        assertTrue(loop.contains("lastReviewAtActionCount"))
+        assertTrue(runner.contains("AgenticCognitionModule"))
+        assertTrue(runner.contains("onRunFinished"))
+        assertTrue(proactive.contains("meetingFollowup"))
+        assertTrue(proactive.contains("NudgeKind.MEETING"))
+    }
+
     @Test
     fun reasoningControlIsRealPerModelAndInternallyInspectable() {
         val settings = File("src/main/java/com/nexusai/app/SettingsStore.kt").readText()

@@ -125,3 +125,14 @@ Final 3.0.0 validation: 1,347 unit tests passed (0 failures/errors, 1 skipped); 
 - A Central NEXUS foi reorganizada para começar em “Comece aqui” e explicar cada seção/aba em linguagem simples.
 - Recursos de widgets receberam strings completas em português para evitar traduções ausentes e melhorar a experiência em pt-BR.
 - Validação completa e limitações constam em `docs/VALIDATION_NEXUS_5_0_2.md`.
+
+
+## 2026-12-03 — NEXUS AI 5.2.0 capacidade agentica universal
+
+- Adicionado estado durável Plan-Execute-Review independente de provedor, com objetivo, critérios de sucesso, etapas, evidências, fase e notas de revisão.
+- Adicionadas ferramentas internas `agent_plan`, `agent_step`, `agent_review` e `agent_status` para qualquer modelo conectado.
+- O loop do agente passou a bloquear finalização após múltiplas ações quando não houve revisão posterior à última ação; o modelo deve revisar evidências ou explicar bloqueio concreto.
+- Ferramentas nativas de dados do telefone foram restauradas ao registro principal, separadas do controle visual opcional por acessibilidade.
+- O sistema proativo passou a monitorar reuniões do calendário que acabaram de terminar e oferecer follow-up autorizado com decisões, ações, responsáveis e prazos.
+- A Central NEXUS passou a exibir plano agentico, progresso, critérios, evidências e revisão em português.
+- Documentação: `docs/AGENTIC_OPERATIONS.md` e `docs/VALIDATION_NEXUS_5_2.md`.

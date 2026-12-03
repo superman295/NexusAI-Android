@@ -14,6 +14,7 @@ internal object ToolRegistry {
             MemoryModule(d.memory, d.gate) { d.historyTainted || d.runTainted() },
             RoutineModule(d.routines),
             PlanModule(),
+            PhoneModule(d.phone, d.device, gate = d.confirming, tainted = d.runTainted, historyTainted = d.historyTainted, asks = d.gate, userAskedCall = d.userAskedCall, userAskedAlarm = d.userAskedAlarm, userAskedTimer = d.userAskedTimer),
             d.screen,
             ReplyModule { null },
             ConnectorModule(d.connectors, d.confirming),

@@ -62,7 +62,7 @@ class RoutineSystem private constructor(private val app: Context) : RoutineHost 
         if (!source.canRead()) return@UpcomingEvents null
         val zone = ZoneId.systemDefault()
         source.events(LocalDateTime.ofInstant(Instant.ofEpochMilli(from), zone), LocalDateTime.ofInstant(Instant.ofEpochMilli(to), zone)).map {
-            UpcomingEvent(it.title, it.start.atZone(zone).toInstant().toEpochMilli(), it.location, it.allDay)
+            UpcomingEvent(it.title, it.start.atZone(zone).toInstant().toEpochMilli(), it.location, it.allDay, it.end.atZone(zone).toInstant().toEpochMilli())
         }
     }
 

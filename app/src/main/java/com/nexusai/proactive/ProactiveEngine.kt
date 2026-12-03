@@ -41,7 +41,7 @@ object ProactiveEngine {
 
     /** Who wins when the day's cap is near: time-critical first. */
     private val PRIORITY = listOf(
-        NudgeKind.LEAVE, NudgeKind.UNUSUAL_PAYMENT, NudgeKind.REPLY, NudgeKind.TODO,
+        NudgeKind.LEAVE, NudgeKind.MEETING, NudgeKind.UNUSUAL_PAYMENT, NudgeKind.REPLY, NudgeKind.TODO,
         NudgeKind.ANNIVERSARY, NudgeKind.BRIEFING, NudgeKind.DELIVERY, NudgeKind.ROUTINE,
     )
 
@@ -60,7 +60,7 @@ object ProactiveEngine {
     }
 
     /** Kinds whose time matters to the minute: their check alarm is exact (RoutineScheduler.setProactive). */
-    val EXACT_KINDS = setOf(NudgeKind.LEAVE, NudgeKind.BRIEFING)
+    val EXACT_KINDS = setOf(NudgeKind.LEAVE, NudgeKind.MEETING, NudgeKind.BRIEFING)
 
     /** How far ahead an [EXACT_KINDS] nudge takes over the alarm, so a late inexact poll cannot skip past it. */
     const val EXACT_WINDOW_MS = 2 * CHECK_EVERY_MS
@@ -147,6 +147,7 @@ object ProactiveEngine {
     fun candidates(now: ZonedDateTime, sources: NudgeSources, settings: NudgeSettings): List<Nudge> = buildList {
         addAll(briefing(now, sources, settings))
         addAll(leave(now, sources))
+        addAll(meetingFollowup(now, sources))
         addAll(reply(now, sources))
         addAll(anniversary(now, sources, settings))
         addAll(delivery(now, sources))
@@ -172,6 +173,38 @@ object ProactiveEngine {
             if (replies > 0) add(NudgeAction.prompt(tr("See replies", "답장 보기"), BriefingText.REPLY_PROMPT))
         }
         return listOf(Nudge(NudgeKind.BRIEFING, BriefingText.TITLE, body, actions, at, at + 3 * HOUR_MS + 30 * 60_000L, "briefing:$day"))
+    }
+
+    /** A meeting that ended in the recent past: check whether it happened, then offer notes/actions instead of assuming attendance. */
+    private fun meetingFollowup(now: ZonedDateTime, s: NudgeSources): List<Nudge> {
+        val nowMs = ms(now)
+        return s.events.mapNotNull { e ->
+            if (e.allDay || e.endsAt > nowMs || nowMs - e.endsAt > 2 * HOUR_MS) return@mapNotNull null
+            val title = e.title.trim().take(42)
+            Nudge(
+                NudgeKind.MEETING,
+                tr("Did \"$title\" happen?", "\"$title\" 회의가 진행됐나요?", "A reunião \"$title\" aconteceu?"),
+                tr(
+                    "It ended at ${hm(e.endsAt, now.zone)}. I can summarize decisions, tasks and follow-ups.",
+                    "${hm(e.endsAt, now.zone)}에 끝났어요. 결정 사항, 할 일과 후속 조치를 정리할 수 있어요.",
+                    "Terminou às ${hm(e.endsAt, now.zone)}. Posso resumir decisões, tarefas e próximos passos.",
+                ),
+                listOf(
+                    NudgeAction.prompt(
+                        tr("Summarize follow-up", "후속 조치 정리", "Resumir próximos passos"),
+                        tr(
+                            "Check the calendar meeting titled $title that ended at ${hm(e.endsAt, now.zone)}. Ask concise clarification only if needed, then create a follow-up summary with decisions, action items, owners and deadlines.",
+                            "${hm(e.endsAt, now.zone)}에 끝난 $title 회의를 확인해. 필요한 경우에만 짧게 물어보고, 결정 사항·실행 항목·담당자·기한을 정리해줘.",
+                            "Verifique a reunião do calendário chamada $title que terminou às ${hm(e.endsAt, now.zone)}. Pergunte só o essencial se necessário e crie um resumo com decisões, ações, responsáveis e prazos.",
+                        ),
+                    ),
+                    NudgeAction.later(),
+                ),
+                dueAt = e.endsAt + 5 * 60_000L,
+                expiresAt = e.endsAt + 2 * HOUR_MS,
+                dedupeKey = "meeting:${e.startsAt}:${e.title.hashCode()}",
+            )
+        }
     }
 
     private fun leave(now: ZonedDateTime, s: NudgeSources): List<Nudge> = s.events.mapNotNull { e ->

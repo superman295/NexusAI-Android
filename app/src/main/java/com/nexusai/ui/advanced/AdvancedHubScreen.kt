@@ -165,6 +165,7 @@ private data class HubFeature(
 
 private val HUB_FEATURES = listOf(
     HubFeature(HubSection.SETTINGS, HubTab.STATUS, "Status diagnostics execution mode API usage", "Status diagnóstico modo de execução consumo de API", "connected permissions errors test repair model cost"),
+    HubFeature(HubSection.SETTINGS, HubTab.STATUS, "Agentic plan execution evidence review", "Plano agentico execução evidências revisão", "objective success criteria steps verify reflect autonomous universal model"),
     HubFeature(HubSection.SETTINGS, HubTab.SETUP, "Automatic setup assistant", "Assistente automático de configuração", "termux github mcp api permissions"),
     HubFeature(HubSection.PROJECTS, HubTab.PROJECTS, "Projects checkpoints coding plans", "Projetos checkpoints planos de código", "analyze build test verify minecraft"),
     HubFeature(HubSection.PROJECTS, HubTab.IDE, "Static project security audit", "Auditoria estática de segurança do projeto", "hardcoded secrets shell eval weak crypto http exported permissions scan"),
@@ -323,6 +324,7 @@ private fun StatusTab() {
     val accessibilityVisualControl by AppGraph.settings.accessibilityVisualControlEnabled.collectAsState(initial = false)
     val tokenPanel by com.nexusai.model.TokenBudgetManager.panel.collectAsState()
     val reasoningDiag by com.nexusai.app.ReasoningDiagnosticsCenter.latest.collectAsState()
+    val agenticPlan by AppGraph.agenticCenter.plan.collectAsState()
     val context = LocalContext.current
     var itpmInput by remember { mutableStateOf("") }
     var tpmInput by remember { mutableStateOf("") }
@@ -518,6 +520,34 @@ private fun StatusTab() {
                             }
                         },
                     ) { Text(hubTr(if (refreshing) "Refreshing..." else "Run diagnostics", if (refreshing) "Atualizando..." else "Executar diagnóstico")) }
+                }
+            }
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(hubTr("Agentic plan · execute · review", "Plano agentico · executar · revisar"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    val plan = agenticPlan
+                    if (plan == null) {
+                        Text(hubTr("No structured plan is active. When a task is complex, the agent creates a durable objective, criteria, steps, evidence and review here.", "Nenhum plano estruturado ativo. Em tarefas complexas, o agente cria objetivo, critérios, etapas, evidências e revisão duráveis aqui."), style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        DiagnosticLine(hubTr("Phase", "Fase"), plan.phase.name.lowercase())
+                        DiagnosticLine(hubTr("Progress", "Progresso"), "${plan.doneCount}/${plan.steps.size}")
+                        Text(plan.objective, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        if (plan.successCriteria.isNotEmpty()) {
+                            Text(hubTr("Success criteria", "Critérios de sucesso"), style = MaterialTheme.typography.labelLarge)
+                            plan.successCriteria.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
+                        }
+                        Text(hubTr("Steps and evidence", "Etapas e evidências"), style = MaterialTheme.typography.labelLarge)
+                        plan.steps.take(8).forEach { step ->
+                            Text("• ${step.status.name.lowercase()} — ${step.text}", style = MaterialTheme.typography.bodySmall)
+                            if (step.evidence.isNotBlank()) Text("  ${hubTr("evidence", "evidência")}: ${step.evidence}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (plan.reviewNotes.isNotEmpty()) {
+                            Text(hubTr("Latest review", "Revisão mais recente"), style = MaterialTheme.typography.labelLarge)
+                            Text(plan.reviewNotes.last(), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                 }
             }
         }

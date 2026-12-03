@@ -267,8 +267,9 @@ class ProactiveSystem private constructor(private val app: Context) {
         if (!source.canRead()) return emptyList()
         val zone = now.zone
         return try {
-            source.events(now.toLocalDateTime(), now.toLocalDateTime().plusHours(EVENT_HOURS)).map {
-                UpcomingEvent(it.title, it.start.atZone(if (it.allDay) java.time.ZoneOffset.UTC else zone).toInstant().toEpochMilli(), it.location, it.allDay)
+            source.events(now.toLocalDateTime().minusHours(3), now.toLocalDateTime().plusHours(EVENT_HOURS)).map {
+                val z = if (it.allDay) java.time.ZoneOffset.UTC else zone
+                UpcomingEvent(it.title, it.start.atZone(z).toInstant().toEpochMilli(), it.location, it.allDay, it.end.atZone(z).toInstant().toEpochMilli())
             }
         } catch (e: Exception) {
             emptyList()

@@ -243,6 +243,20 @@ class ProactiveEngineTest {
         assertTrue(ProactiveEngine.needsTravel(ms(at(2, 12, 30)), listOf(event)).isEmpty())
     }
 
+
+    @Test
+    fun meetingFollowupAfterCalendarMeetingEnds() {
+        val start = at(2, 14)
+        val end = at(2, 15)
+        val event = UpcomingEvent("Reunião de projeto", ms(start), null, endsAt = ms(end))
+        val sources = NudgeSources(events = listOf(event))
+        assertTrue(ProactiveEngine.plan(at(2, 15, 4), sources, settings, emptyList()).none { it.kind == NudgeKind.MEETING })
+        val n = ProactiveEngine.plan(at(2, 15, 5), sources, settings, emptyList()).single { it.kind == NudgeKind.MEETING }
+        assertTrue(n.actions.first().prompt!!.contains("Reunião de projeto"))
+        assertEquals("meeting:${ms(start)}:${event.title.hashCode()}", n.dedupeKey)
+        assertTrue(ProactiveEngine.plan(at(2, 17, 1), sources, settings, emptyList()).none { it.kind == NudgeKind.MEETING })
+    }
+
     @Test
     fun todoOnItsDueMorning() {
         val said = at(1, 20)

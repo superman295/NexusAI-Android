@@ -168,6 +168,10 @@ object AppGraph {
     lateinit var creativeStudio: com.nexusai.studio.CreativeStudioEngine
         private set
 
+    /** Durable structured Plan-Execute-Review state shared by every connected model. */
+    lateinit var agenticCenter: AgenticCenter
+        private set
+
     /** Secret-redacted security & action audit log. */
     lateinit var audit: AuditLogStore
         private set
@@ -281,6 +285,8 @@ object AppGraph {
         webhookStore = OutboundWebhookStore(File(advDir, "outbound_webhooks.json"))
         webhookDispatcher = OutboundWebhookDispatcher(webhookStore, scope, File(advDir, "outbound_webhook_queue.json")).also { it.resume() }
         audit = AuditLogStore(File(advDir, "audit_log.json"))
+        agenticCenter = AgenticCenter(File(advDir, "agentic_plan.json"))
+        scope.launch { runCatching { agenticCenter.load() } }
         persistentObjectives = PersistentAgentStore(File(advDir, "persistent_agent_objectives.json"))
         persistentAgent = PersistentAgentEngine(persistentObjectives, backgroundTasks, scopedMemory, audit)
         externalEventMonitors = com.nexusai.persistent.ExternalEventMonitorStore(File(advDir, "external_event_monitors.json"), settings)

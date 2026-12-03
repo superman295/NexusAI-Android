@@ -30,7 +30,7 @@ object TodayLoader {
             if (!calendar.canRead()) return@safe null
             val start = now.toLocalDateTime()
             calendar.events(start, now.toLocalDate().plusDays(1).atStartOfDay()).map {
-                UpcomingEvent(it.title, it.start.atZone(if (it.allDay) ZoneOffset.UTC else now.zone).toInstant().toEpochMilli(), it.location, it.allDay)
+                UpcomingEvent(it.title, it.start.atZone(if (it.allDay) ZoneOffset.UTC else now.zone).toInstant().toEpochMilli(), it.location, it.allDay, it.end.atZone(if (it.allDay) ZoneOffset.UTC else now.zone).toInstant().toEpochMilli())
             }
         }.orEmpty()
         TodaySources(
