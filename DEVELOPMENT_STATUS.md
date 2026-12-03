@@ -100,3 +100,14 @@ Final 3.0.0 validation: 1,347 unit tests passed (0 failures/errors, 1 skipped); 
 - Adicionada integração Vertex AI por endpoint oficial OpenAI-compatible, service-account JSON criptografado, JWT bearer RS256 e renovação OAuth.
 - Documentada matriz de capacidades/cobrança em `docs/PROVIDER_INTEGRATIONS.md` e validação/limitações em `docs/VALIDATION_NEXUS_4_1.md`.
 - Testes de unidade e build release executados; resultados finais constam na release 4.1.0.
+
+## 2026-12-03 — NEXUS AI 5.0.2 acessibilidade opcional e interface simplificada
+
+- O controle visual voltou como função opcional: serviço de acessibilidade declarado oficialmente, não exportado, com configuração própria e impossibilidade de o app conceder a permissão a si mesmo.
+- Há um interruptor interno separado para decidir se a IA pode usar controle visual. Padrão: desligado. Quando desligado, ferramentas de leitura de tela, screenshot, toque, digitação, rolagem e controle visual não são enviadas ao modelo.
+- O grupo manual “Controle do celular” continua sendo uma trava adicional.
+- Termux agora faz preflight antes de executar comandos e diferencia ferramenta indisponível, permissão negada e resultado não verificado.
+- Auditoria passou a exibir horário legível.
+- A Central NEXUS foi reorganizada para começar em “Comece aqui” e explicar cada seção/aba em linguagem simples.
+- Recursos de widgets receberam strings completas em português para evitar traduções ausentes e melhorar a experiência em pt-BR.
+- Validação completa e limitações constam em `docs/VALIDATION_NEXUS_5_0_2.md`.

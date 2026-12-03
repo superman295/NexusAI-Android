@@ -61,6 +61,8 @@ import com.nexusai.remote.RemoteServerStore
 import com.nexusai.remote.RemoteSshSupport
 import com.nexusai.termux.TermuxCommandRequest
 import com.nexusai.termux.TermuxStatus
+import com.nexusai.ui.settings.PermissionKey
+import com.nexusai.ui.settings.Permissions
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.File
@@ -85,15 +87,57 @@ private enum class HubTab(val en: String, val pt: String) {
 }
 
 
-private enum class HubSection(val en: String, val pt: String, val tabs: List<HubTab>) {
-    PROJECTS("Projects", "Projetos", listOf(HubTab.PROJECTS, HubTab.IDE, HubTab.GITHUB)),
-    AUTOMATIONS("Automations", "Automações", listOf(HubTab.TERMUX, HubTab.REMOTE, HubTab.BACKGROUND, HubTab.PERSISTENT)),
-    CONNECTIONS("Connections", "Conexões", listOf(HubTab.SETUP, HubTab.PLUGINS, HubTab.API)),
-    MEMORY("Memory", "Memória", listOf(HubTab.MEMORY)),
-    SETTINGS("Settings", "Configurações", listOf(HubTab.STATUS, HubTab.SECURITY)),
+private enum class HubSection(val en: String, val pt: String, val descEn: String, val descPt: String, val tabs: List<HubTab>) {
+    SETTINGS(
+        "Start here", "Comece aqui",
+        "Overall health, diagnostics, accessibility control, security and audit history.",
+        "Saúde geral, diagnósticos, controle visual por acessibilidade, segurança e histórico de auditoria.",
+        listOf(HubTab.STATUS, HubTab.SECURITY),
+    ),
+    CONNECTIONS(
+        "Accounts & connections", "Contas e conexões",
+        "Connect AI providers, Google/GitHub/MCP, plugins, extensions and the local API.",
+        "Conecte provedores de IA, Google/GitHub/MCP, plugins, extensões e a API local.",
+        listOf(HubTab.SETUP, HubTab.PLUGINS, HubTab.API),
+    ),
+    AUTOMATIONS(
+        "Automation & tasks", "Automação e tarefas",
+        "Run Termux commands, remote workers, persistent objectives and background jobs.",
+        "Execute comandos Termux, workers remotos, objetivos persistentes e tarefas em segundo plano.",
+        listOf(HubTab.TERMUX, HubTab.REMOTE, HubTab.BACKGROUND, HubTab.PERSISTENT),
+    ),
+    PROJECTS(
+        "Projects & code", "Projetos e código",
+        "Create, inspect, edit, test and build software projects with GitHub support.",
+        "Crie, inspecione, edite, teste e compile projetos de software com suporte ao GitHub.",
+        listOf(HubTab.PROJECTS, HubTab.IDE, HubTab.GITHUB),
+    ),
+    MEMORY(
+        "Memory", "Memória",
+        "See, search, edit, export and delete what NEXUS is allowed to remember.",
+        "Veja, pesquise, edite, exporte e apague o que o NEXUS pode lembrar.",
+        listOf(HubTab.MEMORY),
+    ),
     ;
 
     fun label(): String = hubTr(en, pt)
+    fun description(): String = hubTr(descEn, descPt)
+}
+
+private fun tabPurpose(tab: HubTab): String = when (tab) {
+    HubTab.STATUS -> hubTr("Check what is working, run diagnostics and control optional accessibility visual control.", "Veja o que está funcionando, execute diagnósticos e controle a acessibilidade visual opcional.")
+    HubTab.SECURITY -> hubTr("Review blocked/allowed actions, encrypted credential protections and audit history.", "Revise ações permitidas/bloqueadas, proteção de credenciais e histórico de auditoria.")
+    HubTab.SETUP -> hubTr("Connect accounts and permissions needed by the AI and integrations.", "Conecte contas e permissões necessárias para a IA e integrações.")
+    HubTab.PLUGINS -> hubTr("Install, enable, test and remove extensions without rebuilding the app.", "Instale, ative, teste e remova extensões sem recompilar o app.")
+    HubTab.API -> hubTr("Control local API and webhook access for authorized external automation.", "Controle a API local e webhooks para automações externas autorizadas.")
+    HubTab.TERMUX -> hubTr("Run terminal commands, inspect logs and manage long processes.", "Execute comandos de terminal, veja logs e gerencie processos longos.")
+    HubTab.REMOTE -> hubTr("Configure SSH workers that can continue compatible shell jobs remotely.", "Configure workers SSH que podem continuar jobs shell compatíveis remotamente.")
+    HubTab.BACKGROUND -> hubTr("Queue, pause, resume and cancel durable background tasks.", "Enfileire, pause, retome e cancele tarefas duráveis em segundo plano.")
+    HubTab.PERSISTENT -> hubTr("Create supervised long-term objectives awakened by schedules and events.", "Crie objetivos supervisionados de longo prazo despertados por agendas e eventos.")
+    HubTab.PROJECTS -> hubTr("Open project workspaces, plans, checkpoints and validation flows.", "Abra workspaces de projetos, planos, checkpoints e validação.")
+    HubTab.IDE -> hubTr("Edit code, inspect symbols, validate syntax and audit project security.", "Edite código, inspecione símbolos, valide sintaxe e audite segurança do projeto.")
+    HubTab.GITHUB -> hubTr("Connect repositories, branches, commits, pull requests and Actions.", "Conecte repositórios, branches, commits, pull requests e Actions.")
+    HubTab.MEMORY -> hubTr("Control exactly what the AI remembers, by scope, with edit/delete/export.", "Controle exatamente o que a IA lembra, por escopo, com edição/exclusão/exportação.")
 }
 
 private fun hubTr(en: String, pt: String): String = tr(en, en, pt)
@@ -202,6 +246,15 @@ fun AdvancedHubScreen(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                 singleLine = true,
             )
+            if (featureQuery.isBlank()) {
+                Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(section.label(), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text(section.description(), style = MaterialTheme.typography.bodySmall)
+                        Text(tabPurpose(tabs[tabIndex]), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
             if (featureQuery.isNotBlank()) {
                 val q = featureQuery.trim()
                 val matches = HUB_FEATURES.filter { f ->
@@ -263,7 +316,12 @@ private fun StatusTab() {
     val modelFallback by AppGraph.settings.modelFallback.collectAsState(initial = false)
     val economyMode by AppGraph.settings.economyMode.collectAsState(initial = false)
     val appLanguage by AppGraph.settings.appLanguage.collectAsState(initial = "auto")
+    val featureManual by AppGraph.settings.featureManualMode.collectAsState(initial = false)
+    val disabledFeatureGroups by AppGraph.settings.disabledFeatureGroups.collectAsState(initial = emptySet())
+    val accessibilityConnected by NexusAIAccessibilityService.connected.collectAsState()
+    val accessibilityVisualControl by AppGraph.settings.accessibilityVisualControlEnabled.collectAsState(initial = false)
     val tokenPanel by com.nexusai.model.TokenBudgetManager.panel.collectAsState()
+    val context = LocalContext.current
     var itpmInput by remember { mutableStateOf("") }
     var tpmInput by remember { mutableStateOf("") }
     var rpmInput by remember { mutableStateOf("") }
@@ -471,6 +529,7 @@ private fun StatusTab() {
                             "instalado=${it.termuxInstalled}, RUN_COMMAND=${it.runCommandPermissionGranted}, ponte=${it.httpBridgeReachable}",
                         )
                     } ?: hubTr("unavailable", "indisponível"))
+                    DiagnosticLine(hubTr("Accessibility service", "Serviço de acessibilidade"), if (accessibilityConnected) hubTr("connected", "conectado") else hubTr("not connected/optional", "não conectado/opcional"))
                     DiagnosticLine(hubTr("GitHub token", "Token do GitHub"), githubReady?.let { if (it) hubTr("saved encrypted", "salvo criptografado") else hubTr("missing", "ausente") } ?: "...")
                     DiagnosticLine(hubTr("MCP servers", "Servidores MCP"), hubTr("${servers.size} configured (${servers.count { it.enabled }} enabled)", "${servers.size} configurados (${servers.count { it.enabled }} ativos)"))
                     DiagnosticLine(hubTr("Google connector", "Conector Google"), if (google?.connected == true) hubTr("connected", "conectado") else hubTr("not connected", "não conectado"))
@@ -488,6 +547,37 @@ private fun StatusTab() {
                         Text(hubTr("API consumption history", "Histórico de consumo de APIs"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         Text(usageSummary, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
                     }
+                }
+            }
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(hubTr("Optional accessibility control", "Controle visual opcional por acessibilidade"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    val systemEnabled = Permissions.status(context, PermissionKey.ACCESSIBILITY).granted
+                    val manualDeviceBlocked = featureManual && "device" in disabledFeatureGroups
+                    val aiVisualEnabled = accessibilityVisualControl && !manualDeviceBlocked
+                    DiagnosticLine(hubTr("Android service", "Serviço Android"), if (systemEnabled) hubTr("enabled/authorized", "ativado/autorizado") else hubTr("off", "desativado"))
+                    DiagnosticLine(hubTr("Live connection", "Conexão ativa"), if (accessibilityConnected) hubTr("connected", "conectado") else hubTr("not connected", "não conectado"))
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(hubTr("Allow NEXUS AI visual control", "Permitir controle visual pela IA"), style = MaterialTheme.typography.bodyMedium)
+                            Text(hubTr("When off, screen reading, taps, typing, scrolling and visual verification are blocked for the agent. Android still requires you to enable the service manually.", "Quando desligado, leitura de tela, toques, digitação, rolagem e verificação visual ficam bloqueados para o agente. O Android ainda exige ativação manual do serviço."), style = MaterialTheme.typography.bodySmall)
+                        }
+                        Switch(checked = aiVisualEnabled, onCheckedChange = { enabled ->
+                            scope.launch {
+                                AppGraph.settings.setAccessibilityVisualControlEnabled(enabled)
+                                AppGraph.audit.record("ACCESSIBILITY", "visual_control_toggle", "enabled=$enabled", allowed = true)
+                            }
+                        })
+                    }
+                    if (manualDeviceBlocked) {
+                        Text(hubTr("The Phone control group is also disabled in AI Functions; enable it there after turning this on.", "O grupo Controle do celular também está desativado em Funções da IA; ative-o lá depois de ligar esta opção."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
+                    OutlinedButton(onClick = { Permissions.open(context, PermissionKey.ACCESSIBILITY) }) {
+                        Text(hubTr("Open Android accessibility settings", "Abrir configurações de acessibilidade"))
+                    }
+                    Text(hubTr("Security: NEXUS cannot grant this permission to itself. Sensitive actions still require confirmation, and secure screens may block reading/capture.", "Segurança: o NEXUS não concede essa permissão a si mesmo. Ações sensíveis continuam exigindo confirmação, e telas seguras podem bloquear leitura/captura."), style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -1135,6 +1225,11 @@ private fun SecurityTab() {
         items(events) { ev ->
             Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                 Text("[${ev.category}] ${ev.action} (${if (ev.allowed) "OK" else hubTr("BLOCKED", "BLOQUEADO")})", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    java.text.SimpleDateFormat("dd/MM HH:mm:ss", java.util.Locale.US).format(java.util.Date(ev.timestampMs)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Text(ev.detail, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
                 HorizontalDivider(modifier = Modifier.padding(top = 6.dp))
             }

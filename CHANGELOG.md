@@ -1,5 +1,17 @@
 # Changelog — NEXUS AI
 
+## [5.0.2] - 2026-12-03
+
+### Optional accessibility, reliable diagnostics and simpler interface
+- Restored visual device control as an explicit optional accessibility feature: the service is declared with the official Android accessibility permission/config, is not exported, and cannot enable itself.
+- Added a dedicated user switch for whether NEXUS AI may use visual control. It is off by default; when off, screen reading, screenshots, taps, typing, scrolling and related device-control tools are not sent to the model.
+- Added an accessibility status/control card in Start here → Status with live service state, Android settings shortcut and warnings about secure screens/sensitive confirmations.
+- Re-registered the existing screen tools in the single-model registry so visual control works when both the Android service and the in-app opt-in are enabled; the separate Phone control feature group remains an additional user-controlled hard block.
+- Added Termux preflight checks before executing commands, returning specific permission/tool-unavailable/not-verified diagnostics instead of ambiguous failures.
+- Audit history now shows human-readable timestamps.
+- Reorganized the Advanced Hub into clearer sections: Start here, Accounts & connections, Automation & tasks, Projects & code and Memory. Each section/tab now displays a concise explanation of what it does.
+- Updated accessibility description translations, including Brazilian Portuguese.
+
 ## [5.0.1] - 2026-12-03
 
 ### Continuity, security and update reliability
