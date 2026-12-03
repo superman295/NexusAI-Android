@@ -56,10 +56,10 @@ class ChatCompletionsClient(
         tools: List<ToolSpec>,
         onTextDelta: (String) -> Unit,
     ): ModelTurn {
-        var effort = options.effort.takeIf { effortKey() !in noEffort }
+        var effort = options.effort.takeIf { it.isNotBlank() && effortKey() !in noEffort && (effortKey() + "|" + it) !in rejectedEffortValues }
         while (true) {
             try {
-                return send(body(instructions, input, tools, effort), onTextDelta)
+                return send(body(instructions, input, tools, effort), onTextDelta).copy(sentEffort = effort.orEmpty())
             } catch (e: ModelException) {
                 // Some compatible/local servers accept chat completions but not SSE streaming. Learn that once
                 // per endpoint+model and transparently retry as a non-streaming request instead of failing the run.
@@ -69,8 +69,13 @@ class ChatCompletionsClient(
                 }
                 // Some models take no reasoning_effort: drop it for the rest of the session and try again.
                 if (e.status != 400 || effort == null || !rejectsEffort(e.message)) throw e
-                noEffort += effortKey()
-                effort = null
+                if (effortFieldUnsupported(e.message)) {
+                    noEffort += effortKey()
+                    effort = null
+                } else {
+                    rejectedEffortValues += effortKey() + "|" + effort
+                    effort = lowerEffort(effort)
+                }
             }
         }
     }
@@ -162,6 +167,18 @@ class ChatCompletionsClient(
             put("description", description)
             put("parameters", parameters)
         })
+    }
+
+    private fun effortFieldUnsupported(message: String?): Boolean {
+        val m = message?.lowercase() ?: return false
+        return m.contains("unknown parameter") || m.contains("unrecognized parameter") || m.contains("extra fields") || m.contains("not permitted")
+    }
+
+    private fun lowerEffort(current: String): String? {
+        val order = listOf("max", "xhigh", "high", "medium", "low", "minimal", "none")
+        val idx = order.indexOf(current)
+        if (idx < 0) return null
+        return order.drop(idx + 1).firstOrNull { (effortKey() + "|" + it) !in rejectedEffortValues }
     }
 
     private fun effortKey() = endpoint.baseUrl + "|" + options.model
@@ -264,6 +281,7 @@ class ChatCompletionsClient(
         private var hasText = false
         private val calls = sortedMapOf<Int, PartialCall>()
         private var usage: Usage? = null
+        private var responseModel: String? = null
         val startedNs = System.nanoTime()
         var firstByteNs = 0L
         private var firstOutputNs = 0L
@@ -278,6 +296,7 @@ class ChatCompletionsClient(
             }
             val obj = runCatching { json.parseToJsonElement(data).jsonObject }.getOrNull() ?: return false
             (obj["error"] as? JsonObject)?.let { throw ModelException(null, it.string("message") ?: data.take(ERROR_BODY_LIMIT)) }
+            obj.string("model")?.let { responseModel = it }
             (obj["usage"] as? JsonObject)?.let { u ->
                 val inTok = u.int("prompt_tokens")
                 val outTok = u.int("completion_tokens")
@@ -334,7 +353,7 @@ class ChatCompletionsClient(
             }
             return ModelTurn(
                 if (hasText) text.toString() else null, out, usage,
-                firstByteMs = ms(firstByteNs), firstOutputMs = ms(firstOutputNs),
+                firstByteMs = ms(firstByteNs), firstOutputMs = ms(firstOutputNs), responseModel = responseModel,
             )
         }
     }
@@ -355,6 +374,7 @@ class ChatCompletionsClient(
 
         /** baseUrl|model pairs that rejected reasoning_effort; it is not sent to them again this session. */
         private val noEffort: MutableSet<String> = ConcurrentHashMap.newKeySet()
+        private val rejectedEffortValues: MutableSet<String> = ConcurrentHashMap.newKeySet()
         private val noStreaming: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
         /** The ids a [Endpoint] lists at `GET models`, "models/" prefix removed. Blocking. */

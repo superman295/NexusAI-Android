@@ -210,6 +210,15 @@ class OpenAiResponsesClientTest {
         assertEquals("false", body["store"]!!.jsonPrimitive.content)
     }
 
+    @Test fun extendedOpenAiEffortIsSentVerbatimAndBlankIsOmitted() = runBlocking {
+        server.enqueue(ok())
+        client(effort = "max").next("i", emptyList(), emptyList())
+        assertEquals("max", bodyOf(server.takeRequest())["reasoning"]!!.jsonObject["effort"]!!.jsonPrimitive.content)
+        server.enqueue(ok())
+        client(effort = "").next("i", emptyList(), emptyList())
+        assertFalse(bodyOf(server.takeRequest()).containsKey("reasoning"))
+    }
+
     @Test fun streamEndingWithoutCompletedIsIoError() = runBlocking {
         server.enqueue(sse("response.output_text.delta" to """{"type":"response.output_text.delta","delta":"x"}"""))
         try {
@@ -496,20 +505,31 @@ class OpenAiResponsesClientTest {
         assertFalse(bodyOf(server.takeRequest()).containsKey("include"))
     }
 
-    @Test fun aBadRequestThatOnlyMentionsReasoningKeepsReasoningCarry() = runBlocking {
+    @Test fun rejectedEffortFallsBackToALowerRealLevelWithoutDroppingReasoningCarry() = runBlocking {
         server.enqueue(MockResponse().setResponseCode(400).setBody("""{"error":{"message":"Unsupported value: 'reasoning.effort' does not support 'minimal'","param":"reasoning.effort"}}"""))
         server.enqueue(ok())
+        server.enqueue(ok())
         val a = auth("/rs2/")
-        try {
-            optionsClient(ModelOptions("m-effort", false, "minimal"), a).next("i", emptyList(), emptyList())
-            fail("expected ModelException")
-        } catch (e: ModelException) {
-            assertEquals(400, e.status)
-        }
-        assertEquals(1, server.requestCount)
-        server.takeRequest()
+        val fallbackTurn = optionsClient(ModelOptions("m-effort", false, "minimal"), a).next("i", emptyList(), emptyList())
+        assertEquals("none", fallbackTurn.sentEffort)
+        assertEquals(2, server.requestCount)
+        val first = bodyOf(server.takeRequest())
+        val second = bodyOf(server.takeRequest())
+        assertEquals("minimal", first["reasoning"]!!.jsonObject["effort"]!!.jsonPrimitive.content)
+        assertEquals("none", second["reasoning"]!!.jsonObject["effort"]!!.jsonPrimitive.content)
         optionsClient(ModelOptions("m-effort", false, "low"), a).next("i", emptyList(), emptyList())
         assertTrue(bodyOf(server.takeRequest()).containsKey("include"))
+    }
+
+
+    @Test fun unsupportedReasoningParameterIsOmittedAndReportedAsNotSent() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(400).setBody("""{"error":{"message":"Unsupported parameter: reasoning.effort","param":"reasoning.effort","code":"subscription_sharing_unsupported_capability"}}"""))
+        server.enqueue(ok())
+        val turn = optionsClient(ModelOptions("m-no-effort-field", false, "high"), auth("/rs-no-effort/")).next("i", emptyList(), emptyList())
+        assertEquals("", turn.sentEffort)
+        assertEquals(2, server.requestCount)
+        assertTrue(bodyOf(server.takeRequest()).containsKey("reasoning"))
+        assertFalse(bodyOf(server.takeRequest()).containsKey("reasoning"))
     }
 
     @Test fun reasoningCarryIsNotDroppedWhenTheRetryFailsToo() = runBlocking {

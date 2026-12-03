@@ -9,10 +9,11 @@ data class ModelCapabilityProfile(
     val contextTokens: Int,
     val maxTools: Int,
     val notes: String,
+    val reasoningCapability: ReasoningCapability? = null,
 )
 
 object ModelCapabilityAdapter {
-    fun profile(mode: AuthMode, model: String): ModelCapabilityProfile {
+    private fun baseProfile(mode: AuthMode, model: String): ModelCapabilityProfile {
         val id = model.lowercase()
         return when (mode) {
             AuthMode.CHATGPT, AuthMode.API_KEY -> ModelCapabilityProfile(
@@ -46,16 +47,24 @@ object ModelCapabilityAdapter {
         }
     }
 
+    fun profile(mode: AuthMode, model: String, endpointBaseUrl: String = ""): ModelCapabilityProfile {
+        val reasoning = ReasoningIntelligence.capability(mode, model, endpointBaseUrl)
+        val base = baseProfile(mode, model)
+        return base.copy(supportsReasoning = reasoning.configurable, reasoningCapability = reasoning)
+    }
+
     fun adaptWebSearch(requested: Boolean, profile: ModelCapabilityProfile): Boolean = requested && profile.supportsWebSearch
 
     fun adaptToolLimit(configured: Int, profile: ModelCapabilityProfile): Int = minOf(configured, profile.maxTools).coerceIn(1, 512)
 
-    /** Reasoning effort is left at LOW for models without a reasoning control; callers still send a valid enum-compatible string. */
-    fun adaptEffort(effort: ReasoningEffort, profile: ModelCapabilityProfile): ReasoningEffort =
-        if (profile.supportsReasoning) effort else ReasoningEffort.LOW
+    /** Compatibility helper for older call sites; new runs use [ReasoningIntelligence.resolve]. */
+    fun adaptEffort(effort: ReasoningEffort, profile: ModelCapabilityProfile): ReasoningEffort {
+        val capability = profile.reasoningCapability ?: return ReasoningEffort.LOW
+        return ReasoningIntelligence.nearest(effort, capability.supported) ?: ReasoningEffort.LOW
+    }
 
-    fun diagnostics(mode: AuthMode, model: String): String {
-        val p = profile(mode, model)
-        return "tools=${p.supportsTools}, streaming=${p.supportsStreaming}, reasoning=${p.supportsReasoning}, webSearch=${p.supportsWebSearch}, context=${p.contextTokens}, maxTools=${p.maxTools}; ${p.notes}"
+    fun diagnostics(mode: AuthMode, model: String, endpointBaseUrl: String = ""): String {
+        val p = profile(mode, model, endpointBaseUrl)
+        return "tools=${p.supportsTools}, streaming=${p.supportsStreaming}, reasoning=${p.supportsReasoning}, webSearch=${p.supportsWebSearch}, context=${p.contextTokens}, maxTools=${p.maxTools}; reasoningParam=${p.reasoningCapability?.parameterLabel}; ${p.notes}"
     }
 }

@@ -127,6 +127,37 @@ class ChatCompletionsClientTest {
         assertFalse(bodyOf(server.takeRequest()).containsKey("reasoning_effort"))
     }
 
+
+    @Test fun extendedEffortLevelsAreSentVerbatim() = runBlocking {
+        server.enqueue(sse("""{"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}"""))
+        ChatCompletionsClient(endpoint(), "test-key", ModelOptions("grok-4.7", fast = false, effort = "xhigh"), http)
+            .next("i", listOf(InputItem.UserText("go")), emptyList()) {}
+        assertEquals("xhigh", bodyOf(server.takeRequest())["reasoning_effort"]!!.jsonPrimitive.content)
+    }
+
+    @Test fun blankEffortOmitsTheProviderParameter() = runBlocking {
+        server.enqueue(sse("""{"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}"""))
+        ChatCompletionsClient(endpoint(), "test-key", ModelOptions("plain-local", fast = false, effort = ""), http)
+            .next("i", listOf(InputItem.UserText("go")), emptyList()) {}
+        assertFalse(bodyOf(server.takeRequest()).containsKey("reasoning_effort"))
+    }
+
+    @Test fun unsupportedEffortValueFallsBackInsteadOfDroppingTheField() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(400).setBody("""{"error":{"message":"Invalid value for reasoning_effort: max"}}"""))
+        server.enqueue(sse("""{"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}"""))
+        val turn = ChatCompletionsClient(endpoint(), "test-key", ModelOptions("partial-effort-model", fast = false, effort = "max"), http)
+            .next("i", listOf(InputItem.UserText("go")), emptyList()) {}
+        assertEquals("xhigh", turn.sentEffort)
+        assertEquals("max", bodyOf(server.takeRequest())["reasoning_effort"]!!.jsonPrimitive.content)
+        assertEquals("xhigh", bodyOf(server.takeRequest())["reasoning_effort"]!!.jsonPrimitive.content)
+    }
+
+    @Test fun providerReportedModelIsCaptured() = runBlocking {
+        server.enqueue(sse("""{"model":"returned-model","choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}"""))
+        val turn = client().next("i", listOf(InputItem.UserText("go")), emptyList()) {}
+        assertEquals("returned-model", turn.responseModel)
+    }
+
     @Test fun aBadKeyIsReportedAsTheProvidersKeyMessage() = runBlocking {
         server.enqueue(MockResponse().setResponseCode(401).setBody("""{"error":"bad key"}"""))
         try {

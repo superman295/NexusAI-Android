@@ -553,7 +553,7 @@ object PtTranslations {
         "Reads the answer when a task finishes" to "Lê a resposta quando uma tarefa termina",
         "Reads the screen and taps for you" to "Lê a tela e toca para você",
         "Ready for pickup" to "Pronto para a recolha",
-        "Reasoning effort" to "Esforço de fundamentação",
+        "Reasoning effort" to "Esforço de raciocínio",
         "Received" to "Recebido",
         "Recipient (exactly as shown on screen)" to "Destinatário (exactamente como mostrado no tela)",
         "Recommend a dinner place near me" to "Recomende um restaurante perto de mim",

@@ -30,7 +30,7 @@ object FeatureToggles {
         Group("security", "Security scans", "Verificações de segurança", listOf("security_scan")),
         Group("minecraft", "Minecraft and LeviLauncher", "Minecraft e LeviLauncher", listOf("minecraft_", "bedrock_", "levilauncher_")),
         Group("background", "Background autonomous tasks", "Tarefas autônomas em segundo plano", listOf("bg_")),
-        Group("benchmark", "Benchmarks", "Benchmarks", listOf("model_benchmark")),
+        Group("benchmark", "Benchmarks", "Benchmarks", listOf("model_benchmark"), setOf("reasoning_benchmark")),
     )
 
     fun matches(group: Group, toolName: String): Boolean =

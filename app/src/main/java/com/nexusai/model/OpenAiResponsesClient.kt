@@ -60,14 +60,15 @@ class OpenAiResponsesClient(
     ): ModelTurn {
         var verbosity = options.verbosity?.takeIf { verbosityKey() !in noVerbosity }
         var carry = verbosityKey() !in noReasoningCarry
+        var effort = options.effort.takeIf { it.isNotBlank() && (verbosityKey() + "|effort|" + it) !in rejectedEffortValues }
         var droppedCarry = false
         while (true) {
             try {
-                val turn = send(body(instructions, input, tools, verbosity, carry), onTextDelta, onSearch)
+                val turn = send(body(instructions, input, tools, verbosity, carry, effort), onTextDelta, onSearch)
                 // Remembered only once the request without it went through: a 400 that merely mentioned it (and
                 // fails anyway) must not turn reasoning carry off for every later run.
                 if (droppedCarry) noReasoningCarry += verbosityKey()
-                return turn
+                return turn.copy(sentEffort = effort.orEmpty())
             } catch (e: ModelException) {
                 // Some backends or models reject text.verbosity or encrypted reasoning: drop that one, for the rest
                 // of the session, and try again.
@@ -75,10 +76,16 @@ class OpenAiResponsesClient(
                 // The ChatGPT plan route names a field it does not take (error.param): leave it out from now on.
                 // Rejected tools are sent again grouped in a namespace, the form that route documents.
                 if (e.code == UNSUPPORTED_CAPABILITY) {
+                    if (effort != null && rejectsEffortValue(e.message)) {
+                        rejectedEffortValues += verbosityKey() + "|effort|" + effort
+                        effort = lowerEffort(effort)
+                        continue
+                    }
                     val field = droppable(errorField(e.message.orEmpty(), "param"))
                     if (field != null && rejected.add(verbosityKey() + "|" + field)) {
                         if (field == "text") verbosity = null
                         if (field == "include") carry = false
+                        if (field == "reasoning") effort = null
                         continue
                     }
                     throw ModelException(400, PLAN_UNSUPPORTED, code = e.code, retryable = false)
@@ -87,6 +94,10 @@ class OpenAiResponsesClient(
                     verbosity != null && rejectsVerbosity(e.message) -> {
                         noVerbosity += verbosityKey()
                         verbosity = null
+                    }
+                    effort != null && rejectsEffortValue(e.message) -> {
+                        rejectedEffortValues += verbosityKey() + "|effort|" + effort
+                        effort = lowerEffort(effort)
                     }
                     carry && rejectsReasoning(e.message) -> {
                         carry = false
@@ -110,6 +121,7 @@ class OpenAiResponsesClient(
         tools: List<ToolSpec>,
         verbosity: String?,
         carryReasoning: Boolean,
+        effort: String?,
     ): String =
         buildJsonObject {
             put("model", options.model)
@@ -136,7 +148,7 @@ class OpenAiResponsesClient(
             put("stream", true)
             // Lets update_plan and data lookups go along with an action; the agent loop runs at most one phone action per turn.
             if (!off("parallel_tool_calls")) put("parallel_tool_calls", true)
-            if (!off("reasoning")) put("reasoning", buildJsonObject { put("effort", options.effort) })
+            if (!off("reasoning") && effort != null) put("reasoning", buildJsonObject { put("effort", effort) })
             if (!off("prompt_cache_key")) options.promptCacheKey?.let { put("prompt_cache_key", it) }
             if (!off("text")) verbosity?.let { v -> put("text", buildJsonObject { put("verbosity", v) }) }
             if (options.fast && !off("service_tier")) put("service_tier", "priority")
@@ -165,6 +177,22 @@ class OpenAiResponsesClient(
         if (message == null) return false
         if (message.contains("reasoning.encrypted_content", ignoreCase = true)) return true
         return errorField(message, "param") == "include"
+    }
+
+    /** Errors naming an unsupported reasoning effort value, not the encrypted-reasoning input/include feature. */
+    private fun rejectsEffortValue(message: String?): Boolean {
+        val m = message?.lowercase() ?: return false
+        if (m.contains("reasoning.encrypted_content")) return false
+        if (m.contains("unsupported parameter") || m.contains("unknown parameter") || m.contains("unrecognized field")) return false
+        val valueProblem = m.contains("does not support") || m.contains("unsupported value") || m.contains("invalid value") || m.contains("invalid")
+        return valueProblem && (m.contains("reasoning.effort") || m.contains("reasoning_effort") || m.contains("effort"))
+    }
+
+    private fun lowerEffort(current: String): String? {
+        val order = listOf("max", "xhigh", "high", "medium", "low", "minimal", "none")
+        val idx = order.indexOf(current)
+        if (idx < 0) return null
+        return order.drop(idx + 1).firstOrNull { (verbosityKey() + "|effort|" + it) !in rejectedEffortValues }
     }
 
     /** [field] of the error object in a JSON error body (`{"error":{...}}` or the root), or null. */
@@ -368,7 +396,7 @@ class OpenAiResponsesClient(
                 val cached = (u["input_tokens_details"] as? JsonObject)?.get("cached_tokens")?.jsonPrimitive?.intOrNull ?: 0
                 if (inTok != null && outTok != null) Usage(inTok, outTok, cached) else null
             }
-            return ModelTurn(if (hasText) text.toString() else null, calls, usage, WebSearch.citations(output), reasoning = reasoning)
+            return ModelTurn(if (hasText) text.toString() else null, calls, usage, WebSearch.citations(output), reasoning = reasoning, responseModel = (root["model"] as? JsonPrimitive)?.contentOrNull)
         } catch (e: Exception) {
             throw ModelException(200, "Failed to parse response: ${e.message}", failure = ModelFailure.BAD_RESPONSE)
         }
@@ -532,5 +560,8 @@ class OpenAiResponsesClient(
 
         /** baseUrl|model pairs whose backend rejected encrypted reasoning; this session runs those without it. */
         val noReasoningCarry: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+        /** baseUrl|model|effort values rejected by the backend; the request is retried at a lower real level. */
+        val rejectedEffortValues: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     }
 }

@@ -53,6 +53,10 @@ data class ModelTurn(
     val firstOutputMs: Long? = null,
     /** This turn's reasoning items, to put back in the input before its calls on the next step. */
     val reasoning: List<InputItem.Reasoning> = emptyList(),
+    /** Model id reported by the provider response when it returns one. */
+    val responseModel: String? = null,
+    /** Effort value actually present in the successful provider request; null means omitted. */
+    val sentEffort: String? = null,
 )
 
 /** What kind of failure the client itself made (its message is English detail); ModelRetry words it in the app language. */
@@ -80,7 +84,7 @@ class ModelException(
 }
 
 /**
- * [effort] is "low", "medium" or "high". [fast] adds the priority service tier. [webSearch] adds the
+ * [effort] is a provider-supported value such as "low", "medium", "high", "xhigh" or "max"; empty means reasoning is not configurable and the parameter is omitted. [fast] adds the priority service tier. [webSearch] adds the
  * model-hosted web search tool. [promptCacheKey] (one per conversation) routes the steps of a conversation to the
  * same prompt cache. [verbosity] ("low", "medium", "high") is sent as text.verbosity when the backend takes it.
  */

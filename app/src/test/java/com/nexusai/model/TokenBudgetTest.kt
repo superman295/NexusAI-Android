@@ -149,11 +149,30 @@ class TokenBudgetTest {
         TokenBudgetManager.reset()
     }
 
+
+    @Test fun highReasoningOutputReservationCanRejectTooSmallTotalBudget() = runTest {
+        TokenBudgetManager.reset()
+        val fake = object : ModelClient {
+            override suspend fun next(
+                instructions: String,
+                input: List<InputItem>,
+                tools: List<ToolSpec>,
+                onTextDelta: (String) -> Unit,
+            ): ModelTurn = ModelTurn("ok", emptyList(), Usage(1, 1))
+        }
+        val client = TokenBudgetManager.wrap("OPENAI/model", RateLimits(totalTokensPerMinute = 2_000), fake, outputReservationTokens = 3_072)
+        val err = runCatching { client.next("", listOf(InputItem.UserText("oi")), emptyList()) }.exceptionOrNull()
+        assertTrue(err is ModelException)
+        assertEquals("local_invalid_token_budget", (err as ModelException).code)
+        TokenBudgetManager.reset()
+    }
+
     @Test fun featureToggleMatchesCapabilityGroups() {
         assertTrue(FeatureToggles.isDisabled("termux_exec", setOf("termux")))
         assertTrue(FeatureToggles.isDisabled("vision_verify", setOf("vision")))
         assertTrue(FeatureToggles.isDisabled("tap", setOf("device")))
         assertFalse(FeatureToggles.isDisabled("finish", setOf("device")))
+        assertTrue(FeatureToggles.isDisabled("reasoning_benchmark", setOf("benchmark")))
     }
 }
 

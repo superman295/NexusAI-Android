@@ -28,7 +28,7 @@ private val Context.dataStore by preferencesDataStore(name = "settings")
 /** The model provider; [COMPATIBLE] is any OpenAI-compatible server at a base URL (see [CompatibleEndpoints]). */
 enum class AuthMode { CHATGPT, API_KEY, CLAUDE, GROK, GEMINI, VERTEX, COMPATIBLE }
 
-enum class ReasoningEffort { LOW, MEDIUM, HIGH }
+enum class ReasoningEffort { NONE, MINIMAL, LOW, MEDIUM, HIGH, XHIGH, MAX, ADAPTIVE }
 
 /** Selectable operational behavior of the agent; CUSTOM keeps the individual model switches unchanged. */
 enum class OperationMode { AUTO, NORMAL, FAST, ADVANCED_REASONING, PROGRAMMER, PROGRAMMER_EXPERT, RESEARCH, AUTOMATION, CUSTOM }
@@ -89,7 +89,12 @@ class SettingsStore internal constructor(
     /** Fast mode (priority tier); on until the user turns it off. */
     val fastMode: Flow<Boolean> = store.data.map { it[FAST_MODE] ?: DEFAULT_FAST_MODE }
     val reasoningEffort: Flow<ReasoningEffort> = store.data.map { prefs ->
-        prefs[REASONING]?.let { s -> ReasoningEffort.entries.firstOrNull { it.name == s } } ?: ReasoningEffort.MEDIUM
+        reasoningEffortOf(prefs, modeOf(prefs), ModelProviders.chosenModel(prefs, modeOf(prefs)))
+    }
+
+    /** Effort is remembered per provider+model; the legacy global value is only a migration fallback. */
+    fun reasoningEffortFor(mode: AuthMode, model: String): Flow<ReasoningEffort> = store.data.map { prefs ->
+        reasoningEffortOf(prefs, mode, model)
     }
     val operationMode: Flow<OperationMode> = store.data.map { prefs ->
         when (prefs[OPERATION_MODE]) {
@@ -471,6 +476,14 @@ class SettingsStore internal constructor(
     /** The quick model of the chosen provider, following its newest; null = it has none. */
     val lightModel: Flow<String?> = store.data.map { ModelProviders.lightModel(it, modeOf(it)) }
 
+    private fun reasoningEffortOf(prefs: Preferences, mode: AuthMode, model: String): ReasoningEffort {
+        fun parse(raw: String?): ReasoningEffort? = raw?.let { value -> ReasoningEffort.entries.firstOrNull { it.name == value } }
+        return parse(prefs[reasoningEffortPref(mode, model)]) ?: parse(prefs[REASONING]) ?: ReasoningEffort.ADAPTIVE
+    }
+
+    private fun reasoningEffortPref(mode: AuthMode, model: String) =
+        stringPreferencesKey("reasoning_effort_" + mode.name.lowercase() + "__" + model.lowercase())
+
     private fun modeOf(prefs: Preferences): AuthMode =
         prefs[AUTH_MODE]?.let { s -> AuthMode.entries.firstOrNull { it.name == s } } ?: AuthMode.CHATGPT
 
@@ -479,7 +492,11 @@ class SettingsStore internal constructor(
     }
 
     suspend fun setReasoningEffort(v: ReasoningEffort) {
-        store.edit { it[REASONING] = v.name }
+        store.edit { prefs ->
+            val mode = modeOf(prefs)
+            val model = ModelProviders.chosenModel(prefs, mode)
+            prefs[reasoningEffortPref(mode, model)] = v.name
+        }
     }
 
     suspend fun setWebSearch(v: Boolean) {

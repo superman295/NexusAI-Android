@@ -1,5 +1,19 @@
 # Changelog — NEXUS AI
 
+## [5.1.0] - 2026-12-03
+
+### Real provider-aware reasoning intelligence
+- Added provider/model-aware reasoning capabilities with real levels `none`, `minimal`, `low`, `medium`, `high`, `xhigh` and `max`, plus a local `adaptive` selection that is resolved before the request and never sent as a fake provider value.
+- OpenAI/ChatGPT now use model-dependent `reasoning.effort`; Claude uses `output_config.effort` with adaptive thinking where accepted; Gemini, Vertex, Grok, Groq, OpenRouter and reasoning-capable compatible endpoints use `reasoning_effort` when supported.
+- Unknown local/compatible models are treated as non-configurable and omit reasoning parameters instead of pretending support.
+- Reasoning selection is persisted per provider+model. The model sheet shows only levels applicable to the current provider/model and clearly states when no reasoning control exists.
+- Adaptive reasoning is integrated with Normal, Programmer, Expert, Agent and Persistent Agent operation without extra model calls: local complexity signals adjust the target level before sending a concrete supported value.
+- Added internal `reasoning_status` and `reasoning_set_effort` tools. The agent can inspect exact support/diagnostics and change only supported levels; costly high/xhigh/max changes require user confirmation.
+- Added a reasoning diagnostics panel showing requested/returned model, requested/actually sent effort, provider support, tokens, latency, status and sanitized errors.
+- Providers and clients now learn real 400 rejections of unsupported effort values during the session and retry at a lower real level rather than simulating reasoning through prompts.
+- Added a user-confirmed `reasoning_benchmark` covering JavaScript, C++17, multi-step problem solving and Minecraft Bedrock LeviLauncher/Preloader SDK design, measuring latency/tokens and static response validation.
+- Added Portuguese labels for the new reasoning controls.
+
 ## [5.0.2] - 2026-12-03
 
 ### Optional accessibility, reliable diagnostics and simpler interface

@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import com.nexusai.app.AppGraph
 import com.nexusai.app.ModelProviders
 import com.nexusai.app.ReasoningEffort
+import com.nexusai.app.ReasoningIntelligence
 import com.nexusai.app.SettingsStore
 import com.nexusai.app.ThemeMode
 import com.nexusai.ui.chat.ChatPaneLayout
@@ -427,7 +428,7 @@ private fun AppRoot(
     val model by settings.model.collectAsState(SettingsStore.DEFAULT_MODEL)
     val modelAuto by settings.modelAuto.collectAsState(true)
     val fast by settings.fastMode.collectAsState(SettingsStore.DEFAULT_FAST_MODE)
-    val effort by settings.reasoningEffort.collectAsState(ReasoningEffort.MEDIUM)
+    val effort by settings.reasoningEffort.collectAsState(ReasoningEffort.ADAPTIVE)
     val authMode by settings.authMode.collectAsState(null)
     // The chosen provider's presets and, with its key, the models its own endpoint lists.
     val modelChoices by produceState(ModelChoices(), authMode, accountVersion) {
@@ -874,6 +875,9 @@ private fun AppRoot(
             onEffort = { scope.launch { settings.setReasoningEffort(it) } },
             onDismiss = { sheetOpen = false },
             choices = modelChoices,
+            capability = authMode?.let { mode ->
+                ReasoningIntelligence.capability(mode, model, if (mode == com.nexusai.app.AuthMode.COMPATIBLE) account.compatibleBaseUrl else "")
+            },
         )
     }
     }

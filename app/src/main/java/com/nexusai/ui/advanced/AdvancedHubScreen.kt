@@ -321,6 +321,7 @@ private fun StatusTab() {
     val accessibilityConnected by NexusAIAccessibilityService.connected.collectAsState()
     val accessibilityVisualControl by AppGraph.settings.accessibilityVisualControlEnabled.collectAsState(initial = false)
     val tokenPanel by com.nexusai.model.TokenBudgetManager.panel.collectAsState()
+    val reasoningDiag by com.nexusai.app.ReasoningDiagnosticsCenter.latest.collectAsState()
     val context = LocalContext.current
     var itpmInput by remember { mutableStateOf("") }
     var tpmInput by remember { mutableStateOf("") }
@@ -516,6 +517,25 @@ private fun StatusTab() {
                             }
                         },
                     ) { Text(hubTr(if (refreshing) "Refreshing..." else "Run diagnostics", if (refreshing) "Atualizando..." else "Executar diagnóstico")) }
+                }
+            }
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(hubTr("Reasoning request diagnostics", "Diagnóstico real de raciocínio"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    val d = reasoningDiag
+                    if (d == null) {
+                        Text(hubTr("No model request has run in this app process yet. Start a chat or task, then return here.", "Nenhuma requisição de modelo aconteceu neste processo ainda. Inicie um chat ou tarefa e volte aqui."), style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        DiagnosticLine(hubTr("Requested/returned model", "Modelo solicitado/retornado"), d.requestedModel + " / " + (d.returnedModel ?: hubTr("not reported", "não informado")))
+                        DiagnosticLine(hubTr("Requested/sent effort", "Raciocínio solicitado/enviado"), d.requestedEffort + " / " + (d.sentEffort ?: hubTr("omitted — unsupported", "omitido — sem suporte")))
+                        DiagnosticLine(hubTr("Provider support", "Suporte do provedor"), d.providerSupport + " · " + d.supportedLevels)
+                        DiagnosticLine(hubTr("Tokens in/out/cached", "Tokens entrada/saída/cache"), "${d.inputTokens}/${d.outputTokens}/${d.cachedTokens}")
+                        DiagnosticLine(hubTr("Latency/status", "Latência/status"), "${d.latencyMs} ms · ${d.status}")
+                        if (!d.error.isNullOrBlank()) DiagnosticLine(hubTr("Error", "Erro"), d.error!!)
+                        Text(d.notes, style = MaterialTheme.typography.bodySmall)
+                    }
                 }
             }
         }
@@ -907,6 +927,7 @@ private fun PersistentAgentTab() {
     val tasks by AppGraph.backgroundTasks.tasks.collectAsState()
     val memories by AppGraph.scopedMemory.entries.collectAsState()
     val tokenPanel by com.nexusai.model.TokenBudgetManager.panel.collectAsState()
+    val reasoningDiag by com.nexusai.app.ReasoningDiagnosticsCenter.latest.collectAsState()
     var title by remember { mutableStateOf("") }
     var objective by remember { mutableStateOf("") }
     var responsibilities by remember { mutableStateOf("") }

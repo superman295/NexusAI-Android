@@ -210,7 +210,7 @@ class ClaudeClient(
             .messages(messages.map { mapper.readValue(it.toString(), MessageParam::class.java) })
             .cacheControl(cache)
         if (modelKey() !in noThinking) builder.thinking(ThinkingConfigAdaptive.builder().build())
-        if (modelKey() !in noEffort) builder.outputConfig(OutputConfig.builder().effort(OutputConfig.Effort.of(options.effort)).build())
+        if (options.effort.isNotBlank() && modelKey() !in noEffort) builder.outputConfig(OutputConfig.builder().effort(OutputConfig.Effort.of(options.effort)).build())
         tools.forEachIndexed { i, spec ->
             val last = i == tools.lastIndex && !options.webSearch
             builder.addTool(
@@ -340,7 +340,7 @@ class ClaudeClient(
             }
             val content = json.parseToJsonElement(mapper.writeValueAsString(message.content().map { it.toParam() })) as JsonArray
             val parsed = parse(json.parseToJsonElement(mapper.writeValueAsString(message)).jsonObject)
-            val turn = parsed.first.copy(firstByteMs = ms(firstByteNs), firstOutputMs = ms(firstOutputNs))
+            val turn = parsed.first.copy(firstByteMs = ms(firstByteNs), firstOutputMs = ms(firstOutputNs), sentEffort = options.effort.takeIf { it.isNotBlank() && modelKey() !in noEffort }.orEmpty())
             return Part(turn, content) to (parsed.second == "pause_turn")
         }
     }
@@ -382,9 +382,9 @@ class ClaudeClient(
         // A refused turn may stop mid-call: none of its calls run.
         if (stop == "refusal") {
             val reply = if (hasText) text.toString() else tr("Claude declined this request.", "Claude가 이 요청을 거절했어요.")
-            return ModelTurn(reply, emptyList(), usage) to stop
+            return ModelTurn(reply, emptyList(), usage, responseModel = message.string("model")) to stop
         }
-        return ModelTurn(if (hasText) text.toString() else null, calls, usage, cited.values.toList()) to stop
+        return ModelTurn(if (hasText) text.toString() else null, calls, usage, cited.values.toList(), responseModel = message.string("model")) to stop
     }
 
     private fun toModelException(e: Throwable): ModelException {

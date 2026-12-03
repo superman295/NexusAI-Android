@@ -79,7 +79,7 @@ sealed interface AgentEvent {
      * and finish's [summary].
      */
     data class DeviceTaskDone(val packageName: String, val actions: List<String>, val summary: String = "") : AgentEvent
-    data class Usage(val step: Int, val inputTokens: Int, val outputTokens: Int, val millis: Long, val cachedTokens: Int = 0) : AgentEvent
+    data class Usage(val step: Int, val inputTokens: Int, val outputTokens: Int, val millis: Long, val cachedTokens: Int = 0, val responseModel: String? = null, val sentEffort: String? = null) : AgentEvent
     /** [stayInApp]: the model's finish said the result is the other app on screen (see ReturnPolicy). */
     data class Finished(val summary: String, val stayInApp: Boolean = false) : AgentEvent
     /** [code]: the model error's code, when a model call is what failed. */
@@ -329,7 +329,7 @@ class AgentLoop(
             // Attached photos go with the first model call only; later steps carry the model's own reading of them.
             if (step == 1) dropAttachedImages(input)
             val millis = (System.nanoTime() - started) / 1_000_000
-            turn.usage?.let { emit(AgentEvent.Usage(step, it.inputTokens, it.outputTokens, millis, it.cachedTokens)) }
+            turn.usage?.let { emit(AgentEvent.Usage(step, it.inputTokens, it.outputTokens, millis, it.cachedTokens, turn.responseModel, turn.sentEffort)) }
             val timing = StepTimings(
                 step, millis, turn.firstByteMs, turn.firstOutputMs, turn.usage?.inputTokens,
                 instructions.length + textSize(input), restarts = restarts,

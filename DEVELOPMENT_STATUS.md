@@ -1,3 +1,12 @@
+## 2026-12-03 — NEXUS 5.1.0 real reasoning intelligence
+
+- Implemented provider/model-aware reasoning levels, per-model persistence, adaptive local resolution, internal agent controls, diagnostics and dynamic UI filtering.
+- Real provider parameters: OpenAI `reasoning.effort`, Claude `output_config.effort`, Gemini/Vertex/Grok/Groq/OpenRouter/compatible `reasoning_effort`.
+- Unsupported/unknown compatible-local models omit reasoning controls rather than simulating them; provider 400 rejections are learned and retried at lower real levels.
+- Mock protocol validation covers extended values, omission when unsupported, dynamic fallback, returned-model capture and benchmark task coverage. Full unit suite before release build: **1.407 tests, 0 failures, 0 errors, 1 skipped**.
+- Real external benchmark is implemented but not executed here because no provider credentials are available in this development environment; the user-confirmed in-app benchmark must be run with real accounts/keys.
+- Detailed audit and limitations: `docs/REASONING_INTELLIGENCE.md`.
+
 ## 2026-12-01 — NEXUS 4.2 proactive notification/event monitoring
 
 - Fixed notification listener visibility by declaring `NexusAINotificationListener` with the official bind permission and intent filter.

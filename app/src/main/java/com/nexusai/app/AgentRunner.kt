@@ -526,12 +526,18 @@ class AgentRunner(
             val modePolicy = IntelligenceModes.policy(operationMode)
             val operationLevel = settings.agentOperationLevel.first()
             val operationPolicy = AgentOperationLevels.policy(operationLevel)
-            val configuredEffort = settings.reasoningEffort.first()
-            val baseEffort = modePolicy.effort ?: configuredEffort
-            val effectiveEffort = operationPolicy.minimumEffort?.let { AgentOperationLevels.maxEffort(baseEffort, it) } ?: baseEffort
             val configuredWebSearch = modePolicy.webSearch ?: settings.webSearch.first()
             val selectedModel = if (source == Source.ROUTINE) settings.routineModel.first() else settings.model.first()
-            val capabilityProfile = ModelCapabilityAdapter.profile(backend.mode, selectedModel)
+            val compatibleEndpoint = if (backend.mode == AuthMode.COMPATIBLE) settings.compatibleBaseUrl.first() else ""
+            val capabilityProfile = ModelCapabilityAdapter.profile(backend.mode, selectedModel, compatibleEndpoint)
+            val configuredEffort = settings.reasoningEffortFor(backend.mode, selectedModel).first()
+            val reasoningSelection = ReasoningIntelligence.resolve(
+                configuredEffort,
+                text,
+                modePolicy.effort,
+                operationLevel,
+                capabilityProfile.reasoningCapability ?: ReasoningIntelligence.capability(backend.mode, selectedModel, compatibleEndpoint),
+            )
             val effectiveWebSearch = ModelCapabilityAdapter.adaptWebSearch(configuredWebSearch, capabilityProfile) && !simpleConversation
             val effectiveFast = modePolicy.fast ?: settings.fastMode.first()
             val baseMaxSteps = (modePolicy.maxSteps + operationPolicy.maxStepsDelta).coerceIn(25, 380)
@@ -558,10 +564,16 @@ class AgentRunner(
                 "\n\n# Economy mode\nMinimize unnecessary output tokens: answer directly, avoid repetition, prefer compact plans and summaries, load additional context/tools only when needed, and never sacrifice correctness, safety or required verification."
             } else ""
             val selfAwarenessBlock = runCatching { AppGraph.selfAwareness.buildPromptSummary() }.getOrNull().orEmpty()
+            val reasoningCapability = reasoningSelection.capability
+            val reasoningBlock = "# Reasoning control\n" +
+                "Your selected reasoning level is " + reasoningSelection.requested.name.lowercase() +
+                "; the real provider parameter sent for this request is " + (reasoningSelection.providerValue ?: "omitted because this provider/model is not configurable") +
+                ". Provider support: " + (if (reasoningCapability.configurable) reasoningCapability.supported.joinToString(",") { it.name.lowercase() } else "not configurable") +
+                ". Use reasoning_status for exact diagnostics and reasoning_set_effort only when a different supported level is needed; never claim a level that was not sent."
             val instructions = if (simpleConversation) {
-                baseInstructions + economyInstructions
+                baseInstructions + "\n\n" + reasoningBlock + economyInstructions
             } else {
-                baseInstructions + "\n\n# Operational mode\n" + modeInstructions +
+                baseInstructions + "\n\n# Operational mode\n" + modeInstructions + "\n\n" + reasoningBlock +
                     (if (selfAwarenessBlock.isNotBlank()) "\n\n# Self-Awareness & Evolution\n$selfAwarenessBlock" else "") +
                     economyInstructions
             }
@@ -583,16 +595,26 @@ class AgentRunner(
                 // Routines use the light model when "루틴은 가벼운 모델로" is on.
                 selectedModel,
                 effectiveFast,
-                ModelCapabilityAdapter.adaptEffort(effectiveEffort, capabilityProfile).name.lowercase(),
+                reasoningSelection.providerValue.orEmpty(),
                 webSearch = effectiveWebSearch,
                 promptCacheKey = "nexusai-conversation-$id",
                 verbosity = if (economyMode || simpleConversation) "low" else personalization.length.verbosity,
                 streaming = capabilityProfile.supportsStreaming,
             )
-            suspend fun budgeted(mode: com.nexusai.app.AuthMode, modelName: String, client: com.nexusai.model.ModelClient): com.nexusai.model.ModelClient {
+            ReasoningDiagnosticsCenter.begin(reasoningSelection, selectedModel)
+            st.reasoningSentEffort = reasoningSelection.providerValue
+            fun reservedOutputFor(effort: String?): Int = when (effort.orEmpty().lowercase()) {
+                "max" -> 8_192
+                "xhigh" -> 6_144
+                "high" -> 3_072
+                "medium" -> 1_536
+                "low", "minimal" -> 768
+                else -> 512
+            }
+            suspend fun budgeted(mode: com.nexusai.app.AuthMode, modelName: String, client: com.nexusai.model.ModelClient, effort: String? = options.effort): com.nexusai.model.ModelClient {
                 val key = mode.name + "/" + modelName
-                val capabilities = ModelCapabilityAdapter.profile(mode, modelName)
-                return com.nexusai.model.TokenBudgetManager.wrap(key, settings.effectiveRateLimits(mode, modelName), client, capabilities.contextTokens)
+                val capabilities = ModelCapabilityAdapter.profile(mode, modelName, if (mode == AuthMode.COMPATIBLE) settings.compatibleBaseUrl.first() else "")
+                return com.nexusai.model.TokenBudgetManager.wrap(key, settings.effectiveRateLimits(mode, modelName), client, capabilities.contextTokens, reservedOutputFor(effort))
             }
             val primaryModel = budgeted(backend.mode, options.model, backend.client(options, http))
             val model = if (!settings.modelFallback.first()) {
@@ -600,15 +622,21 @@ class AgentRunner(
             } else {
                 val fallbackClients = com.nexusai.app.AuthMode.entries.filter { it != backend.mode }.mapNotNull { mode ->
                     runCatching {
+                        val fallbackModel = settings.modelFor(mode).first()
+                        val fallbackEndpoint = if (mode == AuthMode.COMPATIBLE) settings.compatibleBaseUrl.first() else ""
+                        val fallbackCapability = ReasoningIntelligence.capability(mode, fallbackModel, fallbackEndpoint)
+                        val fallbackConfigured = settings.reasoningEffortFor(mode, fallbackModel).first()
+                        val fallbackReasoning = ReasoningIntelligence.resolve(fallbackConfigured, text, modePolicy.effort, operationLevel, fallbackCapability)
                         settings.backendFor(mode, planAuth)?.client(
                             options.copy(
-                                model = settings.modelFor(mode).first(),
+                                model = fallbackModel,
                                 fast = effectiveFast && ModelProviders.supportsFast(mode),
+                                effort = fallbackReasoning.providerValue.orEmpty(),
                                 webSearch = effectiveWebSearch && ModelProviders.supportsWebSearch(mode),
                                 promptCacheKey = null,
                             ),
                             http,
-                        )?.let { budgeted(mode, settings.modelFor(mode).first(), it) }
+                        )?.let { budgeted(mode, fallbackModel, it, fallbackReasoning.providerValue) }
                     }.getOrNull()
                 }
                 com.nexusai.model.FallbackModelClient(primaryModel, fallbackClients)
@@ -687,24 +715,51 @@ class AgentRunner(
                                             com.nexusai.agent.CodeIndexModule(AppGraph.advancedFiles, AppGraph.codeIndex, deps.confirming, AppGraph.audit),
                                             com.nexusai.agent.DeveloperEngineModule(AppGraph.advancedFiles, AppGraph.termuxBridge, AppGraph.documentationIndex, deps.confirming, AppGraph.audit),
                                             com.nexusai.agent.SecurityScanModule(AppGraph.advancedFiles, AppGraph.audit),
-                                            com.nexusai.agent.ModelBenchmarkModule(deps.confirming, AppGraph.audit) {
-                                                com.nexusai.app.AuthMode.entries.mapNotNull { mode ->
-                                                    runCatching {
-                                                        settings.backendFor(mode, planAuth)?.client(
-                                                            com.nexusai.model.ModelOptions(
-                                                                model = settings.modelFor(mode).first(),
-                                                                fast = false,
-                                                                effort = "low",
-                                                                webSearch = false,
-                                                                promptCacheKey = null,
-                                                            ),
-                                                            http,
-                                                        )?.let { client ->
-                                                            mode.name + "/" + settings.modelFor(mode).first() to budgeted(mode, settings.modelFor(mode).first(), client)
-                                                        }
-                                                    }.getOrNull()
-                                                }
-                                            },
+                                            com.nexusai.agent.ModelBenchmarkModule(
+                                                deps.confirming,
+                                                AppGraph.audit,
+                                                candidatesProvider = {
+                                                    com.nexusai.app.AuthMode.entries.mapNotNull { mode ->
+                                                        runCatching {
+                                                            settings.backendFor(mode, planAuth)?.client(
+                                                                com.nexusai.model.ModelOptions(
+                                                                    model = settings.modelFor(mode).first(),
+                                                                    fast = false,
+                                                                    effort = "low",
+                                                                    webSearch = false,
+                                                                    promptCacheKey = null,
+                                                                ),
+                                                                http,
+                                                            )?.let { client ->
+                                                                mode.name + "/" + settings.modelFor(mode).first() to budgeted(mode, settings.modelFor(mode).first(), client, "low")
+                                                            }
+                                                        }.getOrNull()
+                                                    }
+                                                },
+                                                reasoningCandidatesFactory = { level ->
+                                                    val requested = runCatching { com.nexusai.app.ReasoningEffort.valueOf(level.uppercase()) }.getOrNull()
+                                                    if (requested == null) emptyList() else com.nexusai.app.AuthMode.entries.mapNotNull { mode ->
+                                                        runCatching {
+                                                            val modelName = settings.modelFor(mode).first()
+                                                            val endpoint = if (mode == AuthMode.COMPATIBLE) settings.compatibleBaseUrl.first() else ""
+                                                            val capability = ReasoningIntelligence.capability(mode, modelName, endpoint)
+                                                            val actual = ReasoningIntelligence.nearest(requested, capability.supported) ?: return@runCatching null
+                                                            settings.backendFor(mode, planAuth)?.client(
+                                                                com.nexusai.model.ModelOptions(
+                                                                    model = modelName,
+                                                                    fast = false,
+                                                                    effort = actual.name.lowercase(),
+                                                                    webSearch = false,
+                                                                    promptCacheKey = null,
+                                                                ),
+                                                                http,
+                                                            )?.let { client ->
+                                                                mode.name + "/" + modelName + "/" + actual.name.lowercase() to budgeted(mode, modelName, client, actual.name.lowercase())
+                                                            }
+                                                        }.getOrNull()
+                                                    }
+                                                },
+                                            ),
                             com.nexusai.agent.BackgroundTaskModule(AppGraph.backgroundTasks) {
                                 com.nexusai.background.AutonomousTaskService.start(context)
                             },
@@ -716,6 +771,7 @@ class AgentRunner(
                             com.nexusai.agent.AgentSkillModule(AppGraph.agentSkills, AppGraph.advancedFiles, AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
                             com.nexusai.agent.ScopedMemoryModule(AppGraph.scopedMemory),
                             com.nexusai.agent.SelfAwarenessModule(AppGraph.selfAwareness, deps.confirming),
+                            com.nexusai.agent.ReasoningControlModule(settings, deps.confirming, AppGraph.audit),
                             com.nexusai.agent.SelfEvolutionModule(AppGraph.selfEvolution, deps.confirming),
                             com.nexusai.agent.AutonomyControlModule(AppGraph.autonomy, deps.confirming),
                             com.nexusai.agent.SmartSetupAndStudioModule(AppGraph.smartSetup, AppGraph.socialConnectors, AppGraph.creativeStudio, deps.confirming),
@@ -784,6 +840,19 @@ class AgentRunner(
                     is AgentEvent.Usage -> {
                         st.inputTokens += event.inputTokens
                         st.outputTokens += event.outputTokens
+                        st.reasoningLatencyMs += event.millis
+                        st.reasoningCachedTokens += event.cachedTokens
+                        ReasoningDiagnosticsCenter.update { d ->
+                            d.copy(
+                                inputTokens = st.inputTokens,
+                                outputTokens = st.outputTokens,
+                                cachedTokens = st.reasoningCachedTokens,
+                                latencyMs = st.reasoningLatencyMs,
+                                status = "running",
+                                returnedModel = event.responseModel ?: d.returnedModel,
+                                sentEffort = when (event.sentEffort) { "" -> null; null -> d.sentEffort; else -> event.sentEffort },
+                            )
+                        }
                         Log.i(TAG, "step=${event.step} in=${event.inputTokens} cached=${event.cachedTokens} out=${event.outputTokens} ms=${event.millis}")
                     }
                     is AgentEvent.Finished -> {
@@ -791,11 +860,13 @@ class AgentRunner(
                         st.reply = WebSearch.stripMarks(event.summary)
                         st.outcome = RunOutcome.FINISHED
                         st.stayInApp = event.stayInApp
+                        ReasoningDiagnosticsCenter.update { it.copy(status = "finished") }
                     }
                     is AgentEvent.Failed -> {
                         finishing = true
                         st.reply = event.message
                         st.failureCode = event.code
+                        ReasoningDiagnosticsCenter.update { it.copy(status = "failed", error = event.code ?: event.message.take(160)) }
                     }
                     AgentEvent.Cancelled -> Unit
                 }
@@ -897,6 +968,9 @@ class AgentRunner(
         @Volatile var tipsOn = false
         @Volatile var inputTokens = 0
         @Volatile var outputTokens = 0
+        @Volatile var reasoningCachedTokens = 0
+        @Volatile var reasoningLatencyMs = 0L
+        @Volatile var reasoningSentEffort: String? = null
     }
 
     /** What a run leaves for [endRun]; kept out of run() itself, whose size already trips the verifier on device. */

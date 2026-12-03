@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nexusai.app.MODEL_PRESETS
 import com.nexusai.app.ReasoningEffort
+import com.nexusai.app.ReasoningCapability
 import com.nexusai.app.SettingsStore
 import com.nexusai.auth.PlanConfig
 import com.nexusai.ui.theme.ButtonKind
@@ -60,7 +61,19 @@ import com.nexusai.ui.theme.PuSwitch
 import com.nexusai.ui.theme.Segmented
 import com.nexusai.ui.theme.pu
 
-val EFFORT_OPTIONS get() = listOf(ReasoningEffort.LOW to tr("Low", "낮음"), ReasoningEffort.MEDIUM to tr("Medium", "보통"), ReasoningEffort.HIGH to tr("High", "높음"))
+fun effortLabel(e: ReasoningEffort): String = when (e) {
+    ReasoningEffort.ADAPTIVE -> tr("Adaptive", "자동", "Adaptativo")
+    ReasoningEffort.NONE -> tr("None", "없음", "Nenhum")
+    ReasoningEffort.MINIMAL -> tr("Minimal", "최소", "Mínimo")
+    ReasoningEffort.LOW -> tr("Low", "낮음", "Baixo")
+    ReasoningEffort.MEDIUM -> tr("Medium", "보통", "Médio")
+    ReasoningEffort.HIGH -> tr("High", "높음", "Alto")
+    ReasoningEffort.XHIGH -> tr("Extra high", "매우 높음", "Extra alto")
+    ReasoningEffort.MAX -> tr("Max", "최대", "Máximo")
+}
+
+fun effortOptions(levels: List<ReasoningEffort>) = levels.map { it to effortLabel(it) }
+val EFFORT_OPTIONS get() = effortOptions(listOf(ReasoningEffort.ADAPTIVE, ReasoningEffort.LOW, ReasoningEffort.MEDIUM, ReasoningEffort.HIGH))
 
 /** The names of these two settings, shared by this sheet and Settings so the two screens cannot drift apart. */
 val FAST_MODE_LABEL get() = tr("Fast mode", "빠른 모드")
@@ -96,6 +109,7 @@ fun ModelSheet(
     choices: ModelChoices = ModelChoices(),
     auto: Boolean = false,
     onAuto: (() -> Unit)? = null,
+    capability: ReasoningCapability? = null,
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -107,7 +121,7 @@ fun ModelSheet(
             Box(Modifier.padding(top = 10.dp, bottom = 10.dp).size(36.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(pu.inputBorder))
         },
     ) {
-        ModelSettingsContent(model, fast, effort, onModel, onFast, onEffort, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 28.dp), choices, auto, onAuto)
+        ModelSettingsContent(model, fast, effort, onModel, onFast, onEffort, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 28.dp), choices, auto, onAuto, capability)
     }
 }
 
@@ -123,6 +137,7 @@ fun ModelSettingsContent(
     choices: ModelChoices = ModelChoices(),
     auto: Boolean = false,
     onAuto: (() -> Unit)? = null,
+    capability: ReasoningCapability? = null,
 ) {
     val c = pu
     val context = LocalContext.current
@@ -288,8 +303,28 @@ fun ModelSettingsContent(
 
         Column(Modifier.padding(start = 14.dp, end = 4.dp, top = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(REASONING_EFFORT_LABEL, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = c.text)
-            Segmented(EFFORT_OPTIONS, effort, onEffort)
-            Text(tr("Lower is faster. If complex tasks keep going astray, turn it up.", "낮을수록 빨라요. 복잡한 작업이 자꾸 헤매면 올려 보세요."), fontSize = 12.5.sp, lineHeight = 18.sp, color = c.textSub)
+            val levels = capability?.uiLevels ?: listOf(ReasoningEffort.ADAPTIVE, ReasoningEffort.LOW, ReasoningEffort.MEDIUM, ReasoningEffort.HIGH)
+            if (capability?.configurable == false) {
+                Text(
+                    tr("This provider/model does not expose configurable reasoning effort. No reasoning parameter is sent.", "이 제공자/모델은 추론 강도 설정을 지원하지 않아요. 추론 파라미터는 보내지 않아요.", "Este provedor/modelo não permite configurar o esforço de raciocínio. Nenhum parâmetro de raciocínio será enviado."),
+                    fontSize = 12.5.sp, lineHeight = 18.sp, color = c.textSub,
+                )
+            } else {
+                val opts = effortOptions(levels)
+                if (opts.size <= 4) {
+                    Segmented(opts, effort, onEffort)
+                } else {
+                    opts.chunked(4).forEach { row ->
+                        Segmented(row, effort, onEffort)
+                        Spacer(Modifier.height(6.dp))
+                    }
+                }
+                Text(
+                    (capability?.let { tr("Supported by ", "지원: ", "Suportado por ") + it.providerLabel + ": " + it.supported.joinToString(", ") { l -> effortLabel(l) } + ". " + it.parameterLabel }
+                        ?: tr("Adaptive adjusts to the task and the model.", "자동은 작업과 모델에 맞춰 조절해요.", "Adaptativo ajusta automaticamente conforme a tarefa e o modelo.")),
+                    fontSize = 12.5.sp, lineHeight = 18.sp, color = c.textSub,
+                )
+            }
         }
     }
 }

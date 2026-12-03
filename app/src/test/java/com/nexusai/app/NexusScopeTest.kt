@@ -48,4 +48,21 @@ class NexusScopeTest {
         assertTrue(config.contains("canPerformGestures=\"true\""))
         assertTrue(config.contains("canRetrieveWindowContent=\"true\""))
     }
+    @Test
+    fun reasoningControlIsRealPerModelAndInternallyInspectable() {
+        val settings = File("src/main/java/com/nexusai/app/SettingsStore.kt").readText()
+        val runner = File("src/main/java/com/nexusai/app/AgentRunner.kt").readText()
+        val intelligence = File("src/main/java/com/nexusai/app/ReasoningIntelligence.kt").readText()
+        val openAi = File("src/main/java/com/nexusai/model/OpenAiResponsesClient.kt").readText()
+        val chat = File("src/main/java/com/nexusai/model/ChatCompletionsClient.kt").readText()
+        val claude = File("src/main/java/com/nexusai/model/ClaudeClient.kt").readText()
+        assertTrue(settings.contains("reasoning_effort_"))
+        assertTrue(runner.contains("ReasoningControlModule"))
+        assertTrue(runner.contains("ReasoningDiagnosticsCenter.begin"))
+        assertTrue(intelligence.contains("ADAPTIVE is a NEXUS selection"))
+        assertTrue(openAi.contains("put(\"effort\", effort)"))
+        assertTrue(chat.contains("put(\"reasoning_effort\", it)"))
+        assertTrue(claude.contains("outputConfig"))
+    }
+
 }

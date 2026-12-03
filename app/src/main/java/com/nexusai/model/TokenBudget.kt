@@ -268,14 +268,15 @@ object TokenBudgetManager {
     @Volatile internal var nowMs: () -> Long = System::currentTimeMillis
     @Volatile internal var sleepMs: suspend (Long) -> Unit = { delay(it) }
 
-    suspend fun wrap(key: String, limits: RateLimits, delegate: ModelClient, contextWindowTokens: Int = 0): ModelClient =
-        if (!limits.configured && contextWindowTokens <= 0) delegate else BudgetedModelClient(key, limits, delegate, contextWindowTokens)
+    suspend fun wrap(key: String, limits: RateLimits, delegate: ModelClient, contextWindowTokens: Int = 0, outputReservationTokens: Int = RESERVED_OUTPUT): ModelClient =
+        if (!limits.configured && contextWindowTokens <= 0) delegate else BudgetedModelClient(key, limits, delegate, contextWindowTokens, outputReservationTokens.coerceAtLeast(RESERVED_OUTPUT))
 
     private class BudgetedModelClient(
         private val key: String,
         private val limits: RateLimits,
         private val delegate: ModelClient,
         private val contextWindowTokens: Int = 0,
+        private val outputReservation: Int = RESERVED_OUTPUT,
     ) : ModelClient {
         override suspend fun next(
             instructions: String,
@@ -291,18 +292,18 @@ object TokenBudgetManager {
             onTextDelta: (String) -> Unit,
             onSearch: (WebSearchCall) -> Unit,
         ): ModelTurn {
-            if (limits.totalTokensPerMinute in 1..RESERVED_OUTPUT) {
+            if (limits.totalTokensPerMinute in 1..outputReservation) {
                 throw ModelException(
                     429,
-                    "Local token budget: totalTokensPerMinute must be greater than the $RESERVED_OUTPUT reserved output tokens or 0/unlimited; configured ${limits.totalTokensPerMinute}",
+                    "Local token budget: totalTokensPerMinute must be greater than the $outputReservation reserved output tokens or 0/unlimited; configured ${limits.totalTokensPerMinute}",
                     retryable = false,
                     code = "local_invalid_token_budget",
                 )
             }
-            val totalInputCap = limits.totalTokensPerMinute.takeIf { it > RESERVED_OUTPUT }?.minus(RESERVED_OUTPUT) ?: 0
+            val totalInputCap = limits.totalTokensPerMinute.takeIf { it > outputReservation }?.minus(outputReservation) ?: 0
             // Provider context windows are not minute quotas, but they are a hard per-request input ceiling.
             // Reserve output space conservatively because providers count input+output differently.
-            val contextInputCap = contextWindowTokens.takeIf { it > RESERVED_OUTPUT * 2 }?.minus(RESERVED_OUTPUT * 2) ?: 0
+            val contextInputCap = contextWindowTokens.takeIf { it > outputReservation * 2 }?.minus(outputReservation * 2) ?: 0
             val maxInput = listOf(limits.inputTokensPerMinute, totalInputCap, contextInputCap).filter { it > 0 }.minOrNull() ?: 0
             val fitted = TokenEstimator.fit(instructions, input, tools, maxInput)
             val estimate = fitted.after
@@ -314,7 +315,7 @@ object TokenBudgetManager {
                     code = "local_input_token_budget",
                 )
             }
-            val permit = acquire(key, limits, estimate.inputTotal)
+            val permit = acquire(key, limits, estimate.inputTotal, outputReservation)
             updatePanel(key, fitted, limits)
             return try {
                 val turn = delegate.next(fitted.instructions, fitted.input, fitted.tools, onTextDelta, onSearch)
@@ -344,7 +345,7 @@ object TokenBudgetManager {
         }
     }
 
-    private suspend fun acquire(key: String, limits: RateLimits, inputTokens: Int): Permit {
+    private suspend fun acquire(key: String, limits: RateLimits, inputTokens: Int, outputReservation: Int = RESERVED_OUTPUT): Permit {
         while (true) {
             val now = nowMs()
             var waitMs = 0L
@@ -368,14 +369,14 @@ object TokenBudgetManager {
                     if (limits.inputTokensPerMinute > 0 && minuteInput + inputTokens > limits.inputTokensPerMinute) {
                         waitMs = minuteWait()
                         null
-                    } else if (limits.totalTokensPerMinute > 0 && minuteTotal + inputTokens + RESERVED_OUTPUT > limits.totalTokensPerMinute) {
+                    } else if (limits.totalTokensPerMinute > 0 && minuteTotal + inputTokens + outputReservation > limits.totalTokensPerMinute) {
                         waitMs = minuteWait()
                         null
                     } else if (limits.requestsPerMinute > 0 && minuteRequests + 1 > limits.requestsPerMinute) {
                         waitMs = minuteWait()
                         null
                     } else {
-                        val r = Reservation(now, inputTokens, RESERVED_OUTPUT)
+                        val r = Reservation(now, inputTokens, outputReservation)
                         list += r
                         r
                     }

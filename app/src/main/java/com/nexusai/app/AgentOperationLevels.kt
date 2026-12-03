@@ -33,6 +33,5 @@ object AgentOperationLevels {
         )
     }
 
-    fun maxEffort(a: ReasoningEffort, b: ReasoningEffort): ReasoningEffort =
-        if (a.ordinal >= b.ordinal) a else b
+    fun maxEffort(a: ReasoningEffort, b: ReasoningEffort): ReasoningEffort = ReasoningIntelligence.maxEffort(a, b)
 }
