@@ -167,6 +167,7 @@ private val HUB_FEATURES = listOf(
     HubFeature(HubSection.SETTINGS, HubTab.STATUS, "Status diagnostics execution mode API usage", "Status diagnóstico modo de execução consumo de API", "connected permissions errors test repair model cost"),
     HubFeature(HubSection.SETTINGS, HubTab.STATUS, "Agentic plan execution evidence review", "Plano agentico execução evidências revisão", "objective success criteria steps verify reflect autonomous universal model"),
     HubFeature(HubSection.SETTINGS, HubTab.STATUS, "Supervised headless subagents shared connection", "Subagentes headless supervisionados conexão compartilhada", "parallel research review analysis tokens cancel chatgpt api quota"),
+    HubFeature(HubSection.SETTINGS, HubTab.STATUS, "Voice assistant JARVIS NOVA ATLAS cinematic console", "Assistente de voz JARVIS NOVA ATLAS console cinematográfico", "voice microphone speech tts wake word continuous live agent personal assistant"),
     HubFeature(HubSection.SETTINGS, HubTab.SETUP, "Automatic setup assistant", "Assistente automático de configuração", "termux github mcp api permissions"),
     HubFeature(HubSection.PROJECTS, HubTab.PROJECTS, "Projects checkpoints coding plans", "Projetos checkpoints planos de código", "analyze build test verify minecraft"),
     HubFeature(HubSection.PROJECTS, HubTab.IDE, "Static project security audit", "Auditoria estática de segurança do projeto", "hardcoded secrets shell eval weak crypto http exported permissions scan"),
@@ -194,6 +195,7 @@ fun AdvancedHubScreen(
     onBack: () -> Unit,
     onOpenConnectors: () -> Unit,
     onRunPromptInChat: (String) -> Unit,
+    onOpenVoice: () -> Unit,
 ) {
     var selectedSectionIndex by remember { mutableIntStateOf(0) }
     var selectedTabIndex by remember { mutableIntStateOf(0) }
@@ -211,6 +213,7 @@ fun AdvancedHubScreen(
                     TextButton(onClick = onBack) { Text(hubTr("Back", "Voltar")) }
                 },
                 actions = {
+                    TextButton(onClick = onOpenVoice) { Text(hubTr("Voice", "Voz")) }
                     TextButton(onClick = onOpenConnectors) { Text("MCP") }
                 },
             )

@@ -83,4 +83,18 @@ class NexusScopeTest {
         assertTrue(claude.contains("outputConfig"))
     }
 
+
+    @Test
+    fun voiceAssistantUsesRealAndroidSpeechAndSingleAgentRunner() {
+        val voice = File("src/main/java/com/nexusai/voice/VoiceAssistant.kt").readText()
+        val screen = File("src/main/java/com/nexusai/ui/voice/VoiceAssistantScreen.kt").readText()
+        val wake = File("src/main/java/com/nexusai/voice/WakeWordService.kt").readText()
+        val manifest = File("src/main/AndroidManifest.xml").readText()
+        assertTrue(voice.contains("AppGraph.runner.send"))
+        assertTrue(voice.contains("Do not reduce reasoning quality"))
+        assertTrue(screen.contains("rememberVoiceInput"))
+        assertTrue(wake.contains("SpeechRecognizer"))
+        assertTrue(manifest.contains("FOREGROUND_SERVICE_MICROPHONE"))
+    }
+
 }

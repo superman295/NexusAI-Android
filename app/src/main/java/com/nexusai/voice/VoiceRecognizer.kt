@@ -27,6 +27,7 @@ class VoiceRecognizer(
     private val onPartial: (String) -> Unit,
     private val onInterrupted: (String) -> Unit,
     private val onAudioActivity: () -> Unit,
+    private val preferredEngine: VoiceEngine? = null,
 ) {
     private val _state = MutableStateFlow(VoiceState())
     val state: StateFlow<VoiceState> = _state.asStateFlow()
@@ -39,7 +40,7 @@ class VoiceRecognizer(
     private var session = 0
 
     /** Which recognizer this device offers; [VoiceEngine.Dialog] means the caller shows the system dialog. */
-    val engine: VoiceEngine by lazy { detectEngine(context) }
+    val engine: VoiceEngine by lazy { preferredEngine ?: detectEngine(context) }
 
     fun start(languageTag: String) {
         val engine = engine

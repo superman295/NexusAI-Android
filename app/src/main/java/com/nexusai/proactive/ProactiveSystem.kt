@@ -190,6 +190,7 @@ class ProactiveSystem private constructor(private val app: Context) {
             // Post and log as one step: a timeout between them would repeat the nudge on the next check.
             withContext(NonCancellable + Dispatchers.IO) {
                 if (notify) post(shown)
+                com.nexusai.voice.VoiceAssistantCenter.announce(app, shown.title + ". " + shown.body)
                 log.add(shown, nowMs)
             }
         }

@@ -47,6 +47,7 @@
     <!-- Persistent autonomous background execution. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
 
     <queries>
         <intent>
@@ -88,6 +89,8 @@
 
 
 
+
+        <service android:name=".voice.WakeWordService" android:exported="false" android:foregroundServiceType="microphone" />
 
         <receiver android:name=".routine.ReminderReceiver" android:exported="false" />
         <receiver android:name=".app.DailySummaryReceiver" android:exported="false" />

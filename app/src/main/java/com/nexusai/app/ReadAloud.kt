@@ -27,10 +27,25 @@ object ReadAloud {
     @Volatile
     private var lastChunk: String? = null
 
+    @Volatile private var preferredPitch = 1.0f
+    @Volatile private var preferredRate = 1.0f
+    @Volatile private var preferredLocale: Locale? = null
+    @Volatile private var preferMaleVoice = true
+
     private val _speaking = MutableStateFlow(false)
 
     /** True while a reply is being read; the chat's menu offers "읽기 멈추기" then. */
     val speaking: StateFlow<Boolean> = _speaking.asStateFlow()
+
+    /** Applies the selected voice persona to the real system TTS engine; device voices vary by manufacturer/engine. */
+    @Synchronized
+    fun configureVoice(pitch: Float, rate: Float, locale: Locale, preferMale: Boolean) {
+        preferredPitch = pitch.coerceIn(0.55f, 1.6f)
+        preferredRate = rate.coerceIn(0.6f, 1.5f)
+        preferredLocale = locale
+        preferMaleVoice = preferMale
+        tts?.takeIf { ready }?.let { applyVoice(it, locale) }
+    }
 
     /** Reads [text] (Markdown marks dropped) in [language] (a BCP-47 tag; null = the device language). */
     @Synchronized
@@ -70,6 +85,7 @@ object ReadAloud {
             return
         }
         ready = true
+        applyVoice(engine, preferredLocale ?: Locale.getDefault())
         engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {
                 _speaking.value = true
@@ -92,8 +108,21 @@ object ReadAloud {
         pending = null
     }
 
-    private fun say(engine: TextToSpeech, text: String, locale: Locale) {
+    private fun applyVoice(engine: TextToSpeech, locale: Locale) {
         if (engine.isLanguageAvailable(locale) >= TextToSpeech.LANG_AVAILABLE) engine.language = locale
+        engine.setPitch(preferredPitch)
+        engine.setSpeechRate(preferredRate)
+        val voices = runCatching { engine.voices }.getOrNull().orEmpty()
+        val lang = locale.language.lowercase()
+        val wanted = if (preferMaleVoice) listOf("male", "homem", "mascul") else listOf("female", "mulher", "fem")
+        val best = voices.firstOrNull { v -> v.locale.language.lowercase() == lang && wanted.any { v.name.lowercase().contains(it) } }
+            ?: voices.firstOrNull { it.locale.language.lowercase() == lang && !it.isNetworkConnectionRequired }
+            ?: voices.firstOrNull { it.locale.language.lowercase() == lang }
+        best?.let { runCatching { engine.voice = it } }
+    }
+
+    private fun say(engine: TextToSpeech, text: String, locale: Locale) {
+        applyVoice(engine, locale)
         // Long answers go in pieces the engine accepts; the first flushes whatever was being read.
         val max = TextToSpeech.getMaxSpeechInputLength() - 1
         val parts = text.chunked(max)

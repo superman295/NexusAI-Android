@@ -102,6 +102,7 @@ fun rememberVoiceInput(
     onExternalUi: (Boolean) -> Unit = {},
     onAudioActivity: () -> Unit = {},
     canStart: () -> Boolean = { true },
+    preferredEngine: VoiceEngine? = null,
 ): VoiceInput {
     val context = LocalContext.current
     val view = LocalView.current
@@ -112,13 +113,14 @@ fun rememberVoiceInput(
     val latestExternalUi by rememberUpdatedState(onExternalUi)
     val latestAudioActivity by rememberUpdatedState(onAudioActivity)
     val latestCanStart by rememberUpdatedState(canStart)
-    val recognizer = remember(context) {
+    val recognizer = remember(context, preferredEngine) {
         VoiceRecognizer(
             context,
             onText = { latestText(it) },
             onPartial = { latestPartial(it) },
             onInterrupted = { latestInterrupted(it) },
             onAudioActivity = { latestAudioActivity() },
+            preferredEngine = preferredEngine,
         )
     }
     DisposableEffect(recognizer) { onDispose { recognizer.destroy() } }

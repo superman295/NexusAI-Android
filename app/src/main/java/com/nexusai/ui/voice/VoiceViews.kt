@@ -179,7 +179,7 @@ private fun VoiceErrorText(state: VoiceState, fontSize: Float, align: TextAlign 
  * with the voice. Shows 🎤 when idle and the live waveform while listening. Tapping it starts or stops.
  */
 @Composable
-fun VoiceOrb(state: VoiceState, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 96.dp) {
+fun VoiceOrb(state: VoiceState, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 96.dp, fillColor: Color? = null, haloTint: Color? = null, contentColor: Color? = null) {
     val c = pu
     val listening = state.phase == VoicePhase.LISTENING
     val halo by animateFloatAsState(
@@ -187,14 +187,14 @@ fun VoiceOrb(state: VoiceState, onClick: () -> Unit, modifier: Modifier = Modifi
         spring(stiffness = Spring.StiffnessMediumLow),
         label = "voiceHalo",
     )
-    val haloColor by animateColorAsState(if (state.active && !isError(state)) c.accentBorder else c.inputBorder, label = "voiceHaloColor")
+    val haloColor by animateColorAsState(if (state.active && !isError(state)) (haloTint ?: c.accentBorder) else (haloTint?.copy(alpha = 0.35f) ?: c.inputBorder), label = "voiceHaloColor")
     Box(modifier.size(size * 1.21f), contentAlignment = Alignment.Center) {
         Box(Modifier.size(size * 1.21f).scale(halo).clip(CircleShape).background(haloColor))
         Box(
             Modifier
                 .size(size)
                 .clip(CircleShape)
-                .background(c.primary)
+                .background(fillColor ?: c.primary)
                 .clickable(enabled = state.phase != VoicePhase.PROCESSING, role = Role.Button, onClick = onClick)
                 .semantics { contentDescription = if (state.listening) tr("Stop listening", "듣기 끝내기") else tr("Speak by voice", "음성으로 말하기") },
             contentAlignment = Alignment.Center,
@@ -207,12 +207,12 @@ fun VoiceOrb(state: VoiceState, onClick: () -> Unit, modifier: Modifier = Modifi
                 if (live) {
                     VoiceWave(
                         level = if (listening) state.level else 0f,
-                        color = c.onPrimary,
+                        color = contentColor ?: c.onPrimary,
                         modifier = Modifier.size(size * 0.5f, size * 0.36f),
                         bars = 9,
                     )
                 } else {
-                    Icon(PuIcons.Mic, null, tint = c.onPrimary, modifier = Modifier.size(size * 0.4f))
+                    Icon(PuIcons.Mic, null, tint = contentColor ?: c.onPrimary, modifier = Modifier.size(size * 0.4f))
                 }
             }
         }

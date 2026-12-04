@@ -146,3 +146,13 @@ Final 3.0.0 validation: 1,347 unit tests passed (0 failures/errors, 1 skipped); 
 - Subagentes não controlam tela, não acessam segredos e não executam efeitos externos; seus relatórios alimentam a revisão do agente principal.
 - Instruções operacionais orientam uso somente para trabalho paralelizável substancial e reconciliação de conflitos pelo agente principal.
 - Documentação: `docs/SUPERVISED_SUBAGENTS.md`.
+
+## NEXUS AI 5.4.0 — Voice Intelligence/JARVIS experience
+
+- Adicionado console cinematográfico funcional de voz na Central NEXUS.
+- Android SpeechRecognizer/TTS integrados ao mesmo agente único, sem trocar modelo nem reduzir raciocínio.
+- Perfis JARVIS/NOVA/ATLAS com personalidade e parâmetros reais de voz.
+- Conversa contínua, Agent Voice com progresso falado, alertas proativos e wake phrase opcional em primeiro plano.
+- Adicionada escolha de reconhecimento Automático/No aparelho/Serviço instalado para privacidade/offline.
+- Documentadas limitações reais de Realtime API, Whisper/Piper, barge-in automático e restrições Android.
+- Validação final registrada em `docs/VALIDATION_NEXUS_5_4.md`.

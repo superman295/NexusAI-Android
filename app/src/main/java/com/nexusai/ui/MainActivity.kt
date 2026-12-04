@@ -118,7 +118,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private enum class Screen { CHAT, SETTINGS, USAGE, MEMORY, CONNECTORS, DIGEST, ROUTINES, NUDGES, ADVANCED_HUB }
+private enum class Screen { CHAT, SETTINGS, USAGE, MEMORY, CONNECTORS, DIGEST, ROUTINES, NUDGES, ADVANCED_HUB, VOICE_ASSISTANT }
 
 /** Width from which the conversation list stays on screen (unfolded Fold, tablets). */
 private val WIDE = FoldLayoutPolicy.WIDE_DP.dp
@@ -142,6 +142,9 @@ class MainActivity : ComponentActivity() {
     /** A home-screen widget's prompt (ask bar, quick action), verified; cleared once the chat started it. */
     private var promptRequest by mutableStateOf<WidgetPrompt?>(null)
 
+    /** Wake-phrase/service request to open the voice console. */
+    private var voiceRequest by mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -149,6 +152,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) nudgeRequest = nudgeOf(intent)
         if (savedInstanceState == null) screenRequest = screenOf(intent)
         if (savedInstanceState == null) promptRequest = WidgetLinks.promptOf(this, intent)
+        if (savedInstanceState == null) voiceRequest = intent.getBooleanExtra(EXTRA_OPEN_VOICE, false)
         // The theme is read off the main thread (AppGraph); hold the first frame until it is known, so the
         // screen never flashes the other theme. The window background (values/values-night) shows meanwhile.
         val content = findViewById<View>(android.R.id.content)
@@ -179,7 +183,7 @@ class MainActivity : ComponentActivity() {
             NexusAITheme(dark, fontSize.scale) {
                 // Card state by card, above every layout: a card keeps its selection when it moves between
                 // the chat, the unfolded result pane and flex mode.
-                AppRoot(theme, resumeTick, openRequest, nudgeRequest, { nudgeRequest = null }, screenRequest, { screenRequest = null }, promptRequest, { promptRequest = null }) { openRequest = null }
+                AppRoot(theme, resumeTick, openRequest, nudgeRequest, { nudgeRequest = null }, screenRequest, { screenRequest = null }, promptRequest, { promptRequest = null }, voiceRequest, { voiceRequest = false }) { openRequest = null }
             }
         }
     }
@@ -191,6 +195,7 @@ class MainActivity : ComponentActivity() {
         nudgeOf(intent)?.let { nudgeRequest = it }
         screenOf(intent)?.let { screenRequest = it }
         WidgetLinks.promptOf(this, intent)?.let { promptRequest = it }
+        if (intent.getBooleanExtra(EXTRA_OPEN_VOICE, false)) voiceRequest = true
     }
 
     override fun onStart() {
@@ -231,6 +236,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_CONVERSATION = "com.nexusai.extra.CONVERSATION"
+        const val EXTRA_OPEN_VOICE = "com.nexusai.extra.OPEN_VOICE"
         private const val EXTRA_REVEAL = "com.nexusai.extra.REVEAL"
         private const val EXTRA_SCREEN = "com.nexusai.extra.SCREEN"
 
@@ -304,6 +310,8 @@ private fun AppRoot(
     onScreenHandled: () -> Unit,
     promptRequest: WidgetPrompt?,
     onPromptHandled: () -> Unit,
+    voiceRequest: Boolean,
+    onVoiceHandled: () -> Unit,
     onOpenHandled: () -> Unit,
 ) {
     val c = pu
@@ -361,6 +369,12 @@ private fun AppRoot(
     }
 
     var screen by rememberSaveable { mutableStateOf(Screen.CHAT) }
+    LaunchedEffect(voiceRequest) {
+        if (voiceRequest) {
+            screen = Screen.VOICE_ASSISTANT
+            onVoiceHandled()
+        }
+    }
     // Where the memory screen was opened from (the chat's memory chips or settings); back returns there.
     var memoryFrom by rememberSaveable { mutableStateOf(Screen.SETTINGS) }
     // Where the digest was opened from (settings or the home tile); back returns there.
@@ -540,6 +554,7 @@ private fun AppRoot(
     BackHandler(enabled = screen == Screen.MEMORY) { screen = memoryFrom }
     BackHandler(enabled = screen == Screen.CONNECTORS) { screen = Screen.SETTINGS }
     BackHandler(enabled = screen == Screen.ADVANCED_HUB) { screen = Screen.CHAT }
+    BackHandler(enabled = screen == Screen.VOICE_ASSISTANT) { screen = Screen.CHAT }
     BackHandler(enabled = screen == Screen.DIGEST) { screen = digestFrom }
     BackHandler(enabled = screen == Screen.ROUTINES) { screen = Screen.CHAT }
     BackHandler(enabled = screen == Screen.NUDGES) { screen = Screen.SETTINGS }
@@ -733,7 +748,11 @@ private fun AppRoot(
                         vm.startTyped(prompt)
                         screen = Screen.CHAT
                     },
+                    onOpenVoice = { screen = Screen.VOICE_ASSISTANT },
                 )
+            }
+            Screen.VOICE_ASSISTANT -> Box(Modifier.fillMaxSize()) {
+                com.nexusai.ui.voice.VoiceAssistantScreen(onBack = { screen = Screen.CHAT })
             }
             Screen.CONNECTORS -> Box(Modifier.fillMaxSize().windowInsetsPadding(topInsets), contentAlignment = Alignment.TopCenter) {
                 ConnectorsScreen(

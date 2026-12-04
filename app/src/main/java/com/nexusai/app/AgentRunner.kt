@@ -176,6 +176,9 @@ class AgentRunner(
     /** The message of the current run, or of the last run once it ended (the home-screen task widget's title). */
     val currentTask: StateFlow<String> = _currentTask.asStateFlow()
 
+    /** Last completed reply, exposed for the voice console when its own speech output is enabled. */
+    fun lastReply(): String? = lastRunReply
+
     /** Settings "방해하지 않는 시간", kept current; result notifications inside it arrive silently. */
     @Volatile private var quietHours = QuietHours()
 
