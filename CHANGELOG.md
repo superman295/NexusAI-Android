@@ -3,6 +3,9 @@
 ## [Unreleased]
 
 - Voice conversations and previews now use Brazilian Portuguese. JARVIS, NOVA and ATLAS can each remember a system voice. The voice console reads its own replies once and waits for playback before reopening the microphone.
+- Added a searchable NEXUS Hub with direct links to voice, tools and integrations. Google, MCP and Voice return to the screen that opened them.
+- Fixed repeated MCP sign-in and verification calls. Added an optional token field for custom MCP servers, clearer connection status, and GitHub token verification before replacing a saved credential.
+- Integration diagnostics show each service's status without starting the local API.
 
 ## [5.1.1] - 2026-12-03
 

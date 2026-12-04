@@ -53,6 +53,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
@@ -369,9 +370,35 @@ private fun AppRoot(
     }
 
     var screen by rememberSaveable { mutableStateOf(Screen.CHAT) }
+    var connectorsFrom by rememberSaveable { mutableStateOf(Screen.SETTINGS) }
+    var settingsFrom by rememberSaveable { mutableStateOf(Screen.CHAT) }
+    var routinesFrom by rememberSaveable { mutableStateOf(Screen.CHAT) }
+    var voiceFrom by rememberSaveable { mutableStateOf(Screen.CHAT) }
+    val hubState = rememberSaveableStateHolder()
+
+    fun openVoice(from: Screen) {
+        voiceFrom = from
+        screen = Screen.VOICE_ASSISTANT
+    }
+
+    fun openConnectors(from: Screen) {
+        connectorsFrom = from
+        screen = Screen.CONNECTORS
+    }
+
+    fun openRoutines(from: Screen) {
+        routinesFrom = from
+        screen = Screen.ROUTINES
+    }
+
+    fun openSettings(from: Screen) {
+        settingsFrom = from
+        screen = Screen.SETTINGS
+    }
+
     LaunchedEffect(voiceRequest) {
         if (voiceRequest) {
-            screen = Screen.VOICE_ASSISTANT
+            if (screen != Screen.VOICE_ASSISTANT) openVoice(screen)
             onVoiceHandled()
         }
     }
@@ -549,14 +576,14 @@ private fun AppRoot(
     }
 
     val drawerState = rememberDrawerState(DrawerValue.Closed)
-    BackHandler(enabled = screen == Screen.SETTINGS) { screen = Screen.CHAT }
+    BackHandler(enabled = screen == Screen.SETTINGS) { screen = settingsFrom }
     BackHandler(enabled = screen == Screen.USAGE) { screen = Screen.SETTINGS }
     BackHandler(enabled = screen == Screen.MEMORY) { screen = memoryFrom }
-    BackHandler(enabled = screen == Screen.CONNECTORS) { screen = Screen.SETTINGS }
+    BackHandler(enabled = screen == Screen.CONNECTORS) { screen = connectorsFrom }
     BackHandler(enabled = screen == Screen.ADVANCED_HUB) { screen = Screen.CHAT }
-    BackHandler(enabled = screen == Screen.VOICE_ASSISTANT) { screen = Screen.CHAT }
+    BackHandler(enabled = screen == Screen.VOICE_ASSISTANT) { screen = voiceFrom }
     BackHandler(enabled = screen == Screen.DIGEST) { screen = digestFrom }
-    BackHandler(enabled = screen == Screen.ROUTINES) { screen = Screen.CHAT }
+    BackHandler(enabled = screen == Screen.ROUTINES) { screen = routinesFrom }
     BackHandler(enabled = screen == Screen.NUDGES) { screen = Screen.SETTINGS }
     val routineList by remember { com.nexusai.routine.RoutineSystem.get(context).store.routines }.collectAsState()
 
@@ -623,6 +650,8 @@ private fun AppRoot(
                 layout = layout,
                 paneState = chatPaneState,
                 onOpenDigest = { openDigest(Screen.CHAT) },
+                onOpenHub = { screen = Screen.ADVANCED_HUB },
+                onOpenVoice = { openVoice(Screen.CHAT) },
             )
         }
     }
@@ -667,12 +696,12 @@ private fun AppRoot(
             },
             onDelete = { vm.delete(it) },
             onSettings = {
-                screen = Screen.SETTINGS
+                openSettings(Screen.CHAT)
                 scope.launch { drawerState.close() }
             },
             modifier = modifier,
             onRoutines = {
-                screen = Screen.ROUTINES
+                openRoutines(Screen.CHAT)
                 scope.launch { drawerState.close() }
             },
             routinesOn = routineList.count { it.enabled },
@@ -705,9 +734,9 @@ private fun AppRoot(
                 vm.newChat()
                 com.nexusai.app.FullWipe.resultText(AppGraph.wipeAll(context))
             },
-            onBack = { screen = Screen.CHAT },
+            onBack = { screen = settingsFrom },
             modifier = modifier,
-            onOpenConnectors = { screen = Screen.CONNECTORS },
+            onOpenConnectors = { openConnectors(Screen.SETTINGS) },
             connectorsSummary = connectorsSummary,
             onOpenDigest = { openDigest(Screen.SETTINGS) },
             onOpenNudges = { screen = Screen.NUDGES },
@@ -718,7 +747,7 @@ private fun AppRoot(
         when (screen) {
             Screen.ROUTINES -> Box(Modifier.fillMaxSize().windowInsetsPadding(topInsets), contentAlignment = Alignment.TopCenter) {
                 RoutinesScreen(
-                    onBack = { screen = Screen.CHAT },
+                    onBack = { screen = routinesFrom },
                     // The sentence goes to a new chat, where make_routine shows the preview card to save.
                     onMakeFromSentence = { text ->
                         val started = vm.startTyped(tr("Make a routine: $text", "루틴 만들어줘: $text"))
@@ -741,24 +770,31 @@ private fun AppRoot(
                 NudgeSettingsScreen(onBack = { screen = Screen.SETTINGS }, modifier = Modifier.widthIn(max = 640.dp))
             }
             Screen.ADVANCED_HUB -> Box(Modifier.fillMaxSize().windowInsetsPadding(topInsets), contentAlignment = Alignment.TopCenter) {
-                com.nexusai.ui.advanced.AdvancedHubScreen(
-                    onBack = { screen = Screen.CHAT },
-                    onOpenConnectors = { screen = Screen.CONNECTORS },
-                    onRunPromptInChat = { prompt ->
-                        vm.startTyped(prompt)
-                        screen = Screen.CHAT
-                    },
-                    onOpenVoice = { screen = Screen.VOICE_ASSISTANT },
-                )
+                hubState.SaveableStateProvider("advanced-hub") {
+                    com.nexusai.ui.advanced.AdvancedHubScreen(
+                        onBack = { screen = Screen.CHAT },
+                        onOpenConnectors = { openConnectors(Screen.ADVANCED_HUB) },
+                        onRunPromptInChat = { prompt ->
+                            if (vm.startTyped(prompt)) {
+                                screen = Screen.CHAT
+                            } else {
+                                Toast.makeText(context, tr("Try again after the current task finishes", "지금 작업이 끝나면 다시 시도해요", "Tente de novo quando a tarefa atual terminar."), Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        onOpenVoice = { openVoice(Screen.ADVANCED_HUB) },
+                        onOpenRoutines = { openRoutines(Screen.ADVANCED_HUB) },
+                        onOpenSettings = { openSettings(Screen.ADVANCED_HUB) },
+                    )
+                }
             }
-            Screen.VOICE_ASSISTANT -> Box(Modifier.fillMaxSize()) {
-                com.nexusai.ui.voice.VoiceAssistantScreen(onBack = { screen = Screen.CHAT })
+            Screen.VOICE_ASSISTANT -> Box(Modifier.fillMaxSize().windowInsetsPadding(topInsets)) {
+                com.nexusai.ui.voice.VoiceAssistantScreen(onBack = { screen = voiceFrom })
             }
             Screen.CONNECTORS -> Box(Modifier.fillMaxSize().windowInsetsPadding(topInsets), contentAlignment = Alignment.TopCenter) {
                 ConnectorsScreen(
                     connectors = AppGraph.connectors,
                     resumeTick = resumeTick,
-                    onBack = { screen = Screen.SETTINGS },
+                    onBack = { screen = connectorsFrom },
                     modifier = Modifier.widthIn(max = 640.dp),
                 )
             }

@@ -117,6 +117,8 @@ fun ChatScreen(
     layout: ChatPaneLayout = ChatPaneLayout.NORMAL,
     /** Board Digest, from the home notification tile. */
     onOpenDigest: () -> Unit = {},
+    onOpenHub: () -> Unit = {},
+    onOpenVoice: () -> Unit = {},
     /** Scroll position and attach sheet; held by the caller so they survive flex mode, where no chat is drawn. */
     paneState: ChatPaneState = remember { ChatPaneState() },
 ) {
@@ -213,6 +215,8 @@ fun ChatScreen(
                         focusRequest++
                     },
                     onContinue = { vm.select(it) },
+                    onOpenHub = onOpenHub,
+                    onOpenVoice = onOpenVoice,
                     modifier = Modifier.fillMaxSize(),
                     tiles = tiles,
                     tileActions = TodayTileActions(
