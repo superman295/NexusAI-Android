@@ -158,7 +158,16 @@ fun VoiceAssistantScreen(onBack: () -> Unit) {
             )
             if (streaming.isNotBlank()) Text(streaming.take(500), color = Color(0xFFB7D8E8), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
             if (steps.isNotEmpty()) Text("Ferramentas: " + steps.takeLast(3).joinToString(" · ") { it.text.take(42) }, color = Color(0xFF84AFC4), style = MaterialTheme.typography.bodySmall)
-            Text("Modelo: " + activeModel.ifBlank { "não configurado" } + " · raciocínio " + activeEffort.name.lowercase(), color = Color(0xFF84AFC4), style = MaterialTheme.typography.bodySmall)
+            Text("Modelo: " + activeModel.ifBlank { "não configurado" } + " · raciocínio " + when (activeEffort) {
+                com.nexusai.app.ReasoningEffort.ADAPTIVE -> "adaptativo"
+                com.nexusai.app.ReasoningEffort.NONE -> "desligado"
+                com.nexusai.app.ReasoningEffort.MINIMAL -> "mínimo"
+                com.nexusai.app.ReasoningEffort.LOW -> "baixo"
+                com.nexusai.app.ReasoningEffort.MEDIUM -> "médio"
+                com.nexusai.app.ReasoningEffort.HIGH -> "alto"
+                com.nexusai.app.ReasoningEffort.XHIGH -> "extra alto"
+                com.nexusai.app.ReasoningEffort.MAX -> "máximo"
+            }, color = Color(0xFF84AFC4), style = MaterialTheme.typography.bodySmall)
 
             Card(colors = CardDefaults.cardColors(containerColor = Color(0xAA0B2235)), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
