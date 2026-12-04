@@ -23,7 +23,7 @@
 
 Atualização sem desinstalar validada no emulador: 5.3.0 → 5.4.0 com `adb install -r`, retorno Success; `firstInstallTime=2026-12-03 01:46:26` preservado, `versionCode=14`, `versionName=5.4.0`.
 
-O console Voice foi aberto no emulador pelo extra de ativação e a interface principal renderizou corretamente: orb, onda, modos, perfis, modelo/raciocínio e controles. SHA-256 do APK assinado: `1e000e87707d24bb065bb9ad999fa25a89496a963dfcbc228702c0754596aa6a`.
+O console Voice foi aberto no emulador pelo extra de ativação e a interface principal renderizou corretamente: orb cinematográfico, onda, modos, perfis, modelo/raciocínio em português e controles. SHA-256 do APK assinado: `71ea96442371476840caee3432dd35d7a3a0167ec91cccc3ac4501a8ac98075c`.
 
 ## Não validado por limitação de ambiente
 
