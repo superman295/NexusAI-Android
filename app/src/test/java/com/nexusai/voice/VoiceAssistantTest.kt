@@ -20,8 +20,10 @@ class VoiceAssistantTest {
     fun everyModeRequestsBrazilianPortugueseWithACustomPersonality() {
         for (mode in VoiceConversationMode.entries) {
             val config = VoiceAssistantConfig(mode = mode, customEnabled = true, customPersonality = "Use humor leve.")
-            assertTrue(config.voiceInstructions().contains("português do Brasil (pt-BR)"))
-            assertTrue(config.voiceInstructions().contains("Use humor leve."))
+            val instructions = config.voiceInstructions()
+            assertTrue(instructions.contains("português do Brasil (pt-BR)"))
+            assertTrue(instructions.contains("Preserve o nível de raciocínio"))
+            assertTrue(instructions.contains("Use humor leve."))
         }
     }
 
