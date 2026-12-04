@@ -15,9 +15,11 @@ import android.speech.SpeechRecognizer
 import android.util.Log
 import androidx.core.app.ServiceCompat
 import android.content.pm.ServiceInfo
+import com.nexusai.app.BRAZILIAN_PORTUGUESE
+import com.nexusai.app.BRAZILIAN_PORTUGUESE_TAG
+import com.nexusai.app.ReadAloud
 import com.nexusai.notify.Notifier
 import com.nexusai.ui.MainActivity
-import java.util.Locale
 
 /**
  * Optional explicit wake-phrase listener. It uses the installed/on-device Android recognizer and runs only while
@@ -63,6 +65,10 @@ class WakeWordService : Service(), RecognitionListener {
 
     private fun startListening() {
         if (!running || restarting) return
+        if (ReadAloud.speaking.value) {
+            scheduleRestart(500)
+            return
+        }
         val detected = VoiceRecognizer.detectEngine(this)
         val onDeviceAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(this) }.getOrDefault(false)
@@ -84,8 +90,8 @@ class WakeWordService : Service(), RecognitionListener {
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, Locale.getDefault().toLanguageTag())
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, BRAZILIAN_PORTUGUESE_TAG)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, BRAZILIAN_PORTUGUESE_TAG)
             .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
         runCatching { r.startListening(intent) }.onFailure { scheduleRestart(1_500) }
     }
@@ -100,7 +106,7 @@ class WakeWordService : Service(), RecognitionListener {
     }
 
     private fun wakeMatched(text: String): Boolean =
-        wakePhraseMatches(text, VoiceAssistantCenter.config.value.wakePhrase, Locale.getDefault())
+        wakePhraseMatches(text, VoiceAssistantCenter.config.value.wakePhrase, BRAZILIAN_PORTUGUESE)
 
     private fun wake(spoken: String = "") {
         val phrase = VoiceAssistantCenter.config.value.wakePhrase
@@ -121,7 +127,7 @@ class WakeWordService : Service(), RecognitionListener {
 
     override fun onResults(results: Bundle?) {
         val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-        if (wakeMatched(text)) wake(text) else scheduleRestart(350)
+        if (!ReadAloud.speaking.value && wakeMatched(text)) wake(text) else scheduleRestart(350)
     }
 
     override fun onError(error: Int) = scheduleRestart(if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 1_500 else 500)

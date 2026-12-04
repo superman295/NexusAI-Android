@@ -1,5 +1,12 @@
 # Changelog — NEXUS AI
 
+## [5.5.0] - 2026-12-04
+
+- JARVIS, NOVA e ATLAS reconhecem e respondem em português do Brasil. Cada perfil salva a voz escolhida no Android e oferece uma prévia.
+- A Central NEXUS ganhou busca sem acentos, atalhos na tela inicial e explicações para cada ferramenta e integração.
+- O login e o teste dos servidores MCP executam uma vez por ação. A aba GitHub testa o novo token antes de substituir o token salvo.
+- O diagnóstico das integrações mostra o estado de cada serviço sem iniciar a API local.
+
 ## [5.1.1] - 2026-12-03
 
 ### Diagnostics layout hotfix

@@ -5,7 +5,7 @@
 - Console cinematográfico funcional em **Central NEXUS → Voz**.
 - Reconhecimento por **Android SpeechRecognizer**, com escolha Automático/No aparelho/Serviço instalado; a opção No aparelho prioriza privacidade/offline quando suportada.
 - Resposta falada por **Android TextToSpeech**, sem exigir nova API paga.
-- Perfis JARVIS, NOVA e ATLAS com personalidade, idioma preferido, velocidade e tonalidade reais aplicados ao TTS, além de perfil de personalidade personalizado usando vozes TTS já instaladas.
+- JARVIS, NOVA e ATLAS usam português do Brasil no reconhecimento e nas respostas do console. Cada perfil pode guardar seu próprio timbre do Android, além dos ajustes de velocidade, tonalidade e personalidade.
 - Prévia audível de cada perfil.
 - Quatro modos expostos: voz convencional, Voice Live contínuo, Agent Voice e Personal Assistant.
 - Conversação contínua por reinício automático da escuta após a resposta falada.
@@ -21,7 +21,7 @@
 - Voice Live nesta versão é conversação contínua de baixa fricção usando reconhecimento/síntese Android; não é ainda um transporte WebRTC/WebSocket da OpenAI Realtime API ou Gemini Live. A interrupção de resposta é manual (botão Parar) nesta versão; não há barge-in automático confiável durante a síntese porque ouvir o microfone ao mesmo tempo cria eco/feedback.
 - Whisper.cpp e Piper podem ser usados pelo agente no Termux quando o usuário os instala, mas ainda não são o pipeline automático padrão de voz do app.
 - ElevenLabs e outras vozes externas não são chamados automaticamente nem contratados. Android não permite que um app instale/importe diretamente uma nova voz TTS de sistema; perfis personalizados usam vozes já instaladas.
-- A timbralidade final depende das vozes TTS instaladas no aparelho/engine; Android não informa gênero de voz de forma padronizada, então JARVIS/NOVA/ATLAS aplicam aproximação por idioma, tonalidade, velocidade e heurística de nome da voz.
+- No seletor de voz, o modo automático prefere vozes locais em português do Brasil. As opções online são identificadas no menu e usam o serviço do motor TTS do Android. Ouça a prévia para escolher o timbre que combina com cada perfil. O timbre disponível varia conforme o aparelho e o motor configurado.
 - A palavra de ativação depende do reconhecedor de fala instalado e de iniciar um serviço visível de primeiro plano. Android/One UI pode restringir microfone, bateria e início em segundo plano; não é prometido reconhecimento contínuo garantido com tela desligada.
 - A personalidade orienta estilo, mas não substitui instruções de segurança nem reduz raciocínio.
 

@@ -21,6 +21,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -89,6 +90,8 @@ fun HomeContent(
     nudgeLog: List<SentNudge> = emptyList(),
     onNudgeAction: (SentNudge, NudgeAction) -> Unit = { _, _ -> },
     onNudgeClose: (SentNudge) -> Unit = {},
+    onOpenHub: (() -> Unit)? = null,
+    onOpenVoice: (() -> Unit)? = null,
 ) {
     val c = pu
     val zone = remember { ZoneId.systemDefault() }
@@ -126,13 +129,24 @@ fun HomeContent(
                     textAlign = TextAlign.Center,
                 )
                 Text(
-                    tr("Ask, automate, code or control your phone.", "질문, 자동화, 코딩, 폰 제어를 말해 보세요.", "Pergunte, automatize, programe ou controle seu celular."),
+                    tr("Ask a question, start a project or set up an automation.", "질문하거나 프로젝트를 시작하거나 자동화를 설정해 보세요.", "Faça uma pergunta, comece um projeto ou configure uma automação."),
                     fontSize = 14.sp,
                     lineHeight = 20.sp,
                     color = c.textSub,
                     maxLines = 2,
                     textAlign = TextAlign.Center,
                 )
+                if (onOpenHub != null && onOpenVoice != null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedButton(onClick = onOpenHub, modifier = Modifier.weight(2f)) {
+                            Text(tr("Tools and integrations", "도구 및 연결", "Ferramentas e integrações"), textAlign = TextAlign.Center)
+                        }
+                        OutlinedButton(onClick = onOpenVoice, modifier = Modifier.weight(1f)) {
+                            Icon(PuIcons.Mic, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Text(tr("Voice", "음성", "Voz"), Modifier.padding(start = 6.dp))
+                        }
+                    }
+                }
             }
 
             val nudges = remember(nudgeLog, now) { NudgeLog.active(nudgeLog, now) }

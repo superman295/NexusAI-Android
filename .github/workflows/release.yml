@@ -57,6 +57,7 @@ jobs:
           fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
           echo "TAG=$tag" >> "$GITHUB_ENV"
+          echo "APK_ASSET=NexusAI-$version.apk" >> "$GITHUB_ENV"
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -100,13 +101,13 @@ jobs:
           test "$cert" = "$EXPECTED_CERT"
           built="$("$tools/aapt2" dump badging "$apk" | sed -n "s/^package: .* versionName='\([^']*\)'.*/\1/p")"
           test "$built" = "$VERSION"
-          cp "$apk" NEXUS AI.apk
-          sha256sum NEXUS AI.apk > NEXUS AI.apk.sha256
+          cp "$apk" "$APK_ASSET"
+          sha256sum "$APK_ASSET" > "$APK_ASSET.sha256"
 
       - name: Draft the release
         if: inputs.check_only != true
         run: |
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
             --title "NEXUS AI $TAG" --notes-file "$RUNNER_TEMP/notes.md" \
-            NEXUS AI.apk NEXUS AI.apk.sha256
+            "$APK_ASSET" "$APK_ASSET.sha256"
           echo "Draft $TAG created. Read it on the Releases page, then publish it." >> "$GITHUB_STEP_SUMMARY"
