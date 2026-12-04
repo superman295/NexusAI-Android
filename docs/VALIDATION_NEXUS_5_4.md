@@ -5,7 +5,7 @@
 - console Voice/JARVIS funcional;
 - três perfis reais de voz/personality por Android TTS;
 - reconhecimento Android sem diálogo e transcrição parcial;
-- comandos de voz no mesmo agente/provedor/modelo/raciocínio do chat;
+- comandos de voz no mesmo agente/provedor/modelo/raciocínio do chat, com conversa persistente entre turnos/modos;
 - modos de voz com instruções operacionais diferentes;
 - conversa contínua opcional;
 - progresso falado no Agent Voice;
@@ -23,7 +23,7 @@
 
 Atualização sem desinstalar validada no emulador: 5.3.0 → 5.4.0 com `adb install -r`, retorno Success; `firstInstallTime=2026-12-03 01:46:26` preservado, `versionCode=14`, `versionName=5.4.0`.
 
-O console Voice foi aberto no emulador pelo extra de ativação e a interface principal renderizou corretamente: orb cinematográfico, onda, modos, perfis, modelo/raciocínio em português e controles. SHA-256 do APK assinado: `71ea96442371476840caee3432dd35d7a3a0167ec91cccc3ac4501a8ac98075c`.
+O console Voice foi aberto no emulador pelo extra de ativação e a interface principal renderizou corretamente: orb cinematográfico, onda, modos, perfis, modelo/raciocínio em português e controles. SHA-256 do APK assinado: `fa00e716341e08b78ff7f1dfc1c098d187702e0a3ff4b34c89a804fa8ee0f38b`.
 
 ## Não validado por limitação de ambiente
 
