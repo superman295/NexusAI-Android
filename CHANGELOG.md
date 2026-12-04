@@ -1,5 +1,9 @@
 # Changelog — NEXUS AI
 
+## [Unreleased]
+
+- Voice conversations and previews now use Brazilian Portuguese. JARVIS, NOVA and ATLAS can each remember a system voice. The voice console reads its own replies once and waits for playback before reopening the microphone.
+
 ## [5.1.1] - 2026-12-03
 
 ### Diagnostics layout hotfix

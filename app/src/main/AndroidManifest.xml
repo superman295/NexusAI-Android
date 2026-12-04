@@ -58,6 +58,9 @@
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
         <!-- Map apps that take a route from a card (MapsIntents). -->
         <package android:name="com.nhn.android.nmap" />
         <package android:name="net.daum.android.map" />

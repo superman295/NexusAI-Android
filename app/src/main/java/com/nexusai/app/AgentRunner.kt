@@ -51,6 +51,8 @@ import com.nexusai.model.ModelOptions
 import com.nexusai.model.OpenAiResponsesClient
 import com.nexusai.service.NexusAIAccessibilityService
 import com.nexusai.ui.MainActivity
+import com.nexusai.voice.VoiceAssistantCenter
+import com.nexusai.voice.VoiceAssistantConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -176,8 +178,6 @@ class AgentRunner(
     /** The message of the current run, or of the last run once it ended (the home-screen task widget's title). */
     val currentTask: StateFlow<String> = _currentTask.asStateFlow()
 
-    /** Last completed reply, exposed for the voice console when its own speech output is enabled. */
-    fun lastReply(): String? = lastRunReply
 
     /** Settings "방해하지 않는 시간", kept current; result notifications inside it arrive silently. */
     @Volatile private var quietHours = QuietHours()
@@ -326,6 +326,7 @@ class AgentRunner(
         suggested: Boolean = false,
         /** No "already running" toast: a routine firing in the background defers its run by itself. */
         quiet: Boolean = source == Source.ROUTINE,
+        voice: VoiceAssistantConfig? = null,
         onConversation: ((Long) -> Unit)? = null,
     ): Boolean {
         if (source == Source.ASSIST && NexusAIAccessibilityService.instance?.overlay == null) {
@@ -354,7 +355,7 @@ class AgentRunner(
             overlay = o
             session = o
             // Lazy: the job is published before it can run, so stop() can never miss it.
-            scope.launch(start = CoroutineStart.LAZY) { run(conversationId, text, source, o, files, routine, suggested, onConversation) }
+            scope.launch(start = CoroutineStart.LAZY) { run(conversationId, text, source, o, files, routine, suggested, onConversation, voice) }
                 .also { job = it }
         }
         if (launched == null) {
@@ -365,7 +366,8 @@ class AgentRunner(
         ReadAloud.stop()
         val started = overlay!!
         // The run's end, or a job cancelled before its body ever ran: reset state, release the overlay, free the slot.
-        launched.invokeOnCompletion {
+        launched.invokeOnCompletion { cause ->
+            if (voice != null && cause != null) VoiceAssistantCenter.finishTurn(completed = false)
             runSlot.release(launched) {
                 started.releaseNow()
                 rawStream = ""
@@ -405,6 +407,7 @@ class AgentRunner(
         routine: RoutineRun? = null,
         suggested: Boolean = false,
         onConversation: ((Long) -> Unit)? = null,
+        voice: VoiceAssistantConfig? = null,
     ) {
         // The run's state lives in [RunState] and its body in [runBody]: the end below stays in a small method.
         // A Stop used to abort the process here (ART: 'divide by zero' with a pending JobCancellationException)
@@ -412,7 +415,7 @@ class AgentRunner(
         // back and the running-task notification stayed.
         val st = RunState()
         try {
-            runBody(st, conversationId, text, source, overlay, attachments, routine, suggested, onConversation)
+            runBody(st, conversationId, text, source, overlay, attachments, routine, suggested, onConversation, voice)
         } finally {
             st.watcher?.cancel()
             val runJob = currentCoroutineContext().job
@@ -427,7 +430,7 @@ class AgentRunner(
                         st.runExecutor?.usedToolNames?.toList().orEmpty(), st.runExecutor?.touchedFiles?.toList().orEmpty(),
                         st.inputTokens, st.outputTokens,
                     ),
-                    runJob,
+                    runJob, voice,
                 )
             }
         }
@@ -443,6 +446,7 @@ class AgentRunner(
         routine: RoutineRun?,
         suggested: Boolean,
         onConversation: ((Long) -> Unit)?,
+        voice: VoiceAssistantConfig?,
     ) {
         st.runJob = currentCoroutineContext()[Job]
         // Read once: getters in this very large method trip a D8 register bug (VerifyError on device).
@@ -578,13 +582,14 @@ class AgentRunner(
                 "; the real provider parameter sent for this request is " + (reasoningSelection.providerValue ?: "omitted because this provider/model is not configurable") +
                 ". Provider support: " + (if (reasoningCapability.configurable) reasoningCapability.supported.joinToString(",") { it.name.lowercase() } else "not configurable") +
                 ". Use reasoning_status for exact diagnostics and reasoning_set_effort only when a different supported level is needed; never claim a level that was not sent."
-            val instructions = if (simpleConversation) {
+            val regularInstructions = if (simpleConversation) {
                 baseInstructions + "\n\n" + reasoningBlock + economyInstructions
             } else {
                 baseInstructions + "\n\n# Operational mode\n" + modeInstructions + "\n\n" + reasoningBlock +
                     (if (selfAwarenessBlock.isNotBlank()) "\n\n# Self-Awareness & Evolution\n$selfAwarenessBlock" else "") +
                     economyInstructions
             }
+            val instructions = regularInstructions + voice?.voiceInstructions().orEmpty()
             val memoryNote = AgentPrompt.memoryNote(chosen, policy.inject)
             val title = chats.conversations().first().firstOrNull { it.id == id }?.title
             st.runTitle = title
@@ -1041,7 +1046,7 @@ class AgentRunner(
     )
 
     /** The end of a run: touches back, the reply stored, usage and tips recorded, and the user told. */
-    private suspend fun endRun(e: EndOfRun, runJob: Job) {
+    private suspend fun endRun(e: EndOfRun, runJob: Job, voice: VoiceAssistantConfig?) {
         lastRunOutcome = e.outcome
         lastRunReply = e.reply
         lastRunToolsUsed = e.toolsUsed
@@ -1117,7 +1122,14 @@ class AgentRunner(
         val shouldReturn = ReturnPolicy.shouldReturn(e.source, usedDevice, e.stayInApp, e.outcome)
         // Finish any open dictation before bringing another activity forward or reading the reply aloud.
         val last = e.overlay.release(if (e.cancelled || shouldReturn) 0 else RESULT_LINGER_MS, runJob)
-        if (id != null && answer != null && !e.cancelled && e.source != Source.ROUTINE) {
+        if (voice != null) {
+            val completed = id != null && !answer.isNullOrBlank() && e.outcome == RunOutcome.FINISHED && runJob.isActive
+            VoiceAssistantCenter.finishTurn(completed) {
+                if (voice.speakReplies) {
+                    guarded("voice reply") { VoiceAssistantCenter.speak(context, answer.orEmpty(), voice) }
+                }
+            }
+        } else if (id != null && answer != null && !e.cancelled && e.source != Source.ROUTINE) {
             guarded("read aloud") {
                 if (settings.readAloud.first()) ReadAloud.speak(context, answer, settings.voiceLanguage.first().tag)
             }

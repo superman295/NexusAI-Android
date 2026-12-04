@@ -7,13 +7,33 @@ import org.junit.Test
 
 class VoiceAssistantTest {
     @Test
-    fun threeMainVoiceProfilesAreDistinctAndMultilingual() {
+    fun threeMainVoiceProfilesHaveDistinctStylesAndBrazilianPreviews() {
         assertEquals(3, VoicePersona.entries.size)
         assertTrue(VoicePersona.JARVIS.pitch < VoicePersona.NOVA.pitch)
         assertTrue(VoicePersona.ATLAS.pitch < VoicePersona.JARVIS.pitch)
-        assertEquals("en-GB", VoicePersona.JARVIS.localeTag)
-        assertEquals("pt-BR", VoicePersona.NOVA.localeTag)
+        assertTrue(VoicePersona.JARVIS.preview.contains("senhor"))
+        assertEquals(3, VoicePersona.entries.map { it.preview }.toSet().size)
         assertTrue(VoicePersona.entries.map { it.style }.toSet().size == 3)
+    }
+
+    @Test
+    fun everyModeRequestsBrazilianPortugueseWithACustomPersonality() {
+        for (mode in VoiceConversationMode.entries) {
+            val config = VoiceAssistantConfig(mode = mode, customEnabled = true, customPersonality = "Use humor leve.")
+            assertTrue(config.voiceInstructions().contains("português do Brasil (pt-BR)"))
+            assertTrue(config.voiceInstructions().contains("Use humor leve."))
+        }
+    }
+
+    @Test
+    fun changingProfilesUsesTheSavedVoiceForEachProfile() {
+        val config = VoiceAssistantConfig(voiceNames = mapOf(VoicePersona.JARVIS to "voice-a", VoicePersona.NOVA to "voice-b"))
+        val jarvis = config.speechVoice()
+        val nova = config.copy(persona = VoicePersona.NOVA).speechVoice()
+        assertEquals("voice-a", jarvis.name)
+        assertEquals("voice-b", nova.name)
+        assertTrue(jarvis.preferMale)
+        assertFalse(nova.preferMale)
     }
 
     @Test

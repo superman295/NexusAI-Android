@@ -9,10 +9,12 @@ import android.speech.SpeechRecognizer
 import androidx.core.content.ContextCompat
 import com.nexusai.app.AppGraph
 import com.nexusai.app.ReadAloud
+import com.nexusai.app.SpeechVoice
 import com.nexusai.app.Source
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import java.util.Locale
 
 
@@ -29,20 +31,23 @@ enum class VoicePersona(
     val ptLabel: String,
     val pitch: Float,
     val rate: Float,
-    val localeTag: String,
+    val preview: String,
     val style: String,
 ) {
     JARVIS(
-        "JARVIS", "JARVIS", 0.86f, 0.94f, "en-GB",
-        "an elegant, calm, precise British butler-like personal assistant; subtle wit; never imitate a copyrighted actor's exact voice",
+        "JARVIS", "JARVIS", 0.92f, 0.96f,
+        "Claro, senhor. Os sistemas do NEXUS estão online. Em que posso ajudar?",
+        "Calmo, preciso e elegante, com um toque discreto de humor. Use ‘senhor’ com moderação e quando combinar com a conversa.",
     ),
     NOVA(
-        "NOVA", "NOVA", 1.12f, 1.02f, "pt-BR",
-        "a natural, warm, expressive and highly intelligent modern assistant",
+        "NOVA", "NOVA", 1.02f, 1.02f,
+        "Oi, eu sou a Nova. Tudo pronto por aqui. Como posso ajudar você?",
+        "Acolhedora, expressiva e direta, com uma cadência leve de conversa.",
     ),
     ATLAS(
-        "ATLAS", "ATLAS", 0.72f, 0.9f, "pt-BR",
-        "a deep, firm, strategic and objective professional assistant for programming and complex projects",
+        "ATLAS", "ATLAS", 0.86f, 0.94f,
+        "Atlas operacional. O NEXUS está pronto para a próxima tarefa.",
+        "Firme, objetivo e profissional. Comece pelo resultado e organize os detalhes em seguida.",
     ),
 }
 
@@ -50,11 +55,11 @@ enum class VoiceRecognitionPreference(val ptLabel: String) {
     AUTO("Automático"), ON_DEVICE("No aparelho"), INSTALLED_SERVICE("Serviço instalado")
 }
 
-enum class VoiceConversationMode(val label: String, val ptLabel: String) {
-    CONVENTIONAL("Voice", "Voz convencional"),
-    LIVE("Voice Live", "Voice Live"),
-    AGENT("Agent Voice", "Agent Voice"),
-    ASSISTANT("Personal Assistant", "Assistente pessoal"),
+enum class VoiceConversationMode(val label: String, val ptLabel: String, val instruction: String) {
+    CONVENTIONAL("Voice", "Voz convencional", "Converse de forma direta e use ferramentas quando a tarefa pedir."),
+    LIVE("Voice Live", "Voice Live", "Mantenha turnos curtos. Faça perguntas breves quando precisar de contexto."),
+    AGENT("Agent Voice", "Agent Voice", "Execute o pedido com as ferramentas autorizadas e fale sobre o progresso em linguagem simples."),
+    ASSISTANT("Personal Assistant", "Assistente pessoal", "Considere a memória e os compromissos do usuário dentro das permissões existentes."),
 }
 
 data class VoiceAssistantConfig(
@@ -70,10 +75,28 @@ data class VoiceAssistantConfig(
     val customEnabled: Boolean = false,
     val customName: String = "",
     val customPersonality: String = "",
+    val voiceNames: Map<VoicePersona, String> = emptyMap(),
     val recognitionPreference: VoiceRecognitionPreference = VoiceRecognitionPreference.AUTO,
 ) {
     fun effectiveStyle(): String = if (customEnabled && customPersonality.isNotBlank()) customPersonality.take(500) else persona.style
     fun effectiveLabel(): String = if (customEnabled && customName.isNotBlank()) customName.take(24) else persona.label
+
+    fun speechVoice(): SpeechVoice = SpeechVoice(
+        pitch = customPitch ?: persona.pitch,
+        rate = customRate ?: persona.rate,
+        preferMale = persona != VoicePersona.NOVA,
+        name = voiceNames[persona],
+    )
+
+    fun voiceInstructions(): String = buildString {
+        append("\n\n# Conversa por voz\n")
+        append("Responda em português do Brasil (pt-BR), com vocabulário natural e pronúncia brasileira. ")
+        append("Escreva para ser ouvido: use frases curtas, pontuação natural e a resposta direta antes dos detalhes. ")
+        append("Evite Markdown e siglas desnecessárias. Preserve o nível de raciocínio e a precisão. ")
+        append(mode.instruction)
+        append("\nEstilo de conversa: ")
+        append(effectiveStyle())
+    }
 }
 
 enum class VoiceAssistantPhase { IDLE, LISTENING, THINKING, EXECUTING, SPEAKING, ERROR }
@@ -119,6 +142,8 @@ object VoiceAssistantCenter {
     private val _config = MutableStateFlow(VoiceAssistantConfig())
     val config: StateFlow<VoiceAssistantConfig> = _config.asStateFlow()
     private val _uiState = MutableStateFlow(VoiceAssistantUiState())
+    private val _completedTurns = MutableStateFlow(0L)
+    val completedTurns = _completedTurns.asStateFlow()
     @Volatile private var voiceConversationId: Long? = null
     val uiState: StateFlow<VoiceAssistantUiState> = _uiState.asStateFlow()
 
@@ -143,12 +168,15 @@ object VoiceAssistantCenter {
             customEnabled = p.getBoolean("customEnabled", false),
             customName = p.getString("customName", "") ?: "",
             customPersonality = p.getString("customPersonality", "") ?: "",
+            voiceNames = VoicePersona.entries.mapNotNull { profile ->
+                p.getString("androidVoice.${profile.name}", null)?.let { profile to it }
+            }.toMap(),
             recognitionPreference = runCatching { VoiceRecognitionPreference.valueOf(p.getString("recognitionPreference", VoiceRecognitionPreference.AUTO.name)!!) }.getOrDefault(VoiceRecognitionPreference.AUTO),
         )
         loaded = true
-        applyVoice(_config.value)
     }
 
+    @Synchronized
     fun update(context: Context, transform: (VoiceAssistantConfig) -> VoiceAssistantConfig) {
         init(context)
         val raw = transform(_config.value)
@@ -169,72 +197,57 @@ object VoiceAssistantCenter {
             .putString("customName", next.customName.take(24))
             .putString("customPersonality", next.customPersonality.take(500))
             .putString("recognitionPreference", next.recognitionPreference.name)
+            .apply {
+                VoicePersona.entries.forEach { profile -> putString("androidVoice.${profile.name}", next.voiceNames[profile]) }
+            }
             .apply()
-        applyVoice(next)
     }
 
-    private fun applyVoice(config: VoiceAssistantConfig) {
-        ReadAloud.configureVoice(
-            pitch = config.customPitch ?: config.persona.pitch,
-            rate = config.customRate ?: config.persona.rate,
-            locale = Locale.forLanguageTag(config.persona.localeTag),
-            preferMale = config.persona != VoicePersona.NOVA,
-        )
-    }
-
+    @Synchronized
     fun phase(phase: VoiceAssistantPhase, heard: String = _uiState.value.heard, status: String = _uiState.value.status) {
         _uiState.value = _uiState.value.copy(phase = phase, heard = heard, status = status)
     }
 
 
-    private fun modeInstruction(mode: VoiceConversationMode): String = when (mode) {
-        VoiceConversationMode.CONVENTIONAL -> "Answer as a focused voice conversation; avoid unnecessary tool use."
-        VoiceConversationMode.LIVE -> "Optimize for a fluid live conversation: short spoken turns, ask concise follow-up questions when needed, and do not produce long monologues unless asked."
-        VoiceConversationMode.AGENT -> "You may use the normal authorized NEXUS tools when the spoken request needs work; briefly report progress in speech-friendly language while keeping the main agent responsible."
-        VoiceConversationMode.ASSISTANT -> "Act as the user's persistent personal assistant within existing permissions: consider memory, monitoring, objectives and authorized automations, but ask before sensitive or new actions."
-    }
-
-    /** Starts the user's spoken command in the normal single-agent runner. Voice never lowers reasoning or switches provider/model. */
+    /** Starts a spoken command in the normal single-agent runner. */
+    @Synchronized
     fun submitSpeech(text: String): Boolean {
         val clean = text.trim()
-        if (clean.isBlank()) return false
-        val c = _config.value
-        val prompt = buildString {
-            append("[Voice interaction: the user spoke this request. Respond naturally in the user's language, concise enough to be spoken first; put long details after the short spoken summary. Persona style: ")
-            append(c.effectiveStyle())
-            append(". Mode: ")
-            append(c.mode.name)
-            append(". ")
-            append(modeInstruction(c.mode))
-            append(" Do not reduce reasoning quality because voice is active.]\n\n")
-            append(clean)
-        }
-        _uiState.value = VoiceAssistantUiState(VoiceAssistantPhase.THINKING, clean, "sending to NEXUS agent", clean)
-        val started = AppGraph.runner.send(voiceConversationId, prompt, Source.APP, onConversation = { voiceConversationId = it })
-        if (!started) {
-            _uiState.value = VoiceAssistantUiState(VoiceAssistantPhase.ERROR, clean, "agent busy or blocked", clean)
-        }
+        if (clean.isBlank() || _uiState.value.phase == VoiceAssistantPhase.THINKING) return false
+        _uiState.value = VoiceAssistantUiState(VoiceAssistantPhase.THINKING, clean, "", clean)
+        val started = AppGraph.runner.send(
+            voiceConversationId, clean, Source.APP, voice = _config.value,
+            onConversation = { voiceConversationId = it },
+        )
+        if (!started) phase(VoiceAssistantPhase.ERROR, status = "O NEXUS está ocupado ou indisponível.")
         return started
+    }
+
+    @Synchronized
+    internal fun finishTurn(completed: Boolean, speakReply: () -> Unit = {}) {
+        if (_uiState.value.phase != VoiceAssistantPhase.THINKING) return
+        if (completed) {
+            speakReply()
+            phase(VoiceAssistantPhase.IDLE)
+            _completedTurns.update { it + 1 }
+        } else {
+            phase(VoiceAssistantPhase.ERROR, status = "Não foi possível concluir a conversa por voz.")
+        }
+    }
+
+    fun speak(context: Context, text: String, config: VoiceAssistantConfig) {
+        ReadAloud.speak(context, text, profile = config.speechVoice())
     }
 
     fun announce(context: Context, text: String) {
         init(context)
-        val c = _config.value
-        if (!c.proactiveSpeech || text.isBlank()) return
-        ReadAloud.speak(context, text.take(700), c.persona.localeTag)
+        val config = _config.value
+        if (config.proactiveSpeech && text.isNotBlank()) speak(context, text.take(700), config)
     }
 
     fun preview(context: Context, persona: VoicePersona) {
         init(context)
-        val c = _config.value.copy(persona = persona)
-        applyVoice(c)
-        val sample = when (persona) {
-            VoicePersona.JARVIS -> "Certainly. NEXUS systems are online and ready to assist."
-            VoicePersona.NOVA -> "Olá! Eu sou a NOVA, pronta para ajudar você."
-            VoicePersona.ATLAS -> "ATLAS operacional. Projetos, código e produtividade sob controle."
-        }
-        ReadAloud.speak(context, sample, persona.localeTag)
-        applyVoice(c.copy(persona = _config.value.persona))
+        speak(context, persona.preview, _config.value.copy(persona = persona))
     }
 
     fun setWakeWord(context: Context, enabled: Boolean) {

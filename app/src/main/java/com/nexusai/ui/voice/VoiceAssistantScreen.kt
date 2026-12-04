@@ -16,6 +16,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -40,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.nexusai.app.AppGraph
+import com.nexusai.app.BRAZILIAN_PORTUGUESE_TAG
 import com.nexusai.app.ReadAloud
 import com.nexusai.voice.VoiceAssistantCenter
 import com.nexusai.voice.VoiceAssistantPhase
@@ -54,23 +57,29 @@ import kotlinx.coroutines.delay
 @Composable
 fun VoiceAssistantScreen(onBack: () -> Unit) {
     val context = LocalContext.current
-    LaunchedEffect(Unit) { VoiceAssistantCenter.init(context) }
+    LaunchedEffect(context) {
+        VoiceAssistantCenter.init(context)
+        ReadAloud.prepare(context)
+    }
     val config by VoiceAssistantCenter.config.collectAsState()
     val centerState by VoiceAssistantCenter.uiState.collectAsState()
     val running by AppGraph.runner.running.collectAsState()
     val speaking by ReadAloud.speaking.collectAsState()
     val streaming by AppGraph.runner.streamingText.collectAsState()
     val steps by AppGraph.runner.liveSteps.collectAsState()
-    val globalReadAloud by AppGraph.settings.readAloud.collectAsState(false)
+    val completedTurns by VoiceAssistantCenter.completedTurns.collectAsState()
+    val brazilianVoices by ReadAloud.brazilianVoices.collectAsState()
+    val voiceError by ReadAloud.voiceError.collectAsState()
     val activeModel by AppGraph.settings.model.collectAsState("")
     val activeEffort by AppGraph.settings.reasoningEffort.collectAsState(com.nexusai.app.ReasoningEffort.ADAPTIVE)
     var lastHeard by remember { mutableStateOf("") }
-    var launchAfterReply by remember { mutableStateOf(false) }
-    var wasRunning by remember { mutableStateOf(false) }
+    var handledTurn by remember { mutableStateOf(completedTurns) }
 
     val recognitionEngine = remember(config.recognitionPreference) { preferredVoiceEngine(context, config.recognitionPreference) }
     val voice = rememberVoiceInput(
         preferredEngine = recognitionEngine,
+        languageTag = BRAZILIAN_PORTUGUESE_TAG,
+        canStart = { !ReadAloud.speaking.value && !AppGraph.runner.running.value },
         onText = { text ->
             lastHeard = text
             VoiceAssistantCenter.submitSpeech(text)
@@ -78,35 +87,30 @@ fun VoiceAssistantScreen(onBack: () -> Unit) {
         onInterrupted = { if (it.isNotBlank()) lastHeard = it },
     )
 
-    var spokenSteps by remember { mutableStateOf(0) }
-    LaunchedEffect(steps.size, running, config.mode, config.speakReplies) {
-        if (config.mode == VoiceConversationMode.AGENT && config.speakReplies && running && steps.size > spokenSteps && !speaking) {
-            val step = steps.last().text.take(120)
-            spokenSteps = steps.size
-            if (step.isNotBlank()) ReadAloud.speak(context, "Progresso: $step", config.persona.localeTag)
+    var spokeProgress by remember { mutableStateOf(false) }
+    LaunchedEffect(steps.size, running, centerState.phase, config.mode, config.speakReplies) {
+        if (!running) spokeProgress = false
+        if (centerState.phase == VoiceAssistantPhase.THINKING && config.mode == VoiceConversationMode.AGENT &&
+            config.speakReplies && running && steps.isNotEmpty() && !spokeProgress && !speaking
+        ) {
+            spokeProgress = true
+            VoiceAssistantCenter.speak(context, "Estou trabalhando nisso.", config)
         }
-        if (!running) spokenSteps = 0
     }
 
-    LaunchedEffect(running, speaking, config.continuous) {
-        if (wasRunning && !running) {
-            if (config.speakReplies && !globalReadAloud) {
-                AppGraph.runner.lastReply()?.takeIf { it.isNotBlank() }?.let { ReadAloud.speak(context, it, config.persona.localeTag) }
-            }
-            launchAfterReply = true
-        }
-        wasRunning = running
-        if (config.continuous && launchAfterReply && !running && !speaking && !voice.state.active) {
-            launchAfterReply = false
+    LaunchedEffect(completedTurns, running, speaking, config.continuous, voice.state.active) {
+        if (!config.continuous) handledTurn = completedTurns
+        if (completedTurns != handledTurn && !running && !speaking && !voice.state.active) {
             delay(650)
-            if (!running && !speaking) voice.toggle()
+            handledTurn = completedTurns
+            voice.toggle()
         }
     }
 
     val phase = when {
         voice.state.listening -> VoiceAssistantPhase.LISTENING
         speaking -> VoiceAssistantPhase.SPEAKING
-        running -> if (steps.isNotEmpty()) VoiceAssistantPhase.EXECUTING else VoiceAssistantPhase.THINKING
+        running && centerState.phase == VoiceAssistantPhase.THINKING -> if (steps.isNotEmpty()) VoiceAssistantPhase.EXECUTING else VoiceAssistantPhase.THINKING
         else -> centerState.phase
     }
 
@@ -124,10 +128,11 @@ fun VoiceAssistantScreen(onBack: () -> Unit) {
                 TextButton(onClick = onBack) { Text("Voltar", color = Color(0xFF9ADFFF)) }
                 Text("NEXUS Voice", Modifier.weight(1f), color = Color.White, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                 TextButton(onClick = {
+                    handledTurn = completedTurns
                     voice.cancel()
-                    ReadAloud.stop()
-                    AppGraph.runner.stop()
                     VoiceAssistantCenter.phase(VoiceAssistantPhase.IDLE, status = "interrompido pelo usuário")
+                    AppGraph.runner.stop()
+                    ReadAloud.stop()
                 }) { Text("Parar", color = Color(0xFFFF9B9B)) }
             }
 
@@ -151,7 +156,7 @@ fun VoiceAssistantScreen(onBack: () -> Unit) {
                 bars = 42,
             )
             Text(
-                voice.state.partial.ifBlank { lastHeard.ifBlank { "Toque no núcleo e fale com o NEXUS" } },
+                voice.state.partial.ifBlank { lastHeard.ifBlank { centerState.heard.ifBlank { "Toque no núcleo e fale com o NEXUS" } } },
                 color = Color.White,
                 textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.bodyLarge,
@@ -184,7 +189,7 @@ fun VoiceAssistantScreen(onBack: () -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("Conversa contínua", color = Color.White)
-                            Text("Reinicia a escuta depois da resposta; interrompa falando ou tocando em Parar.", color = Color(0xFF9BB9C9), style = MaterialTheme.typography.bodySmall)
+                            Text("Reinicia a escuta depois da resposta. Toque em Parar para interromper.", color = Color(0xFF9BB9C9), style = MaterialTheme.typography.bodySmall)
                         }
                         Switch(config.continuous, { v -> VoiceAssistantCenter.update(context) { it.copy(continuous = v) } })
                     }
@@ -203,6 +208,33 @@ fun VoiceAssistantScreen(onBack: () -> Unit) {
                             )
                         }
                     }
+                    val selected = config.voiceNames[config.persona]
+                    var chooseVoice by remember { mutableStateOf(false) }
+                    Box {
+                        OutlinedButton(onClick = {
+                            ReadAloud.prepare(context)
+                            chooseVoice = true
+                        }) {
+                            Text(brazilianVoices?.firstOrNull { it.name == selected }?.name ?: "Voz do Android: automática")
+                        }
+                        DropdownMenu(expanded = chooseVoice, onDismissRequest = { chooseVoice = false }) {
+                            fun select(name: String?) {
+                                VoiceAssistantCenter.update(context) {
+                                    it.copy(voiceNames = if (name == null) it.voiceNames - it.persona else it.voiceNames + (it.persona to name))
+                                }
+                                chooseVoice = false
+                                VoiceAssistantCenter.preview(context, config.persona)
+                            }
+                            DropdownMenuItem(text = { Text("Automática no aparelho") }, onClick = { select(null) })
+                            brazilianVoices.orEmpty().forEach { voice ->
+                                DropdownMenuItem(
+                                    text = { Text(voice.name + if (voice.isNetworkConnectionRequired) " (online)" else "") },
+                                    onClick = { select(voice.name) },
+                                )
+                            }
+                        }
+                    }
+                    Text("Português (Brasil). Vozes online usam o serviço de voz do Android.", color = Color(0xFF9BB9C9), style = MaterialTheme.typography.bodySmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { VoiceAssistantCenter.preview(context, config.persona) }) { Text("Ouvir prévia") }
                         TextButton(onClick = { ReadAloud.stop() }) { Text("Silenciar", color = Color(0xFF9ADFFF)) }
@@ -233,7 +265,7 @@ fun VoiceAssistantScreen(onBack: () -> Unit) {
                         onValueChange = { v -> VoiceAssistantCenter.update(context) { it.copy(customPitch = v) } },
                         valueRange = 0.6f..1.3f,
                     )
-                    Text("As vozes usam o mecanismo TTS real instalado no aparelho; timbre e idioma dependem das vozes disponíveis no Galaxy/engine.", color = Color(0xFF8FAFC0), style = MaterialTheme.typography.bodySmall)
+                    voiceError?.let { Text(it, color = Color(0xFFFF9B9B), style = MaterialTheme.typography.bodySmall) }
                 }
             }
 

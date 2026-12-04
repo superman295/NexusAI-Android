@@ -103,6 +103,7 @@ fun rememberVoiceInput(
     onAudioActivity: () -> Unit = {},
     canStart: () -> Boolean = { true },
     preferredEngine: VoiceEngine? = null,
+    languageTag: String? = null,
 ): VoiceInput {
     val context = LocalContext.current
     val view = LocalView.current
@@ -113,6 +114,7 @@ fun rememberVoiceInput(
     val latestExternalUi by rememberUpdatedState(onExternalUi)
     val latestAudioActivity by rememberUpdatedState(onAudioActivity)
     val latestCanStart by rememberUpdatedState(canStart)
+    val latestLanguageTag by rememberUpdatedState(languageTag)
     val recognizer = remember(context, preferredEngine) {
         VoiceRecognizer(
             context,
@@ -148,7 +150,7 @@ fun rememberVoiceInput(
     val listen = {
         pending[0]?.cancel()
         pending[0] = scope.launch {
-            val language = speechLanguageTag(AppGraph.voiceLanguageNow(), Locale.getDefault())
+            val language = latestLanguageTag ?: speechLanguageTag(AppGraph.voiceLanguageNow(), Locale.getDefault())
             pending[0] = null
             // A permission dialog or language read can outlive its input or its dock session.
             if (!latestCanStart()) return@launch
