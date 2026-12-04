@@ -1,11 +1,11 @@
 # Changelog — NEXUS AI
 
-## [Unreleased]
+## [5.5.0] - 2026-12-04
 
-- Voice conversations and previews now use Brazilian Portuguese. JARVIS, NOVA and ATLAS can each remember a system voice. The voice console reads its own replies once and waits for playback before reopening the microphone.
-- Added a searchable NEXUS Hub with direct links to voice, tools and integrations. Google, MCP and Voice return to the screen that opened them.
-- Fixed repeated MCP sign-in and verification calls. Added an optional token field for custom MCP servers, clearer connection status, and GitHub token verification before replacing a saved credential.
-- Integration diagnostics show each service's status without starting the local API.
+- JARVIS, NOVA e ATLAS reconhecem e respondem em português do Brasil. Cada perfil salva a voz escolhida no Android e oferece uma prévia.
+- A Central NEXUS ganhou busca sem acentos, atalhos na tela inicial e explicações para cada ferramenta e integração.
+- O login e o teste dos servidores MCP executam uma vez por ação. A aba GitHub testa o novo token antes de substituir o token salvo.
+- O diagnóstico das integrações mostra o estado de cada serviço sem iniciar a API local.
 
 ## [5.1.1] - 2026-12-03
 
