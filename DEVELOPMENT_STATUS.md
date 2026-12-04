@@ -136,3 +136,13 @@ Final 3.0.0 validation: 1,347 unit tests passed (0 failures/errors, 1 skipped); 
 - O sistema proativo passou a monitorar reuniões do calendário que acabaram de terminar e oferecer follow-up autorizado com decisões, ações, responsáveis e prazos.
 - A Central NEXUS passou a exibir plano agentico, progresso, critérios, evidências e revisão em português.
 - Documentação: `docs/AGENTIC_OPERATIONS.md` e `docs/VALIDATION_NEXUS_5_2.md`.
+
+
+## 2026-12-03 — NEXUS AI 5.3.0 subagentes supervisionados
+
+- Adicionados subagentes headless supervisionados sem substituir o agente principal.
+- Até 2 subagentes paralelos, com fila limitada, cancelamento, status, tokens e erros visíveis na Central NEXUS.
+- Cada subagente reutiliza automaticamente o `ModelClient` autenticado da execução atual, incluindo API key, endpoint compatível ou conta ChatGPT conectada; nenhuma credencial é copiada ou exposta.
+- Subagentes não controlam tela, não acessam segredos e não executam efeitos externos; seus relatórios alimentam a revisão do agente principal.
+- Instruções operacionais orientam uso somente para trabalho paralelizável substancial e reconciliação de conflitos pelo agente principal.
+- Documentação: `docs/SUPERVISED_SUBAGENTS.md`.

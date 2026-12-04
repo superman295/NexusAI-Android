@@ -1,0 +1,171 @@
+package com.nexusai.app
+
+import com.nexusai.model.InputItem
+import com.nexusai.model.ModelClient
+import com.nexusai.model.ToolSpec
+import kotlinx.serialization.json.JsonObject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+
+enum class SubagentStatus { QUEUED, RUNNING, DONE, FAILED, CANCELLED }
+
+data class SubagentRecord(
+    val id: String,
+    val role: String,
+    val task: String,
+    val status: SubagentStatus,
+    val result: String = "",
+    val error: String = "",
+    val inputTokens: Int = 0,
+    val outputTokens: Int = 0,
+    val actions: List<String> = emptyList(),
+    val createdAtMs: Long,
+    val updatedAtMs: Long,
+)
+
+
+/** Read-only headless tools a subagent may call, with execution owned by the app rather than the model. */
+class SubagentTooling(
+    val specs: List<ToolSpec>,
+    private val runner: suspend (String, JsonObject) -> String,
+) {
+    suspend fun execute(name: String, args: JsonObject): String = try {
+        if (specs.none { it.name == name }) "ERROR: tool not allowed for supervised subagents" else runner(name, args).take(MAX_TOOL_OUTPUT)
+    } catch (e: Exception) {
+        "ERROR: " + (e.message ?: e.toString()).take(500)
+    }
+
+    companion object { const val MAX_TOOL_OUTPUT = 4_000 }
+}
+
+/** Bounded supervised headless workers. They reuse the caller's authenticated model connection; the main agent remains responsible for decisions and user-facing actions. */
+class SubagentCenter(private val scope: CoroutineScope, private val maxParallel: Int = 2, private val now: () -> Long = System::currentTimeMillis) {
+    private val semaphore = Semaphore(maxParallel)
+    private val jobs = ConcurrentHashMap<String, Job>()
+    private val _records = MutableStateFlow<List<SubagentRecord>>(emptyList())
+    val records: StateFlow<List<SubagentRecord>> = _records
+
+    fun list(): List<SubagentRecord> = _records.value.sortedByDescending { it.createdAtMs }
+
+    fun activeOrQueued(): Int = _records.value.count { it.status == SubagentStatus.QUEUED || it.status == SubagentStatus.RUNNING }
+
+    fun start(model: ModelClient, role: String, task: String, tooling: SubagentTooling? = null): SubagentRecord {
+        require(activeOrQueued() < MAX_ACTIVE_TOTAL) { "subagent limit reached; wait for one to finish or cancel one" }
+        val t = now()
+        val rec = SubagentRecord(
+            id = "sub_" + UUID.randomUUID().toString().take(8),
+            role = role.trim().lowercase().ifBlank { "analysis" }.take(24),
+            task = task.trim().take(4_000),
+            status = SubagentStatus.QUEUED,
+            createdAtMs = t,
+            updatedAtMs = t,
+        )
+        require(rec.task.isNotBlank()) { "task required" }
+        upsert(rec)
+        val job = scope.launch { run(rec.id, model, tooling) }
+        jobs[rec.id] = job
+        if (job.isCompleted) jobs.remove(rec.id, job)
+        return rec
+    }
+
+    private suspend fun run(id: String, model: ModelClient, tooling: SubagentTooling?) {
+        var acquired = false
+        try {
+            semaphore.acquire()
+            acquired = true
+            val current = get(id) ?: return
+            if (current.status == SubagentStatus.CANCELLED) return
+            update(id) { it.copy(status = SubagentStatus.RUNNING, updatedAtMs = now()) }
+            val prompt = "Role: ${current.role}\n\nTask:\n${current.task}\n\nReturn a concise, evidence-based report to the supervising agent. State what was verified, uncertainty, and concrete next actions. Available tools are read-only; never invent evidence."
+            val input = ArrayList<InputItem>()
+            input += InputItem.UserText(prompt)
+            var finalText = ""
+            var inputTokens = 0
+            var outputTokens = 0
+            var toolError = ""
+            for (turnIndex in 1..MAX_TURNS) {
+                val turn = model.next(INSTRUCTIONS, input, tooling?.specs.orEmpty())
+                inputTokens += turn.usage?.inputTokens ?: 0
+                outputTokens += turn.usage?.outputTokens ?: 0
+                input += turn.reasoning
+                turn.text?.takeIf { it.isNotBlank() }?.let {
+                    finalText = it.trim()
+                    input += InputItem.AssistantText(it)
+                }
+                if (turn.calls.isEmpty()) break
+                if (tooling == null) {
+                    toolError = "the model requested tools, but no supervised subagent tools are available"
+                    break
+                }
+                if (turnIndex == MAX_TURNS) {
+                    toolError = "tool step budget exhausted"
+                    break
+                }
+                for (call in turn.calls.take(MAX_CALLS_PER_TURN)) {
+                    input += call
+                    update(id) { it.copy(actions = (it.actions + call.name).takeLast(12), updatedAtMs = now()) }
+                    val parsedArgs = runCatching {
+                        kotlinx.serialization.json.Json.parseToJsonElement(call.argumentsJson) as? JsonObject ?: JsonObject(emptyMap())
+                    }.getOrElse { JsonObject(emptyMap()) }
+                    val output = tooling.execute(call.name, parsedArgs)
+                    if (output.startsWith("ERROR:")) toolError = output.take(300)
+                    input += InputItem.FunctionOutput(call.callId, output)
+                }
+            }
+            val text = finalText.take(8_000)
+            update(id) {
+                it.copy(
+                    status = if (text.isBlank()) SubagentStatus.FAILED else SubagentStatus.DONE,
+                    result = text,
+                    error = if (text.isBlank()) (toolError.ifBlank { "empty model response" }) else toolError,
+                    inputTokens = inputTokens,
+                    outputTokens = outputTokens,
+                    updatedAtMs = now(),
+                )
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            update(id) { it.copy(status = SubagentStatus.CANCELLED, updatedAtMs = now()) }
+            throw e
+        } catch (e: Exception) {
+            update(id) { it.copy(status = SubagentStatus.FAILED, error = (e.message ?: e.toString()).take(500), updatedAtMs = now()) }
+        } finally {
+            if (acquired) semaphore.release()
+            jobs.remove(id)
+        }
+    }
+
+    fun cancel(id: String): Boolean {
+        val rec = get(id) ?: return false
+        if (rec.status == SubagentStatus.DONE || rec.status == SubagentStatus.FAILED || rec.status == SubagentStatus.CANCELLED) return false
+        jobs[id]?.cancel()
+        if (rec.status == SubagentStatus.QUEUED) {
+            update(id) { it.copy(status = SubagentStatus.CANCELLED, updatedAtMs = now()) }
+        }
+        return true
+    }
+
+    fun get(id: String): SubagentRecord? = _records.value.firstOrNull { it.id == id }
+
+    private fun upsert(rec: SubagentRecord) {
+        _records.value = (_records.value.filterNot { it.id == rec.id } + rec).sortedByDescending { it.createdAtMs }.take(MAX_RECORDS)
+    }
+
+    private fun update(id: String, transform: (SubagentRecord) -> SubagentRecord) {
+        _records.value = _records.value.map { if (it.id == id) transform(it) else it }
+    }
+
+    companion object {
+        const val MAX_ACTIVE_TOTAL = 4
+        const val MAX_RECORDS = 20
+        const val MAX_TURNS = 6
+        const val MAX_CALLS_PER_TURN = 3
+        const val INSTRUCTIONS = """You are a bounded headless subagent inside NEXUS AI. You do not control the device, message the user, access secrets, or perform external side effects. Analyze only the assigned task, use read-only tools and any hosted search capability already available to the model when appropriate, and report concise verifiable findings to the supervising main agent. Never invent evidence, never claim actions you cannot perform, and clearly separate facts from inference."""
+    }
+}

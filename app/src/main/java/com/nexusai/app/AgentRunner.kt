@@ -697,6 +697,30 @@ class AgentRunner(
                     appContext = context,
                     inlineRisk = settings.riskJudge.first(),
                     registry = { deps ->
+                        val subagentSourceModules = listOf(
+                            com.nexusai.agent.FileModule(deps.files, deps.confirming),
+                            com.nexusai.agent.AdvancedFileModule(AppGraph.advancedFiles),
+                            com.nexusai.agent.ScopedMemoryModule(AppGraph.scopedMemory),
+                            com.nexusai.agent.SelfAwarenessModule(AppGraph.selfAwareness, deps.confirming),
+                            com.nexusai.agent.CodeIndexModule(AppGraph.advancedFiles, AppGraph.codeIndex, deps.confirming, AppGraph.audit),
+                        )
+                        val subagentReadOnlyTools = setOf(
+                            "list_dir", "search_files", "file_info",
+                            "read_file", "read_files", "grep_content", "find_symbols", "diff_files", "analyze_project",
+                            "scoped_memory_search",
+                            "nexus_self_inspect", "nexus_self_diagnose",
+                            "code_index_search", "code_index_stats",
+                        )
+                        val subagentSpecs = subagentSourceModules.flatMap { it.specs }.filter { it.name in subagentReadOnlyTools }.distinctBy { it.name }
+                        val subagentToolContext = object : com.nexusai.agent.ToolContext {
+                            override val screen = null
+                            override suspend fun settled(head: String, afterTool: String?, launched: String?) =
+                                com.nexusai.agent.ToolResult("ERROR: screen control is not available to supervised headless subagents", null, null, null)
+                        }
+                        val subagentTooling = com.nexusai.app.SubagentTooling(subagentSpecs) { name, args ->
+                            val module = subagentSourceModules.firstOrNull { it.handles(name) }
+                            if (module == null) "ERROR: tool not available" else module.run(name, args, subagentToolContext).output
+                        }
                         com.nexusai.agent.ToolRegistry.modules(deps) + listOf(
                             com.nexusai.agent.TermuxModule(AppGraph.termuxBridge, deps.confirming),
                             com.nexusai.agent.OfficialCliModule(AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
@@ -772,6 +796,7 @@ class AgentRunner(
                             com.nexusai.agent.ScopedMemoryModule(AppGraph.scopedMemory),
                             com.nexusai.agent.SelfAwarenessModule(AppGraph.selfAwareness, deps.confirming),
                             com.nexusai.agent.AgenticCognitionModule(AppGraph.agenticCenter),
+                            com.nexusai.agent.SubagentModule(AppGraph.subagents, model, deps.confirming, subagentTooling),
                             com.nexusai.agent.ReasoningControlModule(settings, deps.confirming, AppGraph.audit),
                             com.nexusai.agent.SelfEvolutionModule(AppGraph.selfEvolution, deps.confirming),
                             com.nexusai.agent.AutonomyControlModule(AppGraph.autonomy, deps.confirming),

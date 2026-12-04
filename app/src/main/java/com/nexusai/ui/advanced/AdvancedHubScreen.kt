@@ -166,6 +166,7 @@ private data class HubFeature(
 private val HUB_FEATURES = listOf(
     HubFeature(HubSection.SETTINGS, HubTab.STATUS, "Status diagnostics execution mode API usage", "Status diagnóstico modo de execução consumo de API", "connected permissions errors test repair model cost"),
     HubFeature(HubSection.SETTINGS, HubTab.STATUS, "Agentic plan execution evidence review", "Plano agentico execução evidências revisão", "objective success criteria steps verify reflect autonomous universal model"),
+    HubFeature(HubSection.SETTINGS, HubTab.STATUS, "Supervised headless subagents shared connection", "Subagentes headless supervisionados conexão compartilhada", "parallel research review analysis tokens cancel chatgpt api quota"),
     HubFeature(HubSection.SETTINGS, HubTab.SETUP, "Automatic setup assistant", "Assistente automático de configuração", "termux github mcp api permissions"),
     HubFeature(HubSection.PROJECTS, HubTab.PROJECTS, "Projects checkpoints coding plans", "Projetos checkpoints planos de código", "analyze build test verify minecraft"),
     HubFeature(HubSection.PROJECTS, HubTab.IDE, "Static project security audit", "Auditoria estática de segurança do projeto", "hardcoded secrets shell eval weak crypto http exported permissions scan"),
@@ -325,6 +326,7 @@ private fun StatusTab() {
     val tokenPanel by com.nexusai.model.TokenBudgetManager.panel.collectAsState()
     val reasoningDiag by com.nexusai.app.ReasoningDiagnosticsCenter.latest.collectAsState()
     val agenticPlan by AppGraph.agenticCenter.plan.collectAsState()
+    val subagents by AppGraph.subagents.records.collectAsState()
     val context = LocalContext.current
     var itpmInput by remember { mutableStateOf("") }
     var tpmInput by remember { mutableStateOf("") }
@@ -546,6 +548,32 @@ private fun StatusTab() {
                         if (plan.reviewNotes.isNotEmpty()) {
                             Text(hubTr("Latest review", "Revisão mais recente"), style = MaterialTheme.typography.labelLarge)
                             Text(plan.reviewNotes.last(), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(hubTr("Supervised headless subagents", "Subagentes headless supervisionados"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(hubTr("Up to 2 run in parallel using the same authenticated provider/model connection and quota. They analyze tasks but cannot control the device, access secrets or perform side effects; the main agent remains responsible.", "Até 2 executam em paralelo usando a mesma conexão/cota do provedor configurado. Eles analisam tarefas, mas não controlam o aparelho, não acessam segredos e não fazem ações externas; o agente principal continua responsável."), style = MaterialTheme.typography.bodySmall)
+                    if (subagents.isEmpty()) {
+                        Text(hubTr("No subagent has run in this app process.", "Nenhum subagente executou neste processo do aplicativo."), style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        subagents.sortedByDescending { it.createdAtMs }.take(5).forEach { sub ->
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    DiagnosticLine(sub.id + " · " + sub.role, sub.status.name.lowercase() + " · " + sub.inputTokens + "/" + sub.outputTokens + " tokens")
+                                }
+                                if (sub.status == com.nexusai.app.SubagentStatus.QUEUED || sub.status == com.nexusai.app.SubagentStatus.RUNNING) {
+                                    TextButton(onClick = { AppGraph.subagents.cancel(sub.id) }) { Text(hubTr("Cancel", "Cancelar")) }
+                                }
+                            }
+                            Text(sub.task.take(180), style = MaterialTheme.typography.bodySmall)
+                            if (sub.actions.isNotEmpty()) Text(hubTr("Actions", "Ações") + ": " + sub.actions.takeLast(4).joinToString(", "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (sub.result.isNotBlank()) Text(sub.result.take(500), style = MaterialTheme.typography.bodySmall)
+                            if (sub.error.isNotBlank()) Text(sub.error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                         }
                     }
                 }

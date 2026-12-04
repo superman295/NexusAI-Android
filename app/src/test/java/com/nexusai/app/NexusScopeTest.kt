@@ -60,6 +60,8 @@ class NexusScopeTest {
         assertTrue(loop.contains("lastReviewAtActionCount"))
         assertTrue(runner.contains("AgenticCognitionModule"))
         assertTrue(runner.contains("onRunFinished"))
+        assertTrue(runner.contains("SubagentModule"))
+        assertTrue(File("src/main/java/com/nexusai/app/SubagentCenter.kt").readText().contains("maxParallel"))
         assertTrue(proactive.contains("meetingFollowup"))
         assertTrue(proactive.contains("NudgeKind.MEETING"))
     }

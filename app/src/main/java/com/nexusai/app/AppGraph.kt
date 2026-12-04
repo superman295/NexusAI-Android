@@ -172,6 +172,10 @@ object AppGraph {
     lateinit var agenticCenter: AgenticCenter
         private set
 
+    /** Bounded supervised headless subagents reusing each run's authenticated model connection. */
+    lateinit var subagents: SubagentCenter
+        private set
+
     /** Secret-redacted security & action audit log. */
     lateinit var audit: AuditLogStore
         private set
@@ -286,6 +290,7 @@ object AppGraph {
         webhookDispatcher = OutboundWebhookDispatcher(webhookStore, scope, File(advDir, "outbound_webhook_queue.json")).also { it.resume() }
         audit = AuditLogStore(File(advDir, "audit_log.json"))
         agenticCenter = AgenticCenter(File(advDir, "agentic_plan.json"))
+        subagents = SubagentCenter(scope)
         scope.launch { runCatching { agenticCenter.load() } }
         persistentObjectives = PersistentAgentStore(File(advDir, "persistent_agent_objectives.json"))
         persistentAgent = PersistentAgentEngine(persistentObjectives, backgroundTasks, scopedMemory, audit)
