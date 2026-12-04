@@ -119,6 +119,7 @@ object VoiceAssistantCenter {
     private val _config = MutableStateFlow(VoiceAssistantConfig())
     val config: StateFlow<VoiceAssistantConfig> = _config.asStateFlow()
     private val _uiState = MutableStateFlow(VoiceAssistantUiState())
+    @Volatile private var voiceConversationId: Long? = null
     val uiState: StateFlow<VoiceAssistantUiState> = _uiState.asStateFlow()
 
     @Volatile private var loaded = false
@@ -209,7 +210,7 @@ object VoiceAssistantCenter {
             append(clean)
         }
         _uiState.value = VoiceAssistantUiState(VoiceAssistantPhase.THINKING, clean, "sending to NEXUS agent", clean)
-        val started = AppGraph.runner.send(null, prompt, Source.APP)
+        val started = AppGraph.runner.send(voiceConversationId, prompt, Source.APP, onConversation = { voiceConversationId = it })
         if (!started) {
             _uiState.value = VoiceAssistantUiState(VoiceAssistantPhase.ERROR, clean, "agent busy or blocked", clean)
         }

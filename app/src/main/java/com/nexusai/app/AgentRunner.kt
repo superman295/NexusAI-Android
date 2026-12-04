@@ -326,6 +326,7 @@ class AgentRunner(
         suggested: Boolean = false,
         /** No "already running" toast: a routine firing in the background defers its run by itself. */
         quiet: Boolean = source == Source.ROUTINE,
+        onConversation: ((Long) -> Unit)? = null,
     ): Boolean {
         if (source == Source.ASSIST && NexusAIAccessibilityService.instance?.overlay == null) {
             if (!quiet) toast(if (running.value) tr("Already running", "이미 실행 중이에요") else NO_SERVICE)
@@ -353,7 +354,7 @@ class AgentRunner(
             overlay = o
             session = o
             // Lazy: the job is published before it can run, so stop() can never miss it.
-            scope.launch(start = CoroutineStart.LAZY) { run(conversationId, text, source, o, files, routine, suggested) }
+            scope.launch(start = CoroutineStart.LAZY) { run(conversationId, text, source, o, files, routine, suggested, onConversation) }
                 .also { job = it }
         }
         if (launched == null) {
@@ -403,6 +404,7 @@ class AgentRunner(
         attachments: List<Attachment> = emptyList(),
         routine: RoutineRun? = null,
         suggested: Boolean = false,
+        onConversation: ((Long) -> Unit)? = null,
     ) {
         // The run's state lives in [RunState] and its body in [runBody]: the end below stays in a small method.
         // A Stop used to abort the process here (ART: 'divide by zero' with a pending JobCancellationException)
@@ -410,7 +412,7 @@ class AgentRunner(
         // back and the running-task notification stayed.
         val st = RunState()
         try {
-            runBody(st, conversationId, text, source, overlay, attachments, routine, suggested)
+            runBody(st, conversationId, text, source, overlay, attachments, routine, suggested, onConversation)
         } finally {
             st.watcher?.cancel()
             val runJob = currentCoroutineContext().job
@@ -440,6 +442,7 @@ class AgentRunner(
         attachments: List<Attachment>,
         routine: RoutineRun?,
         suggested: Boolean,
+        onConversation: ((Long) -> Unit)?,
     ) {
         st.runJob = currentCoroutineContext()[Job]
         // Read once: getters in this very large method trip a D8 register bug (VerifyError on device).
@@ -464,6 +467,7 @@ class AgentRunner(
             val firstId = conversationId ?: chats.createConversation(Attachment.title(text, attachments, TITLE_CHARS))
             st.conversation = firstId
             _activeConversation.value = firstId
+            onConversation?.invoke(firstId)
             val simpleConversation = attachments.isEmpty() && com.nexusai.agent.ToolSelection.simpleConversation(text)
             val economyMode = settings.economyMode.first()
             // One image budget per request: this message's photos first, then the newest earlier ones
@@ -488,6 +492,7 @@ class AgentRunner(
             // A conversation deleted meanwhile (retention, another screen): the run moves to a new one.
             val id = storeUserMessage(firstId, text, attachments, source.messageIsThirdParty(routine, suggested, attachments))
             st.conversation = id
+            if (id != firstId) onConversation?.invoke(id)
             if (source == Source.ASSIST && !engage()) {
                 st.reply = msg.noService
                 toast(msg.noService)
