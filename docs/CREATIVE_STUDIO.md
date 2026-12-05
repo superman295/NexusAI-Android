@@ -11,7 +11,9 @@ Abra **Central NEXUS → Studio**. Crie um projeto, escolha a proporção e impo
 
 O JSON editável fica no armazenamento privado do app. As fontes importadas e os renders usados pelo Termux ficam na pasta compartilhada `Download/NEXUS-Studio`, acessível a apps que tenham a permissão de arquivos apropriada no dispositivo. A renderização requer espaço para os originais, as cenas temporárias e o MP4 final. Nenhum arquivo é enviado a um provedor de mídia por esse fluxo. O dispositivo não precisa de root.
 
-O render usa H.264/AAC com resolução e FPS configuráveis, áudio de origem opcional e até oito trilhas posicionadas. As legendas são uma trilha selecionável e um arquivo SRT. A verificação inclui contêiner, resolução, taxa de quadros, duração, diferença entre trilhas, erros de decodificação, trechos pretos e indícios de silêncio ou picos. Esses alertas ajudam na revisão. Ortografia, identidade visual e continuidade narrativa ainda exigem revisão própria. Uma tentativa interrompida pode reaproveitar cenas que terminaram e foram verificadas. A execução local depende da disponibilidade do Termux e das restrições de segundo plano do Android.
+Na biblioteca, **Analisar cortes e silêncio** examina até os primeiros 90 segundos de um áudio ou vídeo. Usa sinais do FFmpeg para sugerir posições de corte e marcar pausas. A análise mantém a timeline atual e também pode ser chamada pelo chat.
+
+O render usa H.264/AAC com resolução e FPS configuráveis, áudio de origem opcional e até oito trilhas posicionadas. As legendas são uma trilha selecionável e um arquivo SRT. A verificação inclui contêiner, resolução, taxa de quadros, duração, diferença entre trilhas, erros de decodificação, trechos pretos e indícios de silêncio ou picos. Esses alertas ajudam na revisão. Ortografia, identidade visual e continuidade narrativa ainda exigem revisão própria. Uma tentativa interrompida pode reaproveitar cenas que terminaram e foram verificadas. Os cortes são alinhados à grade de quadros do projeto. A execução local depende da disponibilidade do Termux e das restrições de segundo plano do Android.
 
 ## Arquitetura auditada e integração
 

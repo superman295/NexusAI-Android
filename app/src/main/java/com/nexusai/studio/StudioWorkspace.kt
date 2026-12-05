@@ -105,6 +105,19 @@ data class StudioExport(
     val warnings: List<String>,
 )
 
+@Serializable
+data class StudioSilence(val startMs: Long, val endMs: Long)
+
+@Serializable
+data class StudioMediaAnalysis(
+    val assetId: String,
+    val inspectedMs: Long,
+    val durationMs: Long,
+    val cutCandidatesMs: List<Long>,
+    val silentIntervals: List<StudioSilence>,
+    val hasAudio: Boolean,
+)
+
 internal val studioJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
 internal fun StudioTimeline.validate(media: List<StudioMedia>): Long {

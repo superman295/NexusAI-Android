@@ -16,7 +16,7 @@ object FeatureToggles {
         Group("productivity", "Calendar, alarms and routines", "Calendário, alarmes e rotinas", listOf(), setOf("calendar_add", "calendar_list", "remind_at", "make_routine", "set_alarm", "set_timer", "next_alarm")),
         Group("media_location", "Photos and location", "Fotos e localização", listOf("photos_"), setOf("geocode", "get_location")),
         Group("memory", "Memory", "Memória", listOf("scoped_memory_"), setOf("remember", "forget", "recall", "search_conversations")),
-        Group("termux", "Termux and SSH", "Termux e SSH", listOf("termux_", "ssh_"), setOf("studio_timeline_render", "studio_produce_video")),
+        Group("termux", "Termux and SSH", "Termux e SSH", listOf("termux_", "ssh_"), setOf("studio_timeline_render", "studio_produce_video", "studio_analyze_media")),
         Group("studio", "Creative Studio", "Estúdio criativo", listOf("studio_")),
         Group("social", "Social media", "Redes sociais", listOf("social_")),
         Group("mcp", "MCP connectors", "Conectores MCP", listOf("mcp__", "mcp_catalog_")),

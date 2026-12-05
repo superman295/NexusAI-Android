@@ -52,6 +52,7 @@ import com.nexusai.studio.StudioCaption
 import com.nexusai.studio.StudioColor
 import com.nexusai.studio.StudioExport
 import com.nexusai.studio.StudioFormat
+import com.nexusai.studio.StudioMediaAnalysis
 import com.nexusai.studio.StudioMediaKind
 import com.nexusai.studio.StudioScene
 import com.nexusai.studio.StudioTimeline
@@ -80,6 +81,7 @@ fun StudioScreen(openInChat: (String) -> Unit) {
     var exported by remember { mutableStateOf<StudioExport?>(null) }
     var preview by rememberSaveable(selected) { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var analysis by remember(selected) { mutableStateOf<StudioMediaAnalysis?>(null) }
     var generator by rememberSaveable(selected) { mutableStateOf<StudioGenerator?>(null) }
 
     fun runWork(action: suspend () -> Unit) {
@@ -193,7 +195,7 @@ fun StudioScreen(openInChat: (String) -> Unit) {
         if (active != null) item {
             Text(active.detail)
             LinearProgressIndicator(progress = { active.completed.toFloat() / active.total }, modifier = Modifier.fillMaxWidth())
-            OutlinedButton(onClick = { render.cancel(active.projectId) }) { Text("Cancelar exportação") }
+            OutlinedButton(onClick = { render.cancel(active.projectId) }) { Text("Cancelar processamento") }
         }
         if (project != null) {
             item {
@@ -214,6 +216,25 @@ fun StudioScreen(openInChat: (String) -> Unit) {
             items(project.media, key = { it.id }) { asset ->
                 Column {
                     Text(asset.name)
+                    if (asset.kind != StudioMediaKind.IMAGE) {
+                        TextButton(enabled = !disabled, onClick = {
+                            if (hasStorageAccess()) runWork { analysis = render.analyze(project.id, asset.id) }
+                        }) { Text("Analisar cortes e silêncio") }
+                    }
+                    analysis?.takeIf { it.assetId == asset.id }?.let { info ->
+                        Text("Análise de ${info.inspectedMs / 1_000.0} s", style = MaterialTheme.typography.titleSmall)
+                        if (asset.kind == StudioMediaKind.VIDEO) Text(
+                            info.cutCandidatesMs.take(12).joinToString { "${it / 1_000.0} s" }
+                                .let { if (it.isEmpty()) "Sem mudanças fortes de cena." else "Sugestões de corte: $it" },
+                        )
+                        Text(when {
+                            !info.hasAudio -> "Sem trilha de áudio."
+                            info.silentIntervals.isEmpty() -> "Sem silêncio prolongado."
+                            else -> info.silentIntervals.take(8).joinToString(prefix = "Silêncio: ") {
+                                "${it.startMs / 1_000.0}–${it.endMs / 1_000.0} s"
+                            }
+                        })
+                    }
                     TextButton(enabled = !disabled && (asset.kind != StudioMediaKind.AUDIO || project.timeline.scenes.isNotEmpty()),
                         onClick = {
                             edit {

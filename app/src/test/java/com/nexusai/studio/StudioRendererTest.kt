@@ -115,6 +115,49 @@ class StudioRendererTest {
         assertTrue(dir.listFiles().orEmpty().none { it.name.contains(".partial.") })
     }
 
+    @Test
+    fun detectsARealSceneChangeAndSilenceInImportedVideo() = runBlocking {
+        val dir = temp.newFolder("analysis")
+        assumeTrue(runCatching { command(dir, listOf("ffmpeg", "-version")).exit == 0 }.getOrDefault(false))
+        assumeTrue(runCatching { command(dir, listOf("ffprobe", "-version")).exit == 0 }.getOrDefault(false))
+        val video = File(dir, "cortes.mp4")
+        val fixture = command(dir, listOf("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=black:s=160x120:d=1.5",
+            "-f", "lavfi", "-i", "color=white:s=160x120:d=1.5", "-f", "lavfi", "-i", "sine=frequency=440:duration=1.5",
+            "-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0[v];[2:a]adelay=1500[a]",
+            "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-threads", "1", "-c:a", "aac", video.path))
+        assertEquals(fixture.stderr, 0, fixture.exit)
+        val studio = StudioWorkspace(temp.newFolder("private"), temp.newFolder("media"))
+        val project = studio.create("Mudança de luz")
+        val imported = studio.importMedia(project.id, video.name) { video.inputStream() }
+        val renderer = StudioRenderer(studio) { args, workspace -> command(workspace, args) }
+
+        val analysis = renderer.analyze(project.id, imported.media.single().id)
+        assertTrue(analysis.hasAudio)
+        assertTrue(analysis.toString(), analysis.cutCandidatesMs.any { it in 1_250..1_750 })
+        assertTrue(analysis.toString(), analysis.silentIntervals.any { it.startMs in 0..100 && it.endMs in 1_400..1_600 })
+        assertEquals(imported, studio.get(project.id))
+    }
+
+    @Test
+    fun preservesLengthAndSyncAcrossThirtyShortScenesAt25Fps() = runBlocking {
+        val dir = temp.newFolder("frame-alignment")
+        assumeTrue(runCatching { command(dir, listOf("ffmpeg", "-version")).exit == 0 }.getOrDefault(false))
+        assumeTrue(runCatching { command(dir, listOf("ffprobe", "-version")).exit == 0 }.getOrDefault(false))
+        val image = File(dir, "figura.png")
+        val fixture = command(dir, listOf("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=blue:s=160x160",
+            "-frames:v", "1", "-threads", "1", image.path))
+        assertEquals(fixture.stderr, 0, fixture.exit)
+        val studio = StudioWorkspace(temp.newFolder("private"), temp.newFolder("media"))
+        val project = studio.create("Cortes curtos", StudioFormat(resolution = 360, fps = 25))
+        val imported = studio.importMedia(project.id, image.name) { image.inputStream() }
+        val scenes = List(30) { StudioScene(imported.media.single().id, 250) }
+        studio.update(project.id, imported.revision, imported.timeline.copy(scenes = scenes))
+
+        val export = StudioRenderer(studio) { args, workspace -> command(workspace, args) }.render(project.id)
+        assertEquals(7_500L, export.durationMs)
+        assertTrue(File(export.path).isFile)
+    }
+
     private fun command(dir: File, args: List<String>): StudioCommandResult {
         val error = File.createTempFile("ffmpeg-", ".log", dir)
         try {

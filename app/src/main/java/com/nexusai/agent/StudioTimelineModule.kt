@@ -34,6 +34,7 @@ internal class StudioTimelineModule(
                     args.requireStr("title"), args.str("subtitle").orEmpty()).media.last())
                 "studio_narrate_ptbr" -> studioJson.encodeToString(generators.narration(args.requireStr("id"),
                     args.requireStr("text"), VoiceAssistantCenter.config.value.speechVoice()).media.last())
+                "studio_analyze_media" -> studioJson.encodeToString(renderer.analyze(args.requireStr("id"), args.requireStr("assetId")))
                 "studio_timeline_render" -> studioJson.encodeToString(renderer.render(args.requireStr("id")))
                 "studio_timeline_export" -> projects.export(args.requireStr("id"))?.let { studioJson.encodeToString(it) }
                     ?: JsonNull.toString()
@@ -84,6 +85,8 @@ internal class StudioTimelineModule(
                 obj(id, title, "subtitle" to str("Optional subtitle."), required = listOf("id", "title"))),
             ToolSpec("studio_narrate_ptbr", "Generate a WAV narration with a local installed Android pt-BR voice. Add its asset ID to an audio track to use it.",
                 obj(id, "text" to str("Narration text in Brazilian Portuguese."), required = listOf("id", "text"))),
+            ToolSpec("studio_analyze_media", "Analyze up to 90 seconds of imported audio or video using FFmpeg. Returns scene changes and silent intervals for review and editing.",
+                obj(id, assetId, required = listOf("id", "assetId"))),
             ToolSpec("studio_timeline_render", "Render a real MP4 via the Termux bridge, reuse validated scenes, verify output with FFprobe/decode, and return the exported path and QA warnings. Renderização de vídeo.",
                 obj(id, required = listOf("id"))),
             ToolSpec("studio_timeline_export", "Read the latest completed and verified export for a project, or null.", obj(id, required = listOf("id"))),
