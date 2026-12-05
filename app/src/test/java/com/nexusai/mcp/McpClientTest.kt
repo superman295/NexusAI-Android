@@ -102,6 +102,43 @@ class McpClientTest {
         }
     }
 
+    @Test fun readsCatalogsAndPromptsThroughTheExistingSession() = runBlocking {
+        server.enqueue(json("""{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","capabilities":{"resources":{},"prompts":{}}}}""", "catalog"))
+        server.enqueue(accepted())
+        server.enqueue(json("""{"jsonrpc":"2.0","id":2,"result":{"resources":[{"uri":"asset://brief"}],"nextCursor":"opaque-2"}}"""))
+        server.enqueue(json("""{"jsonrpc":"2.0","id":3,"result":{"contents":[{"uri":"asset://brief","text":"Briefing"}]}}"""))
+        server.enqueue(json("""{"jsonrpc":"2.0","id":4,"result":{"prompts":[{"name":"draft"}]}}"""))
+        server.enqueue(json("""{"jsonrpc":"2.0","id":5,"result":{"messages":[{"role":"user","content":{"type":"text","text":"Roteiro"}}]}}"""))
+        val c = client("test-token")
+        val list = c.listResources("opaque-1")
+        assertEquals("opaque-2", list["nextCursor"]!!.jsonPrimitive.content)
+        assertTrue(c.readResource("asset://brief").toString().contains("Briefing"))
+        assertTrue(c.listPrompts().toString().contains("draft"))
+        val arguments = JsonObject(mapOf("subject" to JsonPrimitive("ciência")))
+        assertTrue(c.getPrompt("draft", arguments).toString().contains("Roteiro"))
+
+        repeat(2) { server.takeRequest() }
+        val requests = List(4) { server.takeRequest() }
+        requests.forEach {
+            assertEquals("catalog", it.getHeader("Mcp-Session-Id"))
+            assertEquals("Bearer test-token", it.getHeader("Authorization"))
+        }
+        val calls = requests.map { it.rpc() }
+        assertEquals(listOf("resources/list", "resources/read", "prompts/list", "prompts/get"),
+            calls.map { it["method"]!!.jsonPrimitive.content })
+        assertEquals(JsonPrimitive("opaque-1"), calls[0]["params"]!!.jsonObject["cursor"])
+        assertEquals(JsonPrimitive("asset://brief"), calls[1]["params"]!!.jsonObject["uri"])
+        assertEquals(arguments, calls[3]["params"]!!.jsonObject["arguments"])
+    }
+
+    @Test fun skipsCatalogCallsToServersWithoutTheCapability() = runBlocking {
+        server.enqueue(initResult())
+        server.enqueue(accepted())
+        val error = runCatching { client().listResources() }.exceptionOrNull()
+        assertTrue(error is McpException)
+        assertEquals(2, server.requestCount)
+    }
+
     @Test fun parsesSseResponse() = runBlocking {
         server.enqueue(
             MockResponse().setHeader("Content-Type", "text/event-stream").setBody(

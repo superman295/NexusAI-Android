@@ -6,6 +6,7 @@ import com.nexusai.setup.SmartEnvironmentSetup
 import com.nexusai.studio.CreativeStudioEngine
 import com.nexusai.studio.SocialCommercialConnectors
 import com.nexusai.studio.SubtitleCue
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.doubleOrNull
@@ -103,6 +104,8 @@ internal class SmartSetupAndStudioModule(
                 }
                 else -> fail("unknown tool $name")
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             fail(e.message ?: "setup/studio error")
         }

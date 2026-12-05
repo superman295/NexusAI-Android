@@ -73,6 +73,7 @@ class McpClient(
     @Volatile private var sessionId: String? = null
 
     @Volatile private var initialized = false
+    @Volatile private var serverCapabilities = emptySet<String>()
 
     /** Resolved POST endpoint for legacy SSE MCP servers (null when using Streamable HTTP). */
     @Volatile private var legacyPostUrl: String? = null
@@ -112,10 +113,39 @@ class McpClient(
         return McpCallResult(truncate(resultText(result)), (result["isError"] as? JsonPrimitive)?.booleanOrNull == true)
     }
 
+    suspend fun listResources(cursor: String? = null): JsonObject = catalog("resources", cursor)
+
+    suspend fun listPrompts(cursor: String? = null): JsonObject = catalog("prompts", cursor)
+
+    suspend fun readResource(uri: String): JsonObject {
+        require(uri.isNotBlank() && uri.length <= 2_048) { "Invalid MCP resource URI." }
+        requireCapability("resources")
+        return request("resources/read", buildJsonObject { put("uri", uri) })
+    }
+
+    suspend fun getPrompt(name: String, arguments: JsonObject): JsonObject {
+        require(name.isNotBlank() && name.length <= 200 && arguments.toString().length <= 8_000)
+        require(arguments.values.all { it is JsonPrimitive && it.isString }) { "MCP prompt arguments must be strings." }
+        requireCapability("prompts")
+        return request("prompts/get", buildJsonObject { put("name", name); put("arguments", arguments) })
+    }
+
+    private suspend fun catalog(capability: String, cursor: String?): JsonObject {
+        require(cursor == null || cursor.length <= 2_048)
+        requireCapability(capability)
+        return request("$capability/list", buildJsonObject { cursor?.let { put("cursor", it) } })
+    }
+
+    private suspend fun requireCapability(name: String) {
+        ensureInitialized()
+        if (name !in serverCapabilities) throw McpException("O servidor MCP não oferece $name.")
+    }
+
     /** Forgets the session; the next request initializes again. */
     fun reset() {
         sessionId = null
         initialized = false
+        serverCapabilities = emptySet()
         legacyPostUrl = null
     }
 
@@ -164,6 +194,7 @@ class McpClient(
         if (session != null && (session.isEmpty() || session.any { it.code !in 0x21..0x7E })) throw McpException(tr("The MCP server's session id is invalid", "MCP 서버의 세션 id가 올바르지 않아요"))
         sessionId = session
         post(notification("notifications/initialized"), expectReply = false, sessionHeader = session)
+        serverCapabilities = (result["capabilities"] as? JsonObject)?.keys.orEmpty()
         initialized = true
     }
 
@@ -248,7 +279,7 @@ class McpClient(
             // A malformed address or a header value OkHttp refuses; its message could quote the value, so it is not kept.
             throw McpException(tr("The MCP server address or credentials are invalid", "MCP 서버 주소나 인증 값이 올바르지 않아요"))
         }
-        val client = if (method == "tools/call") callHttp else listHttp
+        val client = if (method in setOf("tools/call", "resources/read", "prompts/get")) callHttp else listHttp
         return try {
             client.callCancellable(request) { r, active ->
                 if (!r.isSuccessful) throw httpError(r)
