@@ -19,4 +19,5 @@ keystore.properties
 *.jks
 *.keystore
 .env
+jarvis.env
 galaxy-test/

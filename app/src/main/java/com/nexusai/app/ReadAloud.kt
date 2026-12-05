@@ -1,14 +1,26 @@
 package com.nexusai.app
 
 import android.content.Context
+import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import android.util.Log
+import com.nexusai.voice.ElevenLabsError
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.File
 import java.text.BreakIterator
 import java.util.Locale
 
@@ -23,7 +35,7 @@ data class SpeechVoice(
     val name: String? = null,
 )
 
-/** Reads one reply at a time using Android's text-to-speech engine. */
+/** Shares playback, cancellation, and status across the device and configured cloud voice. */
 object ReadAloud {
     private const val TAG = "ReadAloud"
 
@@ -33,6 +45,8 @@ object ReadAloud {
     private var pending: Request? = null
     private var reading = 0L
     private var lastChunk: String? = null
+    private val audioScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var remoteJob: Job? = null
 
     private val _speaking = MutableStateFlow(false)
     val speaking = _speaking.asStateFlow()
@@ -62,7 +76,10 @@ object ReadAloud {
         if (plain.isBlank()) return
         stop()
         val locale = if (profile != null) BRAZILIAN_PORTUGUESE else language?.let(Locale::forLanguageTag) ?: Locale.getDefault()
-        val request = Request(plain, locale, profile)
+        speakLocal(context, Request(plain, locale, profile))
+    }
+
+    private fun speakLocal(context: Context, request: Request) {
         _speaking.value = true
         val engine = tts
         if (engine != null && ready) {
@@ -73,8 +90,80 @@ object ReadAloud {
         }
     }
 
+    /** Cloud and Android utterances occupy the same slot, so a stop also cancels synthesis. */
+    @Synchronized
+    internal fun speakRemote(context: Context, text: String, profile: SpeechVoice, synthesize: suspend (String, File) -> Unit) {
+        val spoken = plain(text)
+        if (spoken.isBlank()) return
+        stop()
+        val request = Request(spoken, BRAZILIAN_PORTUGUESE, profile)
+        val id = ++reading
+        _speaking.value = true
+        remoteJob = audioScope.launch {
+            var temp: File? = null
+            var playbackStarted = false
+            var error: String? = null
+            try {
+                val audio = File.createTempFile("nexus-jarvis-", ".mp3", context.cacheDir)
+                temp = audio
+                synthesize(request.text, audio)
+                playAudio(audio) { playbackStarted = true }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ElevenLabsError) {
+                error = e.message
+            } catch (_: Exception) {
+                error = "Não foi possível reproduzir o áudio da ElevenLabs."
+            } finally {
+                temp?.delete()
+                finishRemote(context, id, request, error, !playbackStarted)
+            }
+        }
+    }
+
+    private suspend fun playAudio(file: File, onStart: () -> Unit) {
+        val player = MediaPlayer()
+        try {
+            val ready = CompletableDeferred<Boolean>()
+            val done = CompletableDeferred<Boolean>()
+            player.setAudioAttributes(AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+            player.setOnPreparedListener { ready.complete(true) }
+            player.setOnCompletionListener { done.complete(true) }
+            player.setOnErrorListener { _, _, _ ->
+                ready.complete(false)
+                done.complete(false)
+                true
+            }
+            file.inputStream().use { player.setDataSource(it.fd) }
+            player.prepareAsync()
+            check(withTimeoutOrNull(10_000) { ready.await() } == true)
+            player.start()
+            onStart()
+            val timeout = player.duration.toLong().coerceAtLeast(0) + 10_000
+            check(withTimeoutOrNull(timeout) { done.await() } == true)
+        } finally {
+            player.release()
+        }
+    }
+
+    @Synchronized
+    private fun finishRemote(context: Context, id: Long, request: Request, error: String?, canFallback: Boolean) {
+        if (id != reading) return
+        remoteJob = null
+        _speaking.value = false
+        if (error != null) {
+            if (canFallback) speakLocal(context, request)
+            _voiceError.value = if (canFallback) "$error Usando a voz do Android." else error
+        }
+    }
+
     @Synchronized
     fun stop() {
+        reading++
+        remoteJob?.cancel()
+        remoteJob = null
         pending = null
         lastChunk = null
         tts?.takeIf { ready }?.stop()
@@ -91,8 +180,10 @@ object ReadAloud {
             tts = null
             pending = null
             _brazilianVoices.value = emptyList()
-            _voiceError.value = "A síntese de voz do Android não está disponível."
-            _speaking.value = false
+            if (remoteJob == null) {
+                _voiceError.value = "A síntese de voz do Android não está disponível."
+                _speaking.value = false
+            }
             return
         }
         ready = true

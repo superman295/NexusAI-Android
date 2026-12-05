@@ -17,6 +17,18 @@ class VoiceAssistantTest {
     }
 
     @Test
+    fun elevenLabsIsOptInAndAppliesOnlyToJarvis() {
+        val local = VoiceAssistantConfig()
+        assertFalse(local.usesElevenLabs())
+        val cloud = local.copy(jarvisCloudSpeech = true)
+        assertTrue(cloud.usesElevenLabs())
+        assertFalse(cloud.copy(persona = VoicePersona.NOVA).usesElevenLabs())
+        assertFalse(cloud.copy(persona = VoicePersona.ATLAS).usesElevenLabs())
+        assertTrue(cloud.voiceInstructions().contains("Senhor"))
+        assertTrue(cloud.voiceInstructions().contains("humor seco"))
+    }
+
+    @Test
     fun everyModeRequestsBrazilianPortugueseWithACustomPersonality() {
         for (mode in VoiceConversationMode.entries) {
             val config = VoiceAssistantConfig(mode = mode, customEnabled = true, customPersonality = "Use humor leve.")

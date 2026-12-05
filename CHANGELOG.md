@@ -1,5 +1,10 @@
 # Changelog — NEXUS AI
 
+## [5.7.2] - 2026-12-05
+
+- O perfil JARVIS agora pode usar uma voz ElevenLabs por `VOICE_ID`. A tela NEXUS Voice oferece configuração protegida, importação de `.env`, prévia e retorno à voz do Android se a síntese remota falhar.
+- A conversa com JARVIS usa português do Brasil, trata o usuário como Senhor e pede frases breves, formais e com humor discreto.
+
 ## [5.7.1] - 2026-12-05
 
 - Rotinas de lugar agora declaram localização em segundo plano e o serviço autônomo trata timeout de serviço `dataSync` recuperando a tarefa sem consumir tentativa.

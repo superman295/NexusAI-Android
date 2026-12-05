@@ -25,7 +25,7 @@ internal fun wakePhraseMatches(text: String, phrase: String, locale: Locale = Lo
     return wake.isNotEmpty() && norm(text).contains(wake)
 }
 
-/** Voice/personality presets. They tune a real installed Android TTS voice; quality depends on the device's TTS engine. */
+/** Personality and Android voice defaults for each profile. */
 enum class VoicePersona(
     val label: String,
     val ptLabel: String,
@@ -37,7 +37,7 @@ enum class VoicePersona(
     JARVIS(
         "JARVIS", "JARVIS", 0.92f, 0.96f,
         "Claro, senhor. Os sistemas do NEXUS estão online. Em que posso ajudar?",
-        "Calmo, preciso e elegante, com um toque discreto de humor. Use ‘senhor’ com moderação e quando combinar com a conversa.",
+        "Dirija-se ao usuário como Senhor. Mantenha a compostura, seja formal, extremamente educado e prestativo. Use humor seco e ironia britânica com sutileza, preservando o português brasileiro. Dê a resposta em uma ou duas frases diretas. Se o pedido exigir detalhes, acrescente apenas o necessário.",
     ),
     NOVA(
         "NOVA", "NOVA", 1.02f, 1.02f,
@@ -77,7 +77,10 @@ data class VoiceAssistantConfig(
     val customPersonality: String = "",
     val voiceNames: Map<VoicePersona, String> = emptyMap(),
     val recognitionPreference: VoiceRecognitionPreference = VoiceRecognitionPreference.AUTO,
+    val jarvisCloudSpeech: Boolean = false,
 ) {
+    fun usesElevenLabs(): Boolean = persona == VoicePersona.JARVIS && jarvisCloudSpeech
+
     fun effectiveStyle(): String = if (customEnabled && customPersonality.isNotBlank()) customPersonality.take(500) else persona.style
     fun effectiveLabel(): String = if (customEnabled && customName.isNotBlank()) customName.take(24) else persona.label
 
@@ -92,7 +95,7 @@ data class VoiceAssistantConfig(
         append("\n\n# Conversa por voz\n")
         append("Responda em português do Brasil (pt-BR), com vocabulário natural e pronúncia brasileira. ")
         append("Escreva para ser ouvido: use frases curtas, pontuação natural e a resposta direta antes dos detalhes. ")
-        append("Evite Markdown e siglas desnecessárias. Preserve o nível de raciocínio e a precisão. ")
+        append("Use texto simples, sem títulos Markdown, tabelas, blocos de código ou listas complexas. Preserve o nível de raciocínio e a precisão. ")
         append(mode.instruction)
         append("\nEstilo de conversa: ")
         append(effectiveStyle())
@@ -139,6 +142,7 @@ internal fun voiceDeviceSummary(context: Context): String {
 /** Central voice orchestration shared by the cinematic voice screen, proactive announcements and wake-word service. */
 object VoiceAssistantCenter {
     private const val PREFS = "voice_assistant"
+    private val elevenLabs by lazy { ElevenLabsTts(AppGraph.http) }
     private val _config = MutableStateFlow(VoiceAssistantConfig())
     val config: StateFlow<VoiceAssistantConfig> = _config.asStateFlow()
     private val _uiState = MutableStateFlow(VoiceAssistantUiState())
@@ -171,6 +175,7 @@ object VoiceAssistantCenter {
             voiceNames = VoicePersona.entries.mapNotNull { profile ->
                 p.getString("androidVoice.${profile.name}", null)?.let { profile to it }
             }.toMap(),
+            jarvisCloudSpeech = p.getBoolean("jarvisCloudSpeech", false),
             recognitionPreference = runCatching { VoiceRecognitionPreference.valueOf(p.getString("recognitionPreference", VoiceRecognitionPreference.AUTO.name)!!) }.getOrDefault(VoiceRecognitionPreference.AUTO),
         )
         loaded = true
@@ -197,6 +202,7 @@ object VoiceAssistantCenter {
             .putString("customName", next.customName.take(24))
             .putString("customPersonality", next.customPersonality.take(500))
             .putString("recognitionPreference", next.recognitionPreference.name)
+            .putBoolean("jarvisCloudSpeech", next.jarvisCloudSpeech)
             .apply {
                 VoicePersona.entries.forEach { profile -> putString("androidVoice.${profile.name}", next.voiceNames[profile]) }
             }
@@ -236,7 +242,16 @@ object VoiceAssistantCenter {
     }
 
     fun speak(context: Context, text: String, config: VoiceAssistantConfig) {
-        ReadAloud.speak(context, text, profile = config.speechVoice())
+        val profile = config.speechVoice()
+        if (config.usesElevenLabs() && _config.value.jarvisCloudSpeech) {
+            ReadAloud.speakRemote(context.applicationContext, text, profile) { spoken, output ->
+                val credentials = ElevenLabsVoice.decode(AppGraph.settings.readSecret(ElevenLabsVoice.SECRET))
+                    ?: throw ElevenLabsError("Configure a chave e o VOICE_ID da ElevenLabs.")
+                elevenLabs.synthesize(credentials, spoken, profile.rate, output)
+            }
+        } else {
+            ReadAloud.speak(context, text, profile = profile)
+        }
     }
 
     fun announce(context: Context, text: String) {
