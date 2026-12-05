@@ -15,8 +15,8 @@ android {
         applicationId = "com.nexusai.android"
         minSdk = 30
         targetSdk = 36
-        versionCode = 15
-        versionName = "5.5.0"
+        versionCode = 16
+        versionName = "5.6.0"
         // The documented target device class is ARM64 (Galaxy A54); limiting native OCR libraries avoids
         // shipping large x86/armeabi ML Kit binaries users cannot execute.
         ndk { abiFilters += listOf("arm64-v8a") }

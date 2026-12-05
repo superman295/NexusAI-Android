@@ -1,5 +1,12 @@
 # Changelog — NEXUS AI
 
+## [5.6.0] - 2026-12-04
+
+- O Creative Studio salva projetos editáveis com cenas, mídia importada, trilhas de áudio, narração em português do Brasil e legendas.
+- Com Termux e FFmpeg configurados, o Studio exporta MP4 em 9:16, 16:9 ou 1:1, reaproveita cenas já processadas e verifica o arquivo final.
+- A Central NEXUS abre o editor, mostra o andamento e permite cancelar, pré-visualizar e salvar o vídeo. O chat também pode criar, editar e renderizar projetos.
+- O conector MCP agora consulta recursos e prompts anunciados por servidores habilitados, usando a sessão e a autenticação existentes.
+
 ## [5.5.0] - 2026-12-04
 
 - JARVIS, NOVA e ATLAS reconhecem e respondem em português do Brasil. Cada perfil salva a voz escolhida no Android e oferece uma prévia.

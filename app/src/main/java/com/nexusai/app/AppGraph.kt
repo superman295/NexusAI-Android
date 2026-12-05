@@ -168,6 +168,13 @@ object AppGraph {
     lateinit var creativeStudio: com.nexusai.studio.CreativeStudioEngine
         private set
 
+    lateinit var studioProjects: com.nexusai.studio.StudioWorkspace
+        private set
+    lateinit var studioRenderer: com.nexusai.studio.StudioRenderer
+        private set
+    lateinit var studioGenerators: com.nexusai.studio.StudioGenerators
+        private set
+
     /** Durable structured Plan-Execute-Review state shared by every connected model. */
     lateinit var agenticCenter: AgenticCenter
         private set
@@ -347,6 +354,22 @@ object AppGraph {
             workspaceDir = File(termuxSharedRoot, "creative_studio").apply { mkdirs() },
             commandRunner = termuxCmdRunner,
         )
+        studioProjects = com.nexusai.studio.StudioWorkspace(
+            File(advDir, "studio_timeline"),
+            File(storageRoot, Environment.DIRECTORY_DOWNLOADS + "/NEXUS-Studio"),
+        )
+        studioGenerators = com.nexusai.studio.StudioGenerators(app, studioProjects)
+        studioRenderer = com.nexusai.studio.StudioRenderer(studioProjects) { args, dir ->
+            check(!autonomy.isKillSwitchActive()) { "O bloqueio de emergência do NEXUS está ativo." }
+            check(Environment.isExternalStorageManager()) { "Autorize o acesso a arquivos para usar Downloads/NEXUS-Studio." }
+            val command = args.joinToString(" ") { argument -> "'" + argument.replace("'", "'\"'\"'") + "'" }
+            val result = termuxBridge.executeTracked(com.nexusai.termux.TermuxCommandRequest(
+                command = command, workingDir = dir.absolutePath,
+                timeoutMs = com.nexusai.termux.TermuxCommandRequest.MAX_TIMEOUT_MS,
+            ))
+            com.nexusai.studio.StudioCommandResult(result.exitCode, result.stdout, result.stderr)
+        }
+        com.nexusai.voice.VoiceAssistantCenter.init(app)
         runner = AgentRunner(app, settings, http, chats, uiVisible, usage, memories, memories, SqliteConversationSearch(app), connectors)
         // A run the previous process died in left its question unanswered: say so in that conversation.
         val startedAt = System.currentTimeMillis()

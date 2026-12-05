@@ -87,6 +87,7 @@ private enum class HubTab(val en: String, val pt: String) {
     CONNECTORS("Google & MCP", "Google e MCP"),
     VOICE("Voice", "Voz"),
     PROJECTS("Projects", "Projetos"),
+    STUDIO("Creative Studio", "Creative Studio"),
     IDE("IDE", "IDE"),
     TERMUX("Termux", "Termux"),
     REMOTE("Remote SSH", "Servidor SSH"),
@@ -107,7 +108,7 @@ private enum class HubTab(val en: String, val pt: String) {
 private enum class HubSection(val en: String, val pt: String, val tabs: List<HubTab>) {
     START("NEXUS controls", "Controles do NEXUS", listOf(HubTab.STATUS, HubTab.VOICE, HubTab.SECURITY)),
     CONNECTIONS("Integrations", "Integrações", listOf(HubTab.SETUP, HubTab.CONNECTORS, HubTab.GITHUB, HubTab.PLUGINS, HubTab.API)),
-    PROJECTS("Projects and code", "Projetos e código", listOf(HubTab.PROJECTS, HubTab.IDE, HubTab.TERMUX, HubTab.REMOTE)),
+    PROJECTS("Projects and code", "Projetos e código", listOf(HubTab.STUDIO, HubTab.PROJECTS, HubTab.IDE, HubTab.TERMUX, HubTab.REMOTE)),
     AUTOMATION("Tasks and routines", "Tarefas e rotinas", listOf(HubTab.ROUTINES, HubTab.BACKGROUND, HubTab.PERSISTENT)),
     MEMORY("Assistant memory", "Memória do assistente", listOf(HubTab.MEMORY)),
     ;
@@ -128,6 +129,7 @@ private fun tabPurpose(tab: HubTab): String = when (tab) {
     HubTab.ROUTINES -> hubTr("Run recurring tasks at a scheduled time or when an event occurs.", "Programe ações recorrentes por horário ou evento e acompanhe as próximas execuções.")
     HubTab.BACKGROUND -> hubTr("Queue, pause, resume and cancel durable background tasks.", "Enfileire, pause, retome e cancele tarefas duráveis em segundo plano.")
     HubTab.PERSISTENT -> hubTr("Create supervised long-term objectives awakened by schedules and events.", "Crie objetivos supervisionados de longo prazo despertados por agendas e eventos.")
+    HubTab.STUDIO -> hubTr("Edit timelines, mix sound and export a verified MP4.", "Edite cenas, misture trilhas e exporte um MP4 verificado.")
     HubTab.PROJECTS -> hubTr("Open project workspaces, plans, checkpoints and validation flows.", "Abra workspaces de projetos, planos, checkpoints e validação.")
     HubTab.IDE -> hubTr("Edit code, inspect symbols, validate syntax and audit project security.", "Edite código, inspecione símbolos, valide sintaxe e audite segurança do projeto.")
     HubTab.GITHUB -> hubTr("Connect repositories, branches, commits, pull requests and Actions.", "Conecte repositórios, branches, commits, pull requests e Actions.")
@@ -153,6 +155,7 @@ private fun HubTab.searchTerms(): String = when (this) {
     HubTab.SETUP -> "assistente setup conta configuração permissões diagnóstico instalação"
     HubTab.CONNECTORS -> "google gmail e-mail email drive notion mcp ferramenta externa conta oauth conector"
     HubTab.VOICE -> "jarvis nova atlas tts microfone voz speech reconhecimento ativação live"
+    HubTab.STUDIO -> "estúdio vídeo filme edição áudio timeline narração fotografia legenda reels mp4"
     HubTab.PROJECTS -> "minecraft bedrock addon build projeto checkpoint plano"
     HubTab.IDE -> "editor json xml código índice semântico arquivo sintaxe"
     HubTab.TERMUX -> "terminal shell comando android python processo"
@@ -230,6 +233,7 @@ fun AdvancedHubScreen(
                         HubTab.STATUS -> StatusTab()
                         HubTab.SETUP -> SetupTab(::openTab, onOpenSettings)
                         HubTab.PROJECTS -> ProjectsTab(onRunPromptInChat)
+                        HubTab.STUDIO -> com.nexusai.ui.studio.StudioScreen(onRunPromptInChat)
                         HubTab.IDE -> IdeTab()
                         HubTab.TERMUX -> TermuxTab()
                         HubTab.REMOTE -> RemoteSshTab()

@@ -5,8 +5,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import com.nexusai.mcp.callCancellable
+import com.nexusai.mcp.readCapped
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -105,6 +108,23 @@ class TermuxCommandBridge(
         result
     }
 
+    /** Cancellable foreground command. RUN_COMMAND does not expose a process handle for cancellation. */
+    internal suspend fun executeTracked(request: TermuxCommandRequest): TermuxCommandResult = withContext(Dispatchers.IO) {
+        val cfg = configProvider()
+        check(cfg.enabled && cfg.mode != TermuxTransportMode.RUN_COMMAND_INTENT && pingHttpBridge(cfg.bridgeUrl)) {
+            "Inicie a ponte autenticada termux-mcp para exportar com cancelamento."
+        }
+        val id = UUID.randomUUID().toString()
+        try {
+            executeViaHttp(cfg.bridgeUrl, request.copy(background = false,
+                timeoutMs = request.timeoutMs.coerceIn(1_000, TermuxCommandRequest.MAX_TIMEOUT_MS)), id)
+                .also { recordHistory(it) }
+        } catch (e: CancellationException) {
+            withContext(NonCancellable) { cancelProcess(id) }
+            throw e
+        }
+    }
+
     suspend fun listProcesses(): List<TermuxProcessInfo> = withContext(Dispatchers.IO) {
         val cfg = configProvider()
         val url = cfg.bridgeUrl.trimEnd('/') + "/processes"
@@ -197,9 +217,9 @@ class TermuxCommandBridge(
         }
     }
 
-    private suspend fun executeViaHttp(bridgeUrl: String, request: TermuxCommandRequest): TermuxCommandResult {
+    private suspend fun executeViaHttp(bridgeUrl: String, request: TermuxCommandRequest, trackedId: String? = null): TermuxCommandResult {
         val started = System.currentTimeMillis()
-        val id = UUID.randomUUID().toString().take(8)
+        val id = trackedId ?: UUID.randomUUID().toString().take(8)
         if (!isLoopbackUrl(bridgeUrl)) {
             return TermuxCommandResult(
                 id = id,
@@ -232,36 +252,38 @@ class TermuxCommandBridge(
             .callTimeout(request.timeoutMs + 10_000L, TimeUnit.MILLISECONDS)
             .build()
         return try {
-            client.newCall(req).execute().use { resp ->
-                val body = resp.body.string()
-                val elapsed = System.currentTimeMillis() - started
-                if (!resp.isSuccessful) {
-                    return TermuxCommandResult(
-                        id = id,
-                        command = request.command,
-                        workingDir = request.workingDir,
-                        exitCode = resp.code,
-                        stdout = "",
-                        stderr = "Termux HTTP bridge error (HTTP ${resp.code}): $body",
-                        durationMs = elapsed,
-                        transport = "http_bridge",
-                    )
-                }
-                val obj = json.parseToJsonElement(body) as JsonObject
-                TermuxCommandResult(
-                    id = obj.str("id") ?: id,
+            val (code, body) = if (trackedId == null) {
+                client.newCall(req).execute().use { it.code to it.body.string() }
+            } else {
+                client.callCancellable(req) { response, _ -> response.code to response.readCapped(512L * 1024) }
+            }
+            val elapsed = System.currentTimeMillis() - started
+            if (code !in 200..299) {
+                return TermuxCommandResult(
+                    id = id,
                     command = request.command,
-                    workingDir = obj.str("working_dir") ?: request.workingDir,
-                    exitCode = (obj["exit_code"] as? JsonPrimitive)?.intOrNull ?: 0,
-                    stdout = obj.str("stdout").orEmpty(),
-                    stderr = obj.str("stderr").orEmpty(),
-                    timedOut = (obj["timed_out"] as? JsonPrimitive)?.booleanOrNull == true,
-                    cancelled = (obj["cancelled"] as? JsonPrimitive)?.booleanOrNull == true,
-                    durationMs = (obj["duration_ms"] as? JsonPrimitive)?.longOrNull ?: elapsed,
+                    workingDir = request.workingDir,
+                    exitCode = code,
+                    stdout = "",
+                    stderr = "Termux HTTP bridge error (HTTP $code): $body",
+                    durationMs = elapsed,
                     transport = "http_bridge",
-                    backgroundPid = (obj["pid"] as? JsonPrimitive)?.intOrNull,
                 )
             }
+            val obj = json.parseToJsonElement(body) as JsonObject
+            TermuxCommandResult(
+                id = obj.str("id") ?: id,
+                command = request.command,
+                workingDir = obj.str("working_dir") ?: request.workingDir,
+                exitCode = (obj["exit_code"] as? JsonPrimitive)?.intOrNull ?: 0,
+                stdout = obj.str("stdout").orEmpty(),
+                stderr = obj.str("stderr").orEmpty(),
+                timedOut = (obj["timed_out"] as? JsonPrimitive)?.booleanOrNull == true,
+                cancelled = (obj["cancelled"] as? JsonPrimitive)?.booleanOrNull == true,
+                durationMs = (obj["duration_ms"] as? JsonPrimitive)?.longOrNull ?: elapsed,
+                transport = "http_bridge",
+                backgroundPid = (obj["pid"] as? JsonPrimitive)?.intOrNull,
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: IOException) {

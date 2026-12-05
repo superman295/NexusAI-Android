@@ -1,0 +1,98 @@
+package com.nexusai.studio
+
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+class StudioRendererTest {
+    @get:Rule val temp = TemporaryFolder()
+
+    @Test
+    fun timelineVersionsRejectStaleEditsAndInvalidCaptions() = runBlocking {
+        val metadata = temp.newFolder("metadata")
+        val shared = temp.newFolder("shared")
+        val studio = StudioWorkspace(metadata, shared)
+        val project = studio.create("Ciência")
+        val imported = studio.importMedia(project.id, "figura.png") { byteArrayOf(1).inputStream() }
+        val scene = StudioScene(imported.media.single().id, durationMs = 2_000)
+        val timeline = imported.timeline.copy(scenes = listOf(scene))
+        val edited = studio.update(project.id, imported.revision, timeline)
+        assertEquals(edited, StudioWorkspace(metadata, shared).get(project.id))
+        assertThrows(IllegalStateException::class.java) { runBlocking {
+            studio.update(project.id, imported.revision, timeline)
+        } }
+        assertThrows(IllegalArgumentException::class.java) { runBlocking {
+            studio.update(project.id, edited.revision, timeline.copy(captions = listOf(
+                StudioCaption(1_900, 2_100, "Legendas fora do vídeo"),
+            )))
+        } }
+        Unit
+    }
+
+    @Test
+    fun realMp4WithMixedAudioAndCaptionsReusesVerifiedSceneAfterAnEdit() = runBlocking {
+        val fixtures = temp.newFolder("fixtures")
+        assumeTrue(runCatching { command(fixtures, listOf("ffmpeg", "-version")).exit == 0 }.getOrDefault(false))
+        assumeTrue(runCatching { command(fixtures, listOf("ffprobe", "-version")).exit == 0 }.getOrDefault(false))
+        val image = File(fixtures, "imagem.png")
+        val video = File(fixtures, "video.mp4")
+        val voice = File(fixtures, "narração.wav")
+        assertEquals(0, command(fixtures, listOf("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=blue:s=320x240",
+            "-frames:v", "1", "-threads", "1", image.path)).exit)
+        assertEquals(0, command(fixtures, listOf("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=24:d=2",
+            "-f", "lavfi", "-i", "sine=frequency=440:duration=2", "-c:v", "libx264", "-threads", "1",
+            "-c:a", "aac", video.path)).exit)
+        assertEquals(0, command(fixtures, listOf("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=590:duration=3",
+            voice.path)).exit)
+        val studio = StudioWorkspace(temp.newFolder("private"), temp.newFolder("renders"))
+        val project = studio.create("Oceano", StudioFormat(resolution = 360, fps = 24))
+        val imported = listOf(image, video, voice).fold(project) { current, file ->
+            studio.importMedia(current.id, file.name) { file.inputStream() }
+        }
+        val media = imported.media
+        val timeline = imported.timeline.copy(
+            scenes = listOf(StudioScene(media[0].id, 1_000), StudioScene(media[1].id, 1_500, trimStartMs = 200, fadeMs = 100)),
+            audio = listOf(StudioAudio(media[2].id, 100, 0, 80)),
+            captions = listOf(StudioCaption(250, 1_400, "No oceano profundo")),
+        )
+        val edited = studio.update(project.id, imported.revision, timeline)
+        var encoded = 0
+        val renderer = StudioRenderer(studio) { args, dir ->
+            if ("libx264" in args) encoded++
+            command(dir, args)
+        }
+
+        val first = renderer.render(edited.id)
+        assertEquals(2_500L, first.durationMs)
+        assertEquals(360, first.width)
+        assertEquals(640, first.height)
+        assertEquals(2, encoded)
+        assertTrue(File(first.path).length() > 1_000)
+        val newTimeline = timeline.copy(captions = listOf(StudioCaption(550, 1_800, "Revisão pronta.")))
+        val revised = studio.update(edited.id, edited.revision, newTimeline)
+        val second = renderer.render(revised.id)
+        assertEquals(2, encoded)
+        assertEquals(revised.revision, studio.export(revised.id)?.revision)
+        assertFalse(StudioRenderer(studio) { args, dir -> command(dir, args) }.cancel(revised.id))
+        assertTrue(File(second.path).isFile)
+        assertTrue(File(second.path).parentFile.listFiles().orEmpty().none { it.name.contains(".partial.") })
+    }
+
+    private fun command(dir: File, args: List<String>): StudioCommandResult {
+        val error = File.createTempFile("ffmpeg-", ".log", dir)
+        try {
+            val process = ProcessBuilder(args).directory(dir).redirectError(error).start()
+            val stdout = process.inputStream.bufferedReader().use { it.readText() }
+            return StudioCommandResult(process.waitFor(), stdout, error.readText())
+        } finally {
+            error.delete()
+        }
+    }
+}
