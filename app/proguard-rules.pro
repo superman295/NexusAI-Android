@@ -8,8 +8,7 @@
 -keepattributes *Annotation*, Signature, InnerClasses, EnclosingMethod, RuntimeVisibleAnnotations, RuntimeVisibleParameterAnnotations
 
 # Map tiles.
--keep class org.osmdroid.views.MapView { *; }
--keep class org.osmdroid.tileprovider.tilesource.TileSourceFactory { *; }
+-keep class org.osmdroid.** { *; }
 -dontwarn org.osmdroid.**
 
 -dontwarn org.slf4j.**
