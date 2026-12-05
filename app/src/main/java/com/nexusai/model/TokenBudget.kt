@@ -317,14 +317,15 @@ object TokenBudgetManager {
             }
             val permit = acquire(key, limits, estimate.inputTotal, outputReservation)
             updatePanel(key, fitted, limits)
+            var completed = false
             return try {
                 val turn = delegate.next(fitted.instructions, fitted.input, fitted.tools, onTextDelta, onSearch)
                 permit.finish(turn.usage)
                 updatePanel(key, fitted, limits)
+                completed = true
                 turn
-            } catch (e: Throwable) {
-                permit.finish(null)
-                throw e
+            } finally {
+                if (!completed) permit.finish(null)
             }
         }
     }

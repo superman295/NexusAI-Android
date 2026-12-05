@@ -18,12 +18,15 @@ import com.nexusai.R
 import com.nexusai.i18n.tr
 import com.nexusai.app.AppGraph
 import com.nexusai.ui.MainActivity
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 
 /**
@@ -154,6 +157,14 @@ class AutonomousTaskService : Service() {
                     runCatching { AppGraph.persistentAgent.taskFinished(task.id, success = true, summary = runResult.reply.ifBlank { "Completed" }, toolsUsed = runResult.toolsUsed, filesModified = runResult.filesModified, tokensUsed = runResult.tokensUsed, estimatedCostUsd = runResult.estimatedCostUsd) }
                     AppGraph.webhookDispatcher.emit("task.completed", "{\"id\":\"${task.id}\",\"title\":\"${task.title.replace("\"", "'")}\"}")
                 }
+            } catch (e: CancellationException) {
+                withContext(NonCancellable) {
+                    store.update(task.id) {
+                        it.copy(status = BackgroundTaskStatus.QUEUED, lastError = "Execução interrompida; será retomada sem consumir tentativa.")
+                    }
+                    BackgroundTaskWorker.scheduleRecovery(applicationContext)
+                }
+                throw e
             } catch (e: Exception) {
                 val cur = store.get(task.id)
                 val retries = (cur?.retryCount ?: 0) + 1
@@ -242,6 +253,14 @@ class AutonomousTaskService : Service() {
             .setProgress(100, progress.coerceIn(0, 100), progress <= 0)
             .addAction(0, tr("Pause", "일시 중지", "Pausar"), pauseIntent)
             .build()
+    }
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        isActive = false
+        workerJob?.cancel()
+        BackgroundTaskWorker.scheduleRecovery(applicationContext)
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf(startId)
     }
 
     override fun onDestroy() {

@@ -97,9 +97,9 @@ class LocalApiServer(
         client.soTimeout = 10_000
         val input = BufferedInputStream(client.getInputStream())
         val response = try {
-            val expectedToken = runBlocking { tokenProvider() }
-            val request = readRequest(input, expectedToken) ?: return
             runBlocking {
+                val expectedToken = tokenProvider()
+                val request = readRequest(input, expectedToken) ?: return@runBlocking Response(400, jsonObject("error" to JsonPrimitive("bad request")))
                 runCatching { route(request) }.getOrElse {
                     Response(500, jsonObject("error" to JsonPrimitive(it.message ?: "internal error")))
                 }
@@ -165,7 +165,11 @@ class LocalApiServer(
         if (request.tooLarge) return Response(413, jsonObject("error" to JsonPrimitive("body too large")))
         val path = request.path.trimEnd('/').ifEmpty { "/" }
         return when {
-            request.method == "GET" && path == "/" -> Response(200, panelHtml(request.query), "text/html; charset=utf-8")
+            request.method == "GET" && path == "/" && request.query.split('&').any { it.startsWith("token=") } -> Response(303, "", "text/plain; charset=utf-8", mapOf(
+                "Location" to "/",
+                "Set-Cookie" to "nexus_api_token=$token; HttpOnly; SameSite=Strict; Path=/",
+            ))
+            request.method == "GET" && path == "/" -> Response(200, panelHtml(), "text/html; charset=utf-8")
             request.method == "GET" && path == "/api/status" -> Response(200, statusJson())
             request.method == "GET" && path == "/api/tasks" -> Response(200, tasksJson())
             request.method == "GET" && path == "/api/agents" -> Response(200, agentsJson())
@@ -216,8 +220,12 @@ class LocalApiServer(
     private fun authorized(request: Request, token: String): Boolean {
         val bearer = request.headers["authorization"]?.removePrefix("Bearer ")?.trim()
         if (!bearer.isNullOrEmpty() && constantTimeEquals(bearer, token)) return true
+        val cookies = request.headers["cookie"].orEmpty().split(';').map { it.trim() }
+        val cookieToken = cookies.firstOrNull { it.startsWith("nexus_api_token=") }?.substringAfter('=')
+        if (!cookieToken.isNullOrEmpty() && constantTimeEquals(cookieToken, token)) return true
         val queryToken = request.query.split('&').firstOrNull { it.startsWith("token=") }?.substringAfter('=')
-        return !queryToken.isNullOrEmpty() && constantTimeEquals(queryToken, token)
+        val rootPanel = request.path == "/" || request.path.isBlank()
+        return rootPanel && !queryToken.isNullOrEmpty() && constantTimeEquals(queryToken, token)
     }
 
     private fun constantTimeEquals(left: String, right: String): Boolean {
@@ -229,9 +237,8 @@ class LocalApiServer(
         return diff == 0
     }
 
-    private fun panelHtml(query: String): String {
-        val suffix = if (query.isBlank()) "" else "?$query"
-        return """<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NEXUS AI API</title><style>body{font-family:sans-serif;margin:20px;background:#111;color:#eee}pre{background:#222;padding:12px;border-radius:8px;overflow:auto}a{color:#8ab4ff}</style></head><body><h1>NEXUS AI Local API</h1><p>Loopback-only authenticated panel. Token never leave this device unless you copy it yourself.</p><p><a href="/api/status$suffix">/api/status</a> · <a href="/api/tasks$suffix">/api/tasks</a> · <a href="/api/agents$suffix">/api/agents</a> · <a href="/api/security$suffix">/api/security</a> · <a href="/openapi.json$suffix">/openapi.json</a></p><h2>Status</h2><pre id="s">loading…</pre><h2>Tasks</h2><pre id="t">loading…</pre><h2>Agents</h2><pre id="a">loading…</pre><h2>Security audit</h2><pre id="e">loading…</pre><script>async function j(p,id){try{const r=await fetch(p);document.querySelector(id).textContent=JSON.stringify(await r.json(),null,2)}catch(e){document.querySelector(id).textContent=String(e)}}j('/api/status$suffix','#s');j('/api/tasks$suffix','#t');j('/api/agents$suffix','#a');j('/api/security$suffix','#e');</script></body></html>"""
+    private fun panelHtml(): String {
+        return """<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NEXUS AI API</title><style>body{font-family:sans-serif;margin:20px;background:#111;color:#eee}pre{background:#222;padding:12px;border-radius:8px;overflow:auto}a{color:#8ab4ff}</style></head><body><h1>NEXUS AI Local API</h1><p>Loopback-only authenticated panel. Token never leave this device unless you copy it yourself.</p><p><a href="/api/status">/api/status</a> · <a href="/api/tasks">/api/tasks</a> · <a href="/api/agents">/api/agents</a> · <a href="/api/security">/api/security</a> · <a href="/openapi.json">/openapi.json</a></p><h2>Status</h2><pre id="s">loading…</pre><h2>Tasks</h2><pre id="t">loading…</pre><h2>Agents</h2><pre id="a">loading…</pre><h2>Security audit</h2><pre id="e">loading…</pre><script>async function j(p,id){try{const r=await fetch(p);document.querySelector(id).textContent=JSON.stringify(await r.json(),null,2)}catch(e){document.querySelector(id).textContent=String(e)}}j('/api/status','#s');j('/api/tasks','#t');j('/api/agents','#a');j('/api/security','#e');</script></body></html>"""
     }
 
     private fun openApiJson(): String = """
@@ -264,7 +271,9 @@ class LocalApiServer(
             append("HTTP/1.0 ").append(response.status).append(' ').append(reason(response.status)).append("\r\n")
             append("Content-Type: ").append(response.contentType).append("\r\n")
             append("Content-Length: ").append(body.size).append("\r\n")
-            append("Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n")
+            append("Cache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\n")
+            response.headers.forEach { (name, value) -> append(name).append(": ").append(value).append("\r\n") }
+            append("Connection: close\r\n\r\n")
         }
         client.getOutputStream().apply {
             write(head.toByteArray(StandardCharsets.ISO_8859_1))
@@ -274,7 +283,7 @@ class LocalApiServer(
     }
 
     private fun reason(status: Int): String = when (status) {
-        200 -> "OK"; 202 -> "Accepted"; 400 -> "Bad Request"; 401 -> "Unauthorized"; 404 -> "Not Found"; 413 -> "Payload Too Large"; else -> "Internal Server Error"
+        200 -> "OK"; 202 -> "Accepted"; 303 -> "See Other"; 400 -> "Bad Request"; 401 -> "Unauthorized"; 404 -> "Not Found"; 413 -> "Payload Too Large"; else -> "Internal Server Error"
     }
 
     private data class Request(
@@ -290,5 +299,6 @@ class LocalApiServer(
         val status: Int,
         val body: String,
         val contentType: String = "application/json; charset=utf-8",
+        val headers: Map<String, String> = emptyMap(),
     )
 }

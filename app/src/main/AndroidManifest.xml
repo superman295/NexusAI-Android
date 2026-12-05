@@ -14,6 +14,7 @@
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
     <!-- Asked for only when get_location is first used. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- remind_at: exact alarms. USE_EXACT_ALARM is granted at install on 13+ (personal build, not on Play);
          SCHEDULE_EXACT_ALARM covers 12 and 12L. -->

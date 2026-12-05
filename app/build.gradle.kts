@@ -15,11 +15,24 @@ android {
         applicationId = "com.nexusai.android"
         minSdk = 30
         targetSdk = 36
-        versionCode = 17
-        versionName = "5.7.0"
+        versionCode = 18
+        versionName = "5.7.1"
         // The documented target device class is ARM64 (Galaxy A54); limiting native OCR libraries avoids
         // shipping large x86/armeabi ML Kit binaries users cannot execute.
         ndk { abiFilters += listOf("arm64-v8a") }
+    }
+
+
+    flavorDimensions += "ocr"
+    productFlavors {
+        create("full") {
+            dimension = "ocr"
+            // Embedded OCR model: works without Google Play Services, at the cost of a larger APK.
+        }
+        create("lite") {
+            dimension = "ocr"
+            // Thin OCR dependency: Play Services downloads the model on first use.
+        }
     }
 
     // The release key stays outside the repository: in ~/.opennexusai/keystore.properties on the maintainer's
@@ -93,7 +106,8 @@ dependencies {
     implementation(libs.window)
     // Place routines: geofences (Galaxy phones have Play services; without them place routines are off).
     implementation(libs.play.services.location)
-    implementation(libs.mlkit.text.recognition)
+    "fullImplementation"(libs.mlkit.text.recognition)
+    "liteImplementation"(libs.play.services.mlkit.text.recognition)
     // Home-screen widgets (widget/): Glance, and WorkManager for the Today brief's background refresh.
     implementation(libs.glance.appwidget)
     implementation(libs.glance.material3)

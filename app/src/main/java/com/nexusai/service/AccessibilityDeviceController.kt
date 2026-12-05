@@ -270,7 +270,7 @@ class AccessibilityDeviceController(
                             val copy = hw?.copy(Bitmap.Config.ARGB_8888, true)
                             hw?.recycle()
                             if (copy != null) ShotResult.Ok(copy) else ShotResult.Error(-1)
-                        } catch (_: Throwable) {
+                        } catch (_: Exception) {
                             ShotResult.Error(-1)
                         } finally {
                             buffer.close()

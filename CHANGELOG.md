@@ -1,5 +1,22 @@
 # Changelog — NEXUS AI
 
+## [5.7.1] - 2026-12-05
+
+- Rotinas de lugar agora declaram localização em segundo plano e o serviço autônomo trata timeout de serviço `dataSync` recuperando a tarefa sem consumir tentativa.
+- A acessibilidade filtra somente eventos realmente usados, reduzindo trabalho em segundo plano.
+- Cancelamentos de corrotina voltam a ser relançados corretamente; `catch (Throwable)` foi substituído nos pontos auditados para não engolir cancelamentos/falhas fatais.
+- O painel local não depende mais de token permanecendo na URL: a URL tokenizada abre uma vez, grava cookie HttpOnly/SameSite e redireciona sem query; APIs continuam exigindo Bearer ou cookie.
+- O servidor local mantém threads/conexões limitadas, corpo/cabeçalho limitados, uma única corrotina por conexão e cabeçalhos `no-store`/`no-referrer`.
+- OCR ganhou flavors: `full` mantém ML Kit embutido/offline; `lite` usa ML Kit via Play Services para APK menor no Galaxy com Google Play Services.
+- Regras ProGuard antigas do pacote inexistente foram removidas e o osmdroid recebeu regra mais restrita.
+- Wake word não derruba o app se o Android bloquear microfone em segundo plano; a preferência é desligada com segurança.
+- CI/release passam a testar e validar lint/build dos dois flavors.
+
+## [5.7.0] - 2026-12-05
+
+- O Studio ganhou produção guiada por IA: pesquisa com fontes, roteiro em storyboard editável, provedor local FFmpeg/Gemini Omni, clipes por cena, versões persistentes e importação para a timeline.
+- O teste Gojo x Sukuna gerou MP4 real e relatório com cenas, fontes e dependências.
+
 ## [5.6.0] - 2026-12-04
 
 - O Creative Studio salva projetos editáveis com cenas, mídia importada, trilhas de áudio, narração em português do Brasil e legendas.

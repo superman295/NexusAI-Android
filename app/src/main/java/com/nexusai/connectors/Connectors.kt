@@ -121,7 +121,9 @@ class Connectors(
                 withContext(NonCancellable) { removeServer(server.id) }
                 throw e
             }
-        } catch (e: Throwable) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
             withContext(NonCancellable) { removeServer(server.id) }
             throw e
         }

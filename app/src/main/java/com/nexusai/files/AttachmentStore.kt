@@ -169,7 +169,7 @@ class AttachmentStore(context: Context) {
                     }
                 }
             }
-        } catch (e: Throwable) {
+        } catch (e: Exception) {
             AttachmentFiles.delete(pages, dir)
             // Password-protected PDFs.
             if (e is SecurityException) return Result.Refused(tr("Can't open a locked PDF", "잠긴 PDF는 열 수 없어요"))

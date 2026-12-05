@@ -253,6 +253,12 @@ object VoiceAssistantCenter {
     fun setWakeWord(context: Context, enabled: Boolean) {
         update(context) { it.copy(wakeWordEnabled = enabled) }
         val intent = Intent(context, WakeWordService::class.java).setAction(if (enabled) WakeWordService.ACTION_START else WakeWordService.ACTION_STOP)
-        if (enabled) ContextCompat.startForegroundService(context, intent) else context.stopService(intent)
+        if (enabled) {
+            try {
+                ContextCompat.startForegroundService(context, intent)
+            } catch (e: RuntimeException) {
+                update(context) { it.copy(wakeWordEnabled = false) }
+            }
+        } else context.stopService(intent)
     }
 }

@@ -5,11 +5,11 @@
 -dontwarn com.anthropic.**
 
 # Our own @Serializable classes and anything the accessibility/MCP layers look up by name.
--keep class com.phoneuse.** { *; }
 -keepattributes *Annotation*, Signature, InnerClasses, EnclosingMethod, RuntimeVisibleAnnotations, RuntimeVisibleParameterAnnotations
 
 # Map tiles.
--keep class org.osmdroid.** { *; }
+-keep class org.osmdroid.views.MapView { *; }
+-keep class org.osmdroid.tileprovider.tilesource.TileSourceFactory { *; }
 -dontwarn org.osmdroid.**
 
 -dontwarn org.slf4j.**

@@ -269,7 +269,7 @@ class ClaudeClient(
             done = true
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Throwable) {
+        } catch (e: Exception) {
             done = true
             throw toModelException(e)
         } finally {

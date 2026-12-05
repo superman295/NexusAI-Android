@@ -84,7 +84,7 @@ jobs:
           RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
-        run: ./gradlew testDebugUnitTest lintRelease assembleRelease --console=plain
+        run: ./gradlew testFullDebugUnitTest testLiteDebugUnitTest lintFullRelease lintLiteRelease assembleFullRelease assembleLiteRelease --console=plain
 
       - name: Remove the signing key
         if: always()

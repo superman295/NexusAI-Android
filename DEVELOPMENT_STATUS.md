@@ -166,3 +166,11 @@ Final 3.0.0 validation: 1,347 unit tests passed (0 failures/errors, 1 skipped); 
 - Interface Studio ganhou painel de produção em português; agente recebeu ferramentas especializadas do fluxo.
 - Teste Gojo x Sukuna gera MP4 real e relatório em `app/build/outputs/studio-test/`; limitações documentadas em `docs/STUDIO_AI_VIDEO_PIPELINE.md`.
 - Validação local 5.7.0: 1433 testes, 0 falhas, 0 erros, 1 skipped; lintRelease e assembleRelease aprovados.
+
+
+## 2026-12-05 — Correções de robustez/segurança 5.7.1
+
+- Aplicadas A1-A3: permissão de localização em segundo plano, filtro de eventos de acessibilidade e `onTimeout` do serviço autônomo.
+- Aplicadas correções principais B2-B6, B9-B12: confirmações/injeção/auditoria foram auditadas como já presentes; cancelamento e `Throwable` corrigidos; painel local passou a usar cookie HttpOnly; limites do servidor confirmados; ProGuard corrigido; wake word protegido; CI já exigido agora cobre os dois flavors.
+- B1 implementado com flavors `full`/`lite`; `full` preserva OCR offline e `lite` reduz dependência embutida usando Play Services.
+- B7 (divisão de arquivos muito grandes) e a remoção total de todos os `!!` ficam como refatoração estrutural posterior: não são correções funcionais seguras para aplicar em massa sem risco de regressão.
