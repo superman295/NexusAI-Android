@@ -1,6 +1,10 @@
 package com.nexusai.studio
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -37,7 +41,7 @@ class StudioRendererTest {
     }
 
     @Test
-    fun realMp4WithMixedAudioAndCaptionsReusesVerifiedSceneAfterAnEdit() = runBlocking {
+    fun rendersSixtySecondsWithMixedAudioAndCaptionsAndReusesScenes() = runBlocking {
         val fixtures = temp.newFolder("fixtures")
         assumeTrue(runCatching { command(fixtures, listOf("ffmpeg", "-version")).exit == 0 }.getOrDefault(false))
         assumeTrue(runCatching { command(fixtures, listOf("ffprobe", "-version")).exit == 0 }.getOrDefault(false))
@@ -46,10 +50,10 @@ class StudioRendererTest {
         val voice = File(fixtures, "narração.wav")
         assertEquals(0, command(fixtures, listOf("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=blue:s=320x240",
             "-frames:v", "1", "-threads", "1", image.path)).exit)
-        assertEquals(0, command(fixtures, listOf("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=24:d=2",
-            "-f", "lavfi", "-i", "sine=frequency=440:duration=2", "-c:v", "libx264", "-threads", "1",
+        assertEquals(0, command(fixtures, listOf("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=24:d=31",
+            "-f", "lavfi", "-i", "sine=frequency=440:duration=31", "-c:v", "libx264", "-threads", "1",
             "-c:a", "aac", video.path)).exit)
-        assertEquals(0, command(fixtures, listOf("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=590:duration=3",
+        assertEquals(0, command(fixtures, listOf("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=590:duration=60",
             voice.path)).exit)
         val studio = StudioWorkspace(temp.newFolder("private"), temp.newFolder("renders"))
         val project = studio.create("Oceano", StudioFormat(resolution = 360, fps = 24))
@@ -58,7 +62,8 @@ class StudioRendererTest {
         }
         val media = imported.media
         val timeline = imported.timeline.copy(
-            scenes = listOf(StudioScene(media[0].id, 1_000), StudioScene(media[1].id, 1_500, trimStartMs = 200, fadeMs = 100)),
+            scenes = listOf(StudioScene(media[0].id, 30_000),
+                StudioScene(media[1].id, 30_000, trimStartMs = 200, fadeMs = 100)),
             audio = listOf(StudioAudio(media[2].id, 100, 0, 80)),
             captions = listOf(StudioCaption(250, 1_400, "No oceano profundo")),
         )
@@ -70,7 +75,7 @@ class StudioRendererTest {
         }
 
         val first = renderer.render(edited.id)
-        assertEquals(2_500L, first.durationMs)
+        assertEquals(60_000L, first.durationMs)
         assertEquals(360, first.width)
         assertEquals(640, first.height)
         assertEquals(2, encoded)
@@ -82,7 +87,32 @@ class StudioRendererTest {
         assertEquals(revised.revision, studio.export(revised.id)?.revision)
         assertFalse(StudioRenderer(studio) { args, dir -> command(dir, args) }.cancel(revised.id))
         assertTrue(File(second.path).isFile)
-        assertTrue(File(second.path).parentFile.listFiles().orEmpty().none { it.name.contains(".partial.") })
+        val dir = File(second.path).parentFile
+        assertTrue(dir.listFiles().orEmpty().none { it.name.contains(".partial.") })
+
+        val unavailable = StudioRenderer(studio) { _, _ -> StudioCommandResult(127, "", "ffmpeg not found") }
+        val failure = runCatching { unavailable.render(revised.id) }.exceptionOrNull()
+        assertTrue(failure?.message.orEmpty().contains("ffmpeg not found"))
+        assertEquals(second, studio.export(revised.id))
+        assertEquals(null, unavailable.progress.value)
+
+        val started = CompletableDeferred<Unit>()
+        val cancelled = StudioRenderer(studio) { args, cwd ->
+            if (args.any { it.endsWith(".concat") }) {
+                File(args.last()).writeText("partial result")
+                started.complete(Unit)
+                awaitCancellation()
+            }
+            command(cwd, args)
+        }
+        val running = async { cancelled.render(revised.id) }
+        withTimeout(10_000) { started.await() }
+        assertTrue(cancelled.cancel(revised.id))
+        running.join()
+        assertTrue(running.isCancelled)
+        assertEquals(second, studio.export(revised.id))
+        assertEquals(null, cancelled.progress.value)
+        assertTrue(dir.listFiles().orEmpty().none { it.name.contains(".partial.") })
     }
 
     private fun command(dir: File, args: List<String>): StudioCommandResult {

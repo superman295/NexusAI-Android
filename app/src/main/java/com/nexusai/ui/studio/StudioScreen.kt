@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
@@ -56,6 +57,7 @@ import com.nexusai.studio.StudioScene
 import com.nexusai.studio.StudioTimeline
 import com.nexusai.ui.settings.PermissionKey
 import com.nexusai.ui.settings.Permissions
+import com.nexusai.voice.VoiceAssistantCenter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -78,6 +80,7 @@ fun StudioScreen(openInChat: (String) -> Unit) {
     var exported by remember { mutableStateOf<StudioExport?>(null) }
     var preview by rememberSaveable(selected) { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var generator by rememberSaveable(selected) { mutableStateOf<StudioGenerator?>(null) }
 
     fun runWork(action: suspend () -> Unit) {
         if (busy) return
@@ -146,6 +149,24 @@ fun StudioScreen(openInChat: (String) -> Unit) {
     }
 
     val disabled = busy || progress != null
+    val selectedGenerator = generator
+    if (project != null && selectedGenerator != null) {
+        GenerateMediaDialog(selectedGenerator, dismiss = { generator = null }) { text, subtitle ->
+            if (hasStorageAccess()) {
+                generator = null
+                runWork {
+                    val generators = AppGraph.studioGenerators
+                    when (selectedGenerator) {
+                        StudioGenerator.TITLE -> generators.titleCard(project.id, text, subtitle)
+                        StudioGenerator.NARRATION -> generators.narration(
+                            project.id, text, VoiceAssistantCenter.config.value.speechVoice(),
+                        )
+                    }
+                    note = "Mídia criada. Adicione à timeline na biblioteca do projeto."
+                }
+            }
+        }
+    }
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(16.dp),
@@ -181,6 +202,10 @@ fun StudioScreen(openInChat: (String) -> Unit) {
                 FormatPicker(project.timeline.format, !disabled) { format -> edit { it.copy(format = format) } }
                 OutlinedButton(onClick = { if (hasStorageAccess()) pickMedia.launch(arrayOf("video/*", "image/*", "audio/*")) },
                     enabled = !disabled) { Text("Importar mídia escolhida") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { generator = StudioGenerator.TITLE }, enabled = !disabled) { Text("Criar cartão") }
+                    OutlinedButton(onClick = { generator = StudioGenerator.NARRATION }, enabled = !disabled) { Text("Gerar narração") }
+                }
                 TextButton(onClick = {
                     openInChat("Abra o projeto de vídeo ${project.id} com studio_timeline_get e mostre a timeline atual. Aguarde meu pedido antes de editar.")
                 }, enabled = !disabled) { Text("Continuar no chat") }
@@ -296,6 +321,39 @@ fun StudioScreen(openInChat: (String) -> Unit) {
             }
         }
     }
+}
+
+private enum class StudioGenerator(val title: String, val label: String, val limit: Int) {
+    TITLE("Criar cartão", "Título", 90),
+    NARRATION("Gerar narração local", "Texto em português do Brasil", 4_000),
+}
+
+@Composable
+private fun GenerateMediaDialog(
+    generator: StudioGenerator, dismiss: () -> Unit, submit: (String, String) -> Unit,
+) {
+    var text by rememberSaveable(generator) { mutableStateOf("") }
+    var subtitle by rememberSaveable(generator) { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text(generator.title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(text, { text = it.take(generator.limit) },
+                    label = { Text(generator.label) }, maxLines = 5, modifier = Modifier.fillMaxWidth())
+                if (generator == StudioGenerator.TITLE) {
+                    OutlinedTextField(subtitle, { subtitle = it.take(125) }, label = { Text("Subtítulo opcional") },
+                        maxLines = 2, modifier = Modifier.fillMaxWidth())
+                } else {
+                    Text("Usa a voz em português do Brasil instalada no Android.", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { submit(text, subtitle) }, enabled = text.isNotBlank()) { Text("Gerar") }
+        },
+        dismissButton = { TextButton(onClick = dismiss) { Text("Cancelar") } },
+    )
 }
 
 @Composable

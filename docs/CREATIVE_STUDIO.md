@@ -1,6 +1,6 @@
 # Creative Studio no NEXUS 5.6
 
-Abra **Central NEXUS → Studio**. Crie um projeto, escolha a proporção e importe mídia local pelo seletor do Android. O editor permite ordenar cenas, definir início e duração, aplicar cor e fades, posicionar trilhas de áudio e marcar os tempos de cada legenda. A voz local em português do Brasil usa o mecanismo de fala instalado no Android. O chat e a entrada por voz podem operar no mesmo projeto por meio das ferramentas `studio_*`.
+Abra **Central NEXUS → Studio**. Crie um projeto, escolha a proporção e importe mídia local pelo seletor do Android. O editor permite ordenar cenas, definir início e duração, aplicar cor e fades, posicionar trilhas de áudio e marcar os tempos de cada legenda. Use **Criar cartão** para gerar uma imagem de título e **Gerar narração** para sintetizar texto em português do Brasil com o mecanismo instalado no Android. O chat e a entrada por voz podem operar no mesmo projeto por meio das ferramentas `studio_*`.
 
 ## Preparar o Galaxy A54 e outros Androids
 
@@ -26,6 +26,6 @@ O render usa H.264/AAC com resolução e FPS configuráveis, áudio de origem op
 
 ## Estado do fluxo audiovisual
 
-A integração automatizada renderiza mídia de teste com FFmpeg e verifica o resultado por FFprobe, incluindo proporção vertical, mixagem, legendas e reaproveitamento de cenas entre revisões. Outro teste verifica persistência e rejeição de revisões desatualizadas. O catálogo MCP é exercitado com um servidor HTTP de teste, com sessão, autorização, paginação e conteúdo.
+A integração automatizada renderiza 60 segundos de mídia de teste com FFmpeg e verifica o resultado por FFprobe, incluindo proporção vertical, mixagem, legendas e reaproveitamento de cenas entre revisões. Também verifica falha do renderizador, cancelamento e preservação da última exportação válida. Outro teste verifica persistência e rejeição de revisões desatualizadas. O catálogo MCP é exercitado com um servidor HTTP de teste, com sessão, autorização, paginação e conteúdo.
 
 O teste com narração no Galaxy A54, provedores externos de geração e contas reais requer um dispositivo ou serviço configurado. Geração visual por APIs, análise multimodal de estilo, legendas palavra por palavra, animações, calendário com agendamento autorizado, publicação nativa de Reels e aprendizado por métricas por perfil permanecem etapas de desenvolvimento. Use os alertas de vídeo e áudio como apoio à revisão antes de publicar.

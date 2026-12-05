@@ -224,7 +224,7 @@ class StudioRenderer internal constructor(
         val info = probe(file, dir)
         check(info.valid(timeline.format, duration)) { "O MP4 não passou na verificação de duração, resolução, taxa de quadros ou áudio." }
         check(timeline.captions.isEmpty() || info.subtitles) { "A faixa de legendas não foi exportada." }
-        val decoded = command(listOf("ffmpeg", "-nostdin", "-hide_banner", "-v", "info", "-xerror",
+        val decoded = command(listOf("ffmpeg", "-nostdin", "-nostats", "-hide_banner", "-v", "info", "-xerror",
             "-noautorotate", "-protocol_whitelist", "file", "-i", file.absolutePath,
             "-map", "0:v:0", "-map", "0:a:0", "-vf", "blackdetect=d=0.45:pix_th=0.08",
             "-af", "volumedetect", "-f", "null", "-"), dir)

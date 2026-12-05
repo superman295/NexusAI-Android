@@ -301,7 +301,7 @@ class Connectors(
             for (item in items.filterIsInstance<JsonObject>()) {
                 val id = (item[identity] as? JsonPrimitive)?.contentOrNull
                 if (id.isNullOrBlank() || id.length > identityLimit) continue
-                val fields = linkedMapOf(identity to JsonPrimitive(id))
+                val fields = linkedMapOf<String, kotlinx.serialization.json.JsonElement>(identity to JsonPrimitive(id))
                 for (field in listOf("name", "title", "description", "mimeType") - identity) {
                     val value = (item[field] as? JsonPrimitive)?.contentOrNull ?: continue
                     fields[field] = JsonPrimitive(McpClient.truncate(value, 240))
