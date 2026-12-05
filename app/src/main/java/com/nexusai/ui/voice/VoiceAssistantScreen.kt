@@ -1,5 +1,7 @@
 package com.nexusai.ui.voice
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,6 +34,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,11 +42,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.nexusai.app.AppGraph
 import com.nexusai.app.BRAZILIAN_PORTUGUESE_TAG
 import com.nexusai.app.ReadAloud
+import com.nexusai.voice.ElevenLabsVoice
 import com.nexusai.voice.VoiceAssistantCenter
 import com.nexusai.voice.VoiceAssistantPhase
 import com.nexusai.voice.VoiceConversationMode
@@ -51,9 +56,15 @@ import com.nexusai.voice.VoicePersona
 import com.nexusai.voice.VoiceRecognitionPreference
 import com.nexusai.voice.preferredVoiceEngine
 import com.nexusai.voice.voiceDeviceSummary
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okio.buffer
+import okio.source
 
-/** Functional cinematic voice console: Android speech recognition -> the normal NEXUS agent/tools -> system TTS. */
+/** Voice console with device speech recognition and the selected voice engine. */
 @Composable
 fun VoiceAssistantScreen(onBack: () -> Unit) {
     val context = LocalContext.current
@@ -208,6 +219,9 @@ fun VoiceAssistantScreen(onBack: () -> Unit) {
                             )
                         }
                     }
+                    if (config.persona == VoicePersona.JARVIS) {
+                        JarvisVoiceSettings(config.jarvisCloudSpeech)
+                    }
                     val selected = config.voiceNames[config.persona]
                     var chooseVoice by remember { mutableStateOf(false) }
                     Box {
@@ -215,7 +229,9 @@ fun VoiceAssistantScreen(onBack: () -> Unit) {
                             ReadAloud.prepare(context)
                             chooseVoice = true
                         }) {
-                            Text(brazilianVoices?.firstOrNull { it.name == selected }?.name ?: "Voz do Android: automática")
+                            val engine = if (config.usesElevenLabs()) "Voz de reserva" else "Voz do Android"
+                            val choice = brazilianVoices?.firstOrNull { it.name == selected }?.name ?: "automática"
+                            Text("$engine: $choice")
                         }
                         DropdownMenu(expanded = chooseVoice, onDismissRequest = { chooseVoice = false }) {
                             fun select(name: String?) {
@@ -223,7 +239,8 @@ fun VoiceAssistantScreen(onBack: () -> Unit) {
                                     it.copy(voiceNames = if (name == null) it.voiceNames - it.persona else it.voiceNames + (it.persona to name))
                                 }
                                 chooseVoice = false
-                                VoiceAssistantCenter.preview(context, config.persona)
+                                val updated = VoiceAssistantCenter.config.value
+                                ReadAloud.speak(context, updated.persona.preview, profile = updated.speechVoice())
                             }
                             DropdownMenuItem(text = { Text("Automática no aparelho") }, onClick = { select(null) })
                             brazilianVoices.orEmpty().forEach { voice ->
@@ -242,7 +259,7 @@ fun VoiceAssistantScreen(onBack: () -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("Perfil personalizado" + if (config.customEnabled && config.customName.isNotBlank()) ": " + config.customName else "", color = Color.White)
-                            Text("Usa uma voz TTS já instalada com personalidade própria; Android não permite importar um novo timbre TTS diretamente para o sistema.", color = Color(0xFF9BB9C9), style = MaterialTheme.typography.bodySmall)
+                            Text("Personalize o nome e o jeito de responder deste perfil.", color = Color(0xFF9BB9C9), style = MaterialTheme.typography.bodySmall)
                         }
                         Switch(config.customEnabled, { v -> VoiceAssistantCenter.update(context) { it.copy(customEnabled = v) } })
                     }
@@ -259,7 +276,7 @@ fun VoiceAssistantScreen(onBack: () -> Unit) {
                         onValueChange = { v -> VoiceAssistantCenter.update(context) { it.copy(customRate = v) } },
                         valueRange = 0.7f..1.3f,
                     )
-                    Text("Tonalidade ${"%.2f".format(config.customPitch ?: config.persona.pitch)}", color = Color(0xFFBAD7E5), style = MaterialTheme.typography.bodySmall)
+                    Text("Tonalidade no Android ${"%.2f".format(config.customPitch ?: config.persona.pitch)}", color = Color(0xFFBAD7E5), style = MaterialTheme.typography.bodySmall)
                     Slider(
                         value = config.customPitch ?: config.persona.pitch,
                         onValueChange = { v -> VoiceAssistantCenter.update(context) { it.copy(customPitch = v) } },
@@ -323,4 +340,89 @@ fun VoiceAssistantScreen(onBack: () -> Unit) {
             }
         }
     }
+}
+
+@Composable
+private fun JarvisVoiceSettings(enabled: Boolean) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val settings = AppGraph.settings
+    var configured by remember { mutableStateOf(false) }
+    var voiceId by remember { mutableStateOf("") }
+    var apiKey by remember { mutableStateOf("") }
+    var notice by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+
+    LaunchedEffect(settings) {
+        try {
+            configured = ElevenLabsVoice.decode(settings.readSecret(ElevenLabsVoice.SECRET)) != null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            notice = "Não foi possível consultar a configuração da ElevenLabs."
+        }
+    }
+
+    fun saveVoice(read: suspend () -> ElevenLabsVoice?) {
+        busy = true
+        scope.launch {
+            try {
+                val voice = read()
+                if (voice == null) {
+                    ReadAloud.stop()
+                    VoiceAssistantCenter.update(context) { it.copy(jarvisCloudSpeech = false) }
+                }
+                settings.writeSecret(ElevenLabsVoice.SECRET, voice?.encode())
+                configured = voice != null
+                voiceId = ""
+                apiKey = ""
+                notice = if (configured) "Credenciais salvas. Ative a ElevenLabs e toque em Ouvir prévia." else "Credenciais removidas."
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IllegalArgumentException) {
+                notice = e.message ?: "Confira o VOICE_ID e a chave da ElevenLabs."
+            } catch (_: Exception) {
+                notice = "Não foi possível ler o arquivo ou salvar as credenciais."
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    val openEnv = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) saveVoice {
+            withContext(Dispatchers.IO) {
+                requireNotNull(context.contentResolver.openInputStream(uri)) { "Não foi possível abrir o arquivo .env." }
+                    .source().buffer().use { input ->
+                        require(!input.request(ElevenLabsVoice.MAX_ENV_BYTES + 1)) { "O arquivo .env excede 4 KB." }
+                        ElevenLabsVoice.fromEnv(input.readUtf8())
+                    }
+            }
+        }
+    }
+
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Voz ElevenLabs do JARVIS", color = Color.White)
+            Text("Usa o timbre selecionado pelo VOICE_ID. Quando ativa, envia o texto falado à ElevenLabs e pode usar créditos.", color = Color(0xFF9BB9C9), style = MaterialTheme.typography.bodySmall)
+        }
+        Switch(checked = enabled, enabled = !busy && (configured || enabled), onCheckedChange = { value ->
+            ReadAloud.stop()
+            VoiceAssistantCenter.update(context) { it.copy(jarvisCloudSpeech = value) }
+        })
+    }
+    if (configured) Text("Credenciais salvas no aparelho.", color = Color(0xFF9BB9C9), style = MaterialTheme.typography.bodySmall)
+    OutlinedTextField(voiceId, { voiceId = it.take(128) }, label = { Text("VOICE_ID") },
+        modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !busy)
+    OutlinedTextField(apiKey, { apiKey = it.take(512) }, label = { Text("Chave ElevenLabs") },
+        modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !busy,
+        visualTransformation = PasswordVisualTransformation())
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        TextButton(onClick = { saveVoice { ElevenLabsVoice.create(voiceId, apiKey) } },
+            enabled = !busy && voiceId.isNotBlank() && apiKey.isNotBlank()) { Text("Salvar") }
+        TextButton(onClick = { openEnv.launch(arrayOf("text/*", "application/octet-stream")) },
+            enabled = !busy) { Text("Importar .env") }
+        if (configured) TextButton(onClick = { saveVoice { null } }, enabled = !busy) { Text("Remover") }
+    }
+    if (notice.isNotBlank()) Text(notice, color = Color(0xFFBAD7E5), style = MaterialTheme.typography.bodySmall)
 }
