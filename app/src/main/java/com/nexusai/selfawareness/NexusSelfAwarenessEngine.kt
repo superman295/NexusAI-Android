@@ -63,7 +63,7 @@ class NexusSelfAwarenessEngine(
         append("- Autonomy & Operational Learning: autonomy_status, autonomy_set_level, autonomy_grant_category, autonomy_kill_switch, operational_learn, operational_recall\n")
         append("- Smart Setup & Execution: smart_setup_check, smart_setup_install, termux_exec, remote_ssh_exec, github_*\n")
         append("- Proactive Events & Persistence: persistent_objective_*, file_monitor_*, external_monitor_*, bg_*, webhook_*\n")
-        append("- Official Social/Commercial Connectors & Creative Studio: social_*, studio_generate_image, studio_produce_video, studio_generate_subtitles, studio_list_assets\n")
+        append("- Official Social/Commercial Connectors & Creative Studio: social_*, studio_generate_image, studio_produce_video, studio_generate_subtitles, studio_list_assets, studio_research_references, studio_storyboard_from_script, studio_scene_generate_clip\n")
         append("Hard Security & Android Boundaries:\n")
         append("- Headless by design (no AccessibilityService visual screen automation on locked screen).\n")
         append("- Cannot grant itself Android protected runtime permissions; must request user action.\n")

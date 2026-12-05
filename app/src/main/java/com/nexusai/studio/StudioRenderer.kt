@@ -23,7 +23,7 @@ import kotlin.coroutines.coroutineContext
 import kotlin.math.abs
 import kotlin.math.roundToLong
 
-internal data class StudioCommandResult(val exit: Int, val stdout: String, val stderr: String)
+data class StudioCommandResult(val exit: Int, val stdout: String, val stderr: String)
 
 data class StudioRenderProgress(val projectId: String, val completed: Int, val total: Int, val detail: String)
 
@@ -271,7 +271,7 @@ class StudioRenderer internal constructor(
                 "[${i + 1}:a:0]asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo," +
                     "volume=${String.format(Locale.ROOT, "%.2f", a.gainPercent / 100.0)},adelay=${a.startMs}:all=1[a$i];"
             }.joinToString("") + "[0:a:0]" + timeline.audio.indices.joinToString("") { "[a$it]" } +
-                "amix=inputs=${files.size + 1}:duration=first:normalize=0,alimiter=limit=0.89:level=0:latency=1[mix]"
+                "amix=inputs=${files.size + 1}:duration=first:normalize=0,alimiter=limit=0.89:level=0[mix]"
             addAll(listOf("-filter_complex_threads", "1", "-filter_complex", filters,
                 "-map", "[mix]", "-c:a", "aac", "-b:a", "160k"))
         }

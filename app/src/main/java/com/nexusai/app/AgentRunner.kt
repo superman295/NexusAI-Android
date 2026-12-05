@@ -814,7 +814,7 @@ class AgentRunner(
                             com.nexusai.agent.SelfEvolutionModule(AppGraph.selfEvolution, deps.confirming),
                             com.nexusai.agent.AutonomyControlModule(AppGraph.autonomy, deps.confirming),
                             com.nexusai.agent.SmartSetupAndStudioModule(AppGraph.smartSetup, AppGraph.socialConnectors, AppGraph.creativeStudio, deps.confirming),
-                            com.nexusai.agent.StudioTimelineModule(AppGraph.studioProjects, AppGraph.studioRenderer, AppGraph.studioGenerators),
+                            com.nexusai.agent.StudioTimelineModule(AppGraph.studioProjects, AppGraph.studioRenderer, AppGraph.studioGenerators, AppGraph.studioProductions, deps.confirming),
                         )
                     },
                     maxOfferedTools = configuredToolLimit,

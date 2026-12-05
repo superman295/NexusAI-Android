@@ -156,3 +156,13 @@ Final 3.0.0 validation: 1,347 unit tests passed (0 failures/errors, 1 skipped); 
 - Adicionada escolha de reconhecimento Automático/No aparelho/Serviço instalado para privacidade/offline.
 - Documentadas limitações reais de Realtime API, Whisper/Piper, barge-in automático e restrições Android.
 - Validação final registrada em `docs/VALIDATION_NEXUS_5_4.md`.
+
+
+## 2026-12-05 — Studio produção guiada por IA — NEXUS AI 5.7.0
+
+- Adicionado fluxo Studio de pesquisa com fontes, storyboard editável, geração de clipes por cena, versões persistentes e importação para timeline.
+- Adicionado provedor Gemini Omni real via Interactions API e provedor local FFmpeg para animatic MP4 real sem custo externo.
+- Frames de referência e imagens escolhidas por cena passam a apoiar consistência visual; cenas podem ser refeitas isoladamente.
+- Interface Studio ganhou painel de produção em português; agente recebeu ferramentas especializadas do fluxo.
+- Teste Gojo x Sukuna gera MP4 real e relatório em `app/build/outputs/studio-test/`; limitações documentadas em `docs/STUDIO_AI_VIDEO_PIPELINE.md`.
+- Validação local 5.7.0: 1433 testes, 0 falhas, 0 erros, 1 skipped; lintRelease e assembleRelease aprovados.

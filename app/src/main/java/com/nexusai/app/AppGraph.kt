@@ -174,6 +174,8 @@ object AppGraph {
         private set
     lateinit var studioGenerators: com.nexusai.studio.StudioGenerators
         private set
+    lateinit var studioProductions: com.nexusai.studio.StudioProductionCenter
+        private set
 
     /** Durable structured Plan-Execute-Review state shared by every connected model. */
     lateinit var agenticCenter: AgenticCenter
@@ -359,7 +361,7 @@ object AppGraph {
             File(storageRoot, Environment.DIRECTORY_DOWNLOADS + "/NEXUS-Studio"),
         )
         studioGenerators = com.nexusai.studio.StudioGenerators(app, studioProjects)
-        studioRenderer = com.nexusai.studio.StudioRenderer(studioProjects) { args, dir ->
+        val studioCommandExecutor: suspend (List<String>, File) -> com.nexusai.studio.StudioCommandResult = { args, dir ->
             check(!autonomy.isKillSwitchActive()) { "O bloqueio de emergência do NEXUS está ativo." }
             check(Environment.isExternalStorageManager()) { "Autorize o acesso a arquivos para usar Downloads/NEXUS-Studio." }
             val command = args.joinToString(" ") { argument -> "'" + argument.replace("'", "'\"'\"'") + "'" }
@@ -369,6 +371,14 @@ object AppGraph {
             ))
             com.nexusai.studio.StudioCommandResult(result.exitCode, result.stdout, result.stderr)
         }
+        studioRenderer = com.nexusai.studio.StudioRenderer(studioProjects, studioCommandExecutor)
+        studioProductions = com.nexusai.studio.StudioProductionCenter(
+            studioProjects,
+            File(advDir, "studio_timeline"),
+            http,
+            studioCommandExecutor,
+            geminiKey = { settings.readSecret(ModelProviders.KEY_GEMINI) },
+        )
         com.nexusai.voice.VoiceAssistantCenter.init(app)
         runner = AgentRunner(app, settings, http, chats, uiVisible, usage, memories, memories, SqliteConversationSearch(app), connectors)
         // A run the previous process died in left its question unanswered: say so in that conversation.

@@ -54,6 +54,13 @@ import com.nexusai.studio.StudioExport
 import com.nexusai.studio.StudioFormat
 import com.nexusai.studio.StudioMediaAnalysis
 import com.nexusai.studio.StudioMediaKind
+import com.nexusai.studio.StudioProduction
+import com.nexusai.studio.StudioProject
+import com.nexusai.studio.StudioProductionSummary
+import com.nexusai.studio.StudioClipStatus
+import com.nexusai.studio.StudioStoryboardScene
+import com.nexusai.studio.StudioVideoProviderConfig
+import com.nexusai.studio.StudioVideoProviderKind
 import com.nexusai.studio.StudioScene
 import com.nexusai.studio.StudioTimeline
 import com.nexusai.ui.settings.PermissionKey
@@ -83,6 +90,11 @@ fun StudioScreen(openInChat: (String) -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var analysis by remember(selected) { mutableStateOf<StudioMediaAnalysis?>(null) }
     var generator by rememberSaveable(selected) { mutableStateOf<StudioGenerator?>(null) }
+    var production by remember(selected) { mutableStateOf<StudioProduction?>(null) }
+    var productionSummary by remember(selected) { mutableStateOf<StudioProductionSummary?>(null) }
+    var productionRefresh by remember { mutableStateOf(0) }
+    var researchQuery by rememberSaveable(selected) { mutableStateOf("") }
+    var scriptText by rememberSaveable(selected) { mutableStateOf("") }
 
     fun runWork(action: suspend () -> Unit) {
         if (busy) return
@@ -113,6 +125,14 @@ fun StudioScreen(openInChat: (String) -> Unit) {
     }
     LaunchedEffect(selected, progress?.projectId) {
         exported = selected?.let { store.export(it) }
+    }
+    LaunchedEffect(selected, productionRefresh) {
+        production = selected?.let { AppGraph.studioProductions.production(it) }
+        productionSummary = selected?.let { runCatching { AppGraph.studioProductions.summary(it) }.getOrNull() }
+    }
+
+    fun refreshProduction() {
+        productionRefresh++
     }
 
     val pickMedia = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -211,6 +231,80 @@ fun StudioScreen(openInChat: (String) -> Unit) {
                 TextButton(onClick = {
                     openInChat("Abra o projeto de vídeo ${project.id} com studio_timeline_get e mostre a timeline atual. Aguarde meu pedido antes de editar.")
                 }, enabled = !disabled) { Text("Continuar no chat") }
+            }
+            item {
+                ProductionFlowPanel(
+                    project = project,
+                    production = production,
+                    summary = productionSummary,
+                    researchQuery = researchQuery,
+                    onResearchQuery = { researchQuery = it },
+                    scriptText = scriptText,
+                    onScriptText = { scriptText = it },
+                    enabled = !disabled,
+                    onConfigure = { kind ->
+                        val current = AppGraph.studioProductions.providerConfig()
+                        AppGraph.studioProductions.saveProviderConfig(current.copy(kind = kind))
+                        refreshProduction()
+                    },
+                    onResearch = {
+                        runWork {
+                            AppGraph.studioProductions.research(project.id, researchQuery)
+                            note = "Fontes pesquisadas e salvas no projeto."
+                            refreshProduction()
+                        }
+                    },
+                    onStoryboard = {
+                        runWork {
+                            AppGraph.studioProductions.storyboard(project.id, scriptText)
+                            note = "Storyboard editável criado."
+                            refreshProduction()
+                        }
+                    },
+                    onGenerateAll = {
+                        runWork {
+                            var generated = 0
+                            var failed = 0
+                            for (scene in AppGraph.studioProductions.production(project.id).scenes) {
+                                val version = AppGraph.studioProductions.generateClip(project.id, scene.id)
+                                if (version.status == StudioClipStatus.GENERATED) {
+                                    AppGraph.studioProductions.importClipToTimeline(project.id, scene.id)
+                                    generated++
+                                } else failed++
+                            }
+                            note = "Clipes importados: $generated; falhas/configuração pendente: $failed."
+                            refreshProduction()
+                        }
+                    },
+                    onImportAll = {
+                        runWork {
+                            var imported = 0
+                            for (scene in AppGraph.studioProductions.production(project.id).scenes) {
+                                runCatching { AppGraph.studioProductions.importClipToTimeline(project.id, scene.id) }.onSuccess { imported++ }
+                            }
+                            note = "$imported clipe(s) na timeline."
+                            refreshProduction()
+                        }
+                    },
+                    onSaveScene = { scene, prompt, duration, visualRefs ->
+                        runWork {
+                            AppGraph.studioProductions.updateScene(project.id, scene.id,
+                                visualPrompt = prompt, durationMs = duration, visualReferenceAssetIds = visualRefs)
+                            note = "Cena atualizada."
+                            refreshProduction()
+                        }
+                    },
+                    onGenerateScene = { scene ->
+                        runWork {
+                            val version = AppGraph.studioProductions.generateClip(project.id, scene.id)
+                            note = if (version.status == StudioClipStatus.GENERATED) {
+                                AppGraph.studioProductions.importClipToTimeline(project.id, scene.id)
+                                "Clipe da cena ${scene.index + 1} gerado e importado."
+                            } else version.error ?: "Geração pendente de configuração."
+                            refreshProduction()
+                        }
+                    },
+                )
             }
             if (project.media.isNotEmpty()) item { Text("Biblioteca de mídia", style = MaterialTheme.typography.titleMedium) }
             items(project.media, key = { it.id }) { asset ->
@@ -338,6 +432,111 @@ fun StudioScreen(openInChat: (String) -> Unit) {
                         modifier = Modifier.fillMaxWidth().height(260.dp),
                         onRelease = { it.stopPlayback() },
                     )
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun ProductionFlowPanel(
+    project: StudioProject,
+    production: StudioProduction?,
+    summary: StudioProductionSummary?,
+    researchQuery: String,
+    onResearchQuery: (String) -> Unit,
+    scriptText: String,
+    onScriptText: (String) -> Unit,
+    enabled: Boolean,
+    onConfigure: (StudioVideoProviderKind) -> Unit,
+    onResearch: () -> Unit,
+    onStoryboard: () -> Unit,
+    onGenerateAll: () -> Unit,
+    onImportAll: () -> Unit,
+    onSaveScene: (StudioStoryboardScene, String, Long, List<String>) -> Unit,
+    onGenerateScene: (StudioStoryboardScene) -> Unit,
+) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Produção guiada por IA", style = MaterialTheme.typography.titleMedium)
+            Text("Fluxo real: fontes → roteiro → storyboard editável → clipes por cena → timeline. O FFmpeg local cria um animatic real; Gemini Omni cria vídeo de IA quando a chave Gemini existente estiver configurada.", style = MaterialTheme.typography.bodySmall)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StudioVideoProviderKind.entries.forEach { kind ->
+                    FilterChip(summary?.provider == kind, { onConfigure(kind) }, { Text(if (kind == StudioVideoProviderKind.LOCAL_FFMPEG) "Local FFmpeg" else "Gemini Omni") }, enabled = enabled)
+                }
+            }
+            summary?.let {
+                Text("Fontes ${it.references} · cenas ${it.scenes} · geradas ${it.generatedScenes} · timeline ${it.timelineScenes}")
+                Text(it.configurationDependency, style = MaterialTheme.typography.bodySmall)
+            }
+            OutlinedTextField(researchQuery, onResearchQuery, label = { Text("Pesquisa de referências") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            OutlinedButton(onClick = onResearch, enabled = enabled && researchQuery.isNotBlank()) { Text("Pesquisar e salvar fontes") }
+            OutlinedTextField(scriptText, onScriptText, label = { Text("Roteiro — de preferência uma cena por linha") }, modifier = Modifier.fillMaxWidth(), maxLines = 7)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onStoryboard, enabled = enabled && scriptText.isNotBlank()) { Text("Converter em storyboard") }
+                OutlinedButton(onClick = onGenerateAll, enabled = enabled && (production?.scenes?.isNotEmpty() == true)) { Text("Gerar e importar clipes") }
+                OutlinedButton(onClick = onImportAll, enabled = enabled && (production?.versions?.any { it.status == StudioClipStatus.GENERATED } == true)) { Text("Importar versões geradas") }
+            }
+            if (production?.references?.isNotEmpty() == true) {
+                Text("Fontes salvas", style = MaterialTheme.typography.titleSmall)
+                production.references.take(6).forEach { ref ->
+                    Text("• ${ref.title} — ${ref.url}", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            production?.scenes?.forEach { scene ->
+                ProductionSceneCard(project, production, scene, enabled, onSaveScene, onGenerateScene)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProductionSceneCard(
+    project: StudioProject,
+    production: StudioProduction,
+    scene: StudioStoryboardScene,
+    enabled: Boolean,
+    onSaveScene: (StudioStoryboardScene, String, Long, List<String>) -> Unit,
+    onGenerateScene: (StudioStoryboardScene) -> Unit,
+) {
+    var prompt by remember(scene.id, scene.visualPrompt) { mutableStateOf(scene.visualPrompt) }
+    var duration by rememberSaveable(scene.id, scene.durationMs) { mutableStateOf(scene.durationMs.toString()) }
+    var visualRefs by remember(scene.id, scene.visualReferenceAssetIds) { mutableStateOf(scene.visualReferenceAssetIds) }
+    val versions = production.versions.filter { it.sceneId == scene.id }.sortedByDescending { it.version }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Cena ${scene.index + 1} · ${scene.title}", style = MaterialTheme.typography.titleSmall)
+            Text(scene.script, style = MaterialTheme.typography.bodySmall)
+            OutlinedTextField(prompt, { prompt = it.take(2_500) }, label = { Text("Prompt visual editável") }, modifier = Modifier.fillMaxWidth(), maxLines = 4)
+            NumberField(duration, { duration = it }, "Duração (ms)")
+            val imageAssets = project.media.filter { it.kind == StudioMediaKind.IMAGE }.take(12)
+            if (imageAssets.isNotEmpty()) {
+                Text("Referências visuais para consistência", style = MaterialTheme.typography.bodySmall)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    imageAssets.forEach { asset ->
+                        FilterChip(asset.id in visualRefs, {
+                            visualRefs = if (asset.id in visualRefs) visualRefs - asset.id else (visualRefs + asset.id).take(6)
+                        }, { Text(asset.name.take(18)) }, enabled = enabled)
+                    }
+                }
+            }
+            if (versions.isNotEmpty()) {
+                Text("Versões: " + versions.take(4).joinToString { v ->
+                    "v${v.version} " + when (v.status) {
+                        StudioClipStatus.GENERATED -> "gerada"
+                        StudioClipStatus.CONFIGURATION_REQUIRED -> "configuração pendente"
+                        StudioClipStatus.FAILED -> "falhou"
+                    }
+                }, style = MaterialTheme.typography.bodySmall)
+                versions.firstOrNull { it.status != StudioClipStatus.GENERATED }?.error?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(enabled = enabled && duration.toLongOrNull() != null, onClick = {
+                    onSaveScene(scene, prompt, duration.toLong(), visualRefs)
+                }) { Text("Salvar cena") }
+                OutlinedButton(enabled = enabled, onClick = { onGenerateScene(scene) }) {
+                    Text(if (versions.any { it.status == StudioClipStatus.GENERATED }) "Refazer clipe" else "Gerar clipe")
                 }
             }
         }
