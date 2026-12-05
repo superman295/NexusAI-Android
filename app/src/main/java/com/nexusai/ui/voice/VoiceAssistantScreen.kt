@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -42,6 +43,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -105,7 +107,8 @@ fun VoiceAssistantScreen(onBack: () -> Unit) {
             config.speakReplies && running && steps.isNotEmpty() && !spokeProgress && !speaking
         ) {
             spokeProgress = true
-            VoiceAssistantCenter.speak(context, "Estou trabalhando nisso.", config)
+            val progressSpeech = if (config.persona == VoicePersona.JARVIS) "Estou cuidando disso, Senhor." else "Estou trabalhando nisso."
+            VoiceAssistantCenter.speak(context, progressSpeech, config)
         }
     }
 
@@ -416,6 +419,7 @@ private fun JarvisVoiceSettings(enabled: Boolean) {
         modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !busy)
     OutlinedTextField(apiKey, { apiKey = it.take(512) }, label = { Text("Chave ElevenLabs") },
         modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !busy,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
         visualTransformation = PasswordVisualTransformation())
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         TextButton(onClick = { saveVoice { ElevenLabsVoice.create(voiceId, apiKey) } },

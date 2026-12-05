@@ -136,7 +136,7 @@ object ReadAloud {
                 done.complete(false)
                 true
             }
-            player.setDataSource(file.absolutePath)
+            file.inputStream().use { player.setDataSource(it.fd) }
             player.prepareAsync()
             check(withTimeoutOrNull(10_000) { ready.await() } == true)
             player.start()
