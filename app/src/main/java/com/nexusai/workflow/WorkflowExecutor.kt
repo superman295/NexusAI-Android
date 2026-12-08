@@ -1,0 +1,218 @@
+package com.nexusai.workflow
+
+import android.content.Context
+import com.nexusai.background.BackgroundTaskStore
+import com.nexusai.background.TaskExecutionMode
+import com.nexusai.memory.MemoryScope
+import com.nexusai.memory.ScopedMemoryStore
+import com.nexusai.notify.AppScreen
+import com.nexusai.notify.Notifier
+import com.nexusai.notify.Tap
+import com.nexusai.remote.RemoteServerStore
+import com.nexusai.remote.RemoteSshSupport
+import com.nexusai.security.AuditLogStore
+import com.nexusai.studio.CreativeStudioEngine
+import com.nexusai.studio.SocialCommercialConnectors
+import com.nexusai.termux.CommandRiskLevel
+import com.nexusai.termux.TermuxCommandBridge
+import com.nexusai.termux.TermuxCommandRequest
+import com.nexusai.termux.TermuxRiskClassifier
+import kotlinx.coroutines.CancellationException
+import java.io.File
+
+/**
+ * Executes user-approved workflows deterministically. AI work is delegated to the durable background-task queue;
+ * built-in steps execute directly and record exact outputs. No hidden provider calls happen while a workflow is idle.
+ */
+class WorkflowExecutor(
+    private val store: WorkflowStore,
+    private val backgroundTasks: BackgroundTaskStore,
+    private val termux: TermuxCommandBridge,
+    private val social: SocialCommercialConnectors,
+    private val studio: CreativeStudioEngine,
+    private val memory: ScopedMemoryStore,
+    private val remoteServers: RemoteServerStore? = null,
+    private val audit: AuditLogStore? = null,
+    private val context: Context? = null,
+    private val now: () -> Long = System::currentTimeMillis,
+) {
+    /** Executes due interval/event workflows serially; returns how many workflow runs were started and finished here. */
+    suspend fun runDue(maxWorkflows: Int = 1): Int {
+        val nowMs = now()
+        val due = (store.dueWorkflows(nowMs) + store.eventDueWorkflows(nowMs)).distinctBy { it.id }.take(maxWorkflows.coerceIn(1, 4))
+        var count = 0
+        for (workflow in due) {
+            if (runWorkflow(workflow.id, if (workflow.trigger == WorkflowTypes.TRIGGER_EVENT) "EVENT" else "INTERVAL") != null) count++
+        }
+        return count
+    }
+
+    /** Runs one workflow now if it is not already running; null means it was missing or already active. */
+    suspend fun runWorkflow(workflowId: String, trigger: String = WorkflowTypes.TRIGGER_MANUAL): WorkflowRun? {
+        val workflow = store.get(workflowId) ?: return null
+        val started = store.startRun(workflow.id, trigger) ?: return null
+        val results = mutableListOf<WorkflowStepResult>()
+        var failed = ""
+        for (step in workflow.steps) {
+            val start = now()
+            val output = try {
+                executeStep(step, workflow)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                "ERROR: " + (e.message ?: e.javaClass.simpleName)
+            }
+            val ok = !output.startsWith("ERROR:") && !output.startsWith("BLOCKED:") && !output.startsWith("NOT_CONFIGURED:")
+            results += WorkflowStepResult(
+                stepId = step.id,
+                type = step.type,
+                title = step.title.ifBlank { step.type },
+                ok = ok,
+                output = output.take(3_500),
+                startedAtMs = start,
+                finishedAtMs = now(),
+            )
+            if (!ok) {
+                audit?.record("WORKFLOW", "step_failed", "${workflow.id}/${step.id}: ${output.take(160)}", allowed = false)
+                if (!step.continueOnError) {
+                    failed = "step ${step.id}: " + output.take(500)
+                    break
+                }
+            }
+        }
+        val ts = now()
+        val status = if (failed.isBlank()) WorkflowTypes.STATUS_COMPLETED else WorkflowTypes.STATUS_FAILED
+        val finished = started.copy(
+            status = status,
+            stepResults = results,
+            error = failed,
+            finishedAtMs = ts,
+        )
+        store.finishRun(finished)
+        store.update(workflow.id) { wf ->
+            wf.copy(
+                lastRunAtMs = ts,
+                lastRunStatus = status,
+                runCount = wf.runCount + 1,
+                nextRunAtMs = when (wf.trigger) {
+                    WorkflowTypes.TRIGGER_INTERVAL -> ts + wf.intervalMinutes.coerceAtLeast(15) * 60_000L
+                    WorkflowTypes.TRIGGER_EVENT -> 0L
+                    else -> wf.nextRunAtMs
+                },
+            )
+        }
+        audit?.record("WORKFLOW", "run_finished", "${workflow.id} status=$status steps=${results.size}", allowed = status == WorkflowTypes.STATUS_COMPLETED)
+        if (trigger != WorkflowTypes.TRIGGER_MANUAL) postCompletionNotification(workflow, finished)
+        return finished
+    }
+
+    private suspend fun executeStep(step: WorkflowStep, workflow: WorkflowDefinition): String {
+        val p = step.params
+        return when (step.type) {
+            WorkflowTypes.AGENT_TASK -> {
+                val prompt = p.getValue("prompt").replace("{{workflow}}", workflow.name).trim()
+                val task = backgroundTasks.enqueue(
+                    title = p["title"]?.takeIf { it.isNotBlank() } ?: "Workflow: ${workflow.name}",
+                    prompt = prompt,
+                    executionMode = if (p["ui_dependent"] == "true") TaskExecutionMode.UI_DEPENDENT else TaskExecutionMode.HEADLESS,
+                    maxDurationMinutes = p["max_duration_minutes"]?.toIntOrNull() ?: 30,
+                    maxTokenBudget = p["max_token_budget"]?.toIntOrNull() ?: 120_000,
+                    priority = p["priority"]?.toIntOrNull() ?: 0,
+                )
+                audit?.record("WORKFLOW", "enqueue_agent_task", "${workflow.id}/${step.id}->${task.id}")
+                "Queued durable agent task ${task.id}. The workflow step is complete when queued; open Background jobs to inspect execution."
+            }
+            WorkflowTypes.NOTIFY -> {
+                val message = p.getValue("message").replace("{{workflow}}", workflow.name)
+                val posted = postStepNotification(workflow.name, message)
+                if (posted) "Notification posted." else "ERROR: notification permission unavailable; message was not posted: ${message.take(240)}"
+            }
+            WorkflowTypes.TERMUX_COMMAND -> {
+                val command = p.getValue("command")
+                val risk = TermuxRiskClassifier.classify(command)
+                if (risk == CommandRiskLevel.DESTRUCTIVE) {
+                    return "BLOCKED: destructive commands are never executed unattended by workflows."
+                }
+                if (risk == CommandRiskLevel.INSTALL && p["allow_install"] != "true") {
+                    return "BLOCKED: install/upgrade commands require step parameter allow_install=true in a user-reviewed workflow."
+                }
+                val result = termux.execute(
+                    TermuxCommandRequest(
+                        command = command,
+                        workingDir = p["working_dir"].orEmpty().ifBlank { TermuxCommandRequest.DEFAULT_WORKDIR },
+                        timeoutMs = (p["timeout_sec"]?.toLongOrNull() ?: 120L).coerceIn(5, 600) * 1000L,
+                    ),
+                )
+                audit?.record("WORKFLOW", "termux_step", "${workflow.id}/${step.id} exit=${result.exitCode}", allowed = result.isSuccess)
+                if (result.isSuccess) result.formatForAgent(3_000) else "ERROR: Termux exit ${result.exitCode}: ${result.formatForAgent(1_200)}"
+            }
+            WorkflowTypes.SSH_WORKER_SUBMIT -> {
+                val servers = remoteServers ?: return "ERROR: SSH remote server store unavailable in this runtime."
+                val server = servers.get(p.getValue("server_id")) ?: return "ERROR: SSH server not found: ${p.getValue("server_id")}"
+                val command = p.getValue("command")
+                val risk = TermuxRiskClassifier.classify(command)
+                if (risk == CommandRiskLevel.DESTRUCTIVE) {
+                    return "BLOCKED: destructive remote worker commands are never executed unattended by workflows."
+                }
+                if (risk != CommandRiskLevel.SAFE && p["allow_write"] != "true") {
+                    return "BLOCKED: write/build remote commands require step parameter allow_write=true in a user-reviewed workflow."
+                }
+                val jobId = RemoteSshSupport.newJobId(now())
+                val remoteCommand = RemoteSshSupport.workerSubmitCommand(jobId, command)
+                val sshCommand = RemoteSshSupport.sshCommand(server, remoteCommand)
+                val result = termux.execute(TermuxCommandRequest(command = sshCommand, timeoutMs = 60_000))
+                audit?.record("WORKFLOW", "ssh_worker_submit", "${workflow.id}/${step.id} server=${server.id} job=$jobId exit=${result.exitCode}", allowed = result.isSuccess)
+                if (result.isSuccess) "Submitted distributed remote worker job $jobId on ${server.name}. Use ssh_worker_result to inspect completion.\n" + result.formatForAgent(1_200)
+                else "ERROR: remote worker submit failed exit ${result.exitCode}: ${result.formatForAgent(1_000)}"
+            }
+            WorkflowTypes.SOCIAL_YOUTUBE_TRENDS -> social.youtubeSearchTrends(p.getValue("query"), p["max_results"]?.toIntOrNull() ?: 5)
+            WorkflowTypes.SOCIAL_INSTAGRAM_INSIGHTS -> social.instagramInsights(p.getValue("ig_user_id"))
+            WorkflowTypes.SOCIAL_TIKTOK_METRICS -> social.tiktokUserMetrics()
+            WorkflowTypes.STUDIO_RENDER_VIDEO -> {
+                val (asset, message) = studio.produceVideoMp4(
+                    filename = p.getValue("filename"),
+                    durationSec = p["duration_sec"]?.toIntOrNull() ?: 5,
+                    width = p["width"]?.toIntOrNull() ?: 720,
+                    height = p["height"]?.toIntOrNull() ?: 1280,
+                    bgColor = p["bg_color"] ?: "0x0F172A",
+                    audioFile = p["audio_path"]?.takeIf { it.isNotBlank() }?.let(::File),
+                    subtitleFile = p["subtitle_path"]?.takeIf { it.isNotBlank() }?.let(::File),
+                )
+                if (asset == null) message else message
+            }
+            WorkflowTypes.MEMORY_NOTE -> {
+                val scope = MemoryScope.entries.firstOrNull { it.name.equals(p["scope"] ?: "EPISODIC", ignoreCase = true) } ?: MemoryScope.EPISODIC
+                val entry = memory.save(
+                    scope,
+                    p.getValue("title").replace("{{workflow}}", workflow.name),
+                    p.getValue("content").replace("{{workflow}}", workflow.name),
+                    scopeId = p["scope_id"].orEmpty(),
+                    tags = (p["tags"].orEmpty().split(',', ';').map { it.trim() }.filter { it.isNotEmpty() } + "workflow").distinct(),
+                )
+                "Saved scoped memory ${entry.id} in ${entry.scope}."
+            }
+            else -> "ERROR: unsupported step type ${step.type}"
+        }
+    }
+
+    private fun postStepNotification(title: String, message: String): Boolean {
+        val ctx = context ?: return false
+        val notification = Notifier.builder(ctx, Notifier.Channel.ROUTINES, quiet = false)
+            .setContentTitle(title.take(80))
+            .setContentText(message.take(160))
+            .setStyle(android.app.Notification.BigTextStyle().bigText(message.take(1_500)))
+            .setContentIntent(Notifier.open(ctx, Tap.Screen(AppScreen.HOME)))
+            .setAutoCancel(true)
+            .build()
+        return Notifier.post(ctx, "workflow", (title + message).hashCode(), notification)
+    }
+
+    private fun postCompletionNotification(workflow: WorkflowDefinition, run: WorkflowRun) {
+        val message = if (run.status == WorkflowTypes.STATUS_COMPLETED) {
+            "Workflow concluído com ${run.stepResults.size} etapas."
+        } else {
+            "Workflow falhou: ${run.error.take(180)}"
+        }
+        postStepNotification("NEXUS Workflow: ${workflow.name}", message)
+    }
+}

@@ -1,0 +1,85 @@
+package com.nexusai.workflow
+
+import com.nexusai.background.BackgroundTaskStore
+import com.nexusai.background.BackgroundTaskStatus
+import com.nexusai.memory.MemoryScope
+import com.nexusai.memory.ScopedMemoryStore
+import com.nexusai.studio.CreativeStudioEngine
+import com.nexusai.studio.SocialCommercialConnectors
+import com.nexusai.termux.TermuxBridgeConfig
+import com.nexusai.termux.TermuxCommandBridge
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class WorkflowExecutorTest {
+    @get:Rule val temp = TemporaryFolder()
+
+    private fun executor(store: WorkflowStore, background: BackgroundTaskStore, memory: ScopedMemoryStore): WorkflowExecutor {
+        val dir = temp.newFolder("studio")
+        val studio = CreativeStudioEngine(dir) { _, _ -> 1 to "not used in these tests" }
+        val social = SocialCommercialConnectors(
+            OkHttpClient(),
+            secretReader = { null },
+            autonomy = com.nexusai.autonomy.AutonomyController(temp.newFile("autonomy.json")),
+            audit = com.nexusai.security.AuditLogStore(temp.newFile("audit.json")),
+        )
+        val termux = TermuxCommandBridge(
+            context = null,
+            http = OkHttpClient(),
+            configProvider = { TermuxBridgeConfig(enabled = false) },
+        )
+        return WorkflowExecutor(store, background, termux, social, studio, memory, context = null, now = { 20_000L })
+    }
+
+    @Test
+    fun agentMemoryAndBlockedShellStepsProduceDurableEvidence() = runBlocking {
+        val store = WorkflowStore(temp.newFile("wf.json"), temp.newFile("runs.json"), now = { 10_000L })
+        val background = BackgroundTaskStore(temp.newFile("bg.json"), now = { 10_000L })
+        val memory = ScopedMemoryStore(temp.newFile("memory.json"), now = { 10_000L })
+        val exec = executor(store, background, memory)
+        val wf = store.upsert(
+            WorkflowDefinition(
+                id = "wf_ops",
+                name = "Operações",
+                steps = listOf(
+                    WorkflowStep("agent", WorkflowTypes.AGENT_TASK, params = mapOf("prompt" to "Analise o projeto")),
+                    WorkflowStep("memory", WorkflowTypes.MEMORY_NOTE, params = mapOf("title" to "Resultado", "content" to "Fluxo executado", "scope" to "EPISODIC")),
+                    WorkflowStep("shell", WorkflowTypes.TERMUX_COMMAND, params = mapOf("command" to "rm -rf /tmp/x"), continueOnError = true),
+                ),
+            ),
+        )
+        val run = exec.runWorkflow(wf.id)!!
+        assertEquals(WorkflowTypes.STATUS_COMPLETED, run.status)
+        assertEquals(3, run.stepResults.size)
+        assertTrue(run.stepResults[0].output.contains("Queued durable agent task"))
+        assertTrue(run.stepResults[2].output.startsWith("BLOCKED:"))
+        assertEquals(1, background.load().count { it.status == BackgroundTaskStatus.QUEUED })
+        assertTrue(memory.load().any { it.scope == MemoryScope.EPISODIC && it.title == "Resultado" })
+        assertEquals(WorkflowTypes.STATUS_COMPLETED, store.get(wf.id)?.lastRunStatus)
+    }
+
+    @Test
+    fun notificationFailureFailsWithoutPermissionInsteadOfPretending() = runBlocking {
+        val store = WorkflowStore(temp.newFile("wf2.json"), temp.newFile("runs2.json"), now = { 10_000L })
+        val background = BackgroundTaskStore(temp.newFile("bg2.json"), now = { 10_000L })
+        val memory = ScopedMemoryStore(temp.newFile("memory2.json"), now = { 10_000L })
+        val exec = executor(store, background, memory)
+        val wf = store.upsert(
+            WorkflowDefinition(
+                id = "wf_notify",
+                name = "Aviso",
+                steps = listOf(WorkflowStep("notify", WorkflowTypes.NOTIFY, params = mapOf("message" to "olá"))),
+            ),
+        )
+        val run = exec.runWorkflow(wf.id)!!
+        assertEquals(WorkflowTypes.STATUS_FAILED, run.status)
+        assertFalse(run.stepResults.single().ok)
+        assertTrue(run.stepResults.single().output.contains("notification permission unavailable"))
+    }
+}

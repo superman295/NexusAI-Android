@@ -53,6 +53,9 @@ class BackgroundTaskWorker(
         runCatching { AppGraph.fileEventMonitors.pollDue(AppGraph.persistentAgent) }
             runCatching { AppGraph.persistentAgent.tick() }
         }
+        // Workflow Builder schedules/events are independent of whether the task service happens to be active.
+        // Execution is serialized by the store's RUNNING marker, so overlapping recovery workers cannot duplicate a run.
+        runCatching { AppGraph.workflowExecutor.runDue(maxWorkflows = 1) }
         val hasPending = store.load().any {
             it.status in setOf(
                 BackgroundTaskStatus.QUEUED,
