@@ -23,15 +23,21 @@ import java.security.MessageDigest
 
 
 /** Stable signature of the externally meaningful action. Display title and failure policy do not change the side effect. */
-internal fun workflowStepSignature(step: WorkflowStep): String {
+internal fun workflowStepSignature(step: WorkflowStep, workflowName: String = ""): String {
     fun part(builder: StringBuilder, value: String) {
         builder.append(value.length).append(':').append(value).append('\u0000')
     }
     val canonical = StringBuilder()
-    part(canonical, step.type)
+    val type = step.type.trim().uppercase()
+    part(canonical, type)
     step.params.toSortedMap().forEach { (key, value) ->
+        val effectiveValue = if ((type == WorkflowTypes.AGENT_TASK && key == "prompt") || (type == WorkflowTypes.NOTIFY && key == "message")) {
+            value.replace("{{workflow}}", workflowName)
+        } else {
+            value
+        }
         part(canonical, key)
-        part(canonical, value)
+        part(canonical, effectiveValue)
     }
     return MessageDigest.getInstance("SHA-256").digest(canonical.toString().toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
 }
@@ -77,7 +83,7 @@ class WorkflowExecutor(
         val successfulCheckpoints = resumedFrom?.stepResults.orEmpty()
             .filter { result ->
                 result.ok && result.stepSignature.isNotBlank() &&
-                    workflow.steps.firstOrNull { it.id == result.stepId }?.let { workflowStepSignature(it) == result.stepSignature } == true
+                    workflow.steps.firstOrNull { it.id == result.stepId }?.let { workflowStepSignature(it, workflow.name) == result.stepSignature } == true
             }
             .associateBy { it.stepId }
         val results = mutableListOf<WorkflowStepResult>()
@@ -96,7 +102,7 @@ class WorkflowExecutor(
         try {
             for (step in workflow.steps) {
                 val start = now()
-                val signature = workflowStepSignature(step)
+                val signature = workflowStepSignature(step, workflow.name)
                 val recovered = successfulCheckpoints[step.id]?.takeIf { it.stepSignature == signature }
                 val output = if (recovered != null) {
                     "Recovered checkpoint without repeating side effects. Original output: " + recovered.output.take(2_800)
@@ -183,7 +189,7 @@ class WorkflowExecutor(
                     maxDurationMinutes = p["max_duration_minutes"]?.toIntOrNull() ?: 30,
                     maxTokenBudget = p["max_token_budget"]?.toIntOrNull() ?: 120_000,
                     priority = p["priority"]?.toIntOrNull() ?: 0,
-                    idempotencyKey = "workflow:$workflowRunId:${step.id}:${workflowStepSignature(step)}",
+                    idempotencyKey = "workflow:$workflowRunId:${step.id}:${workflowStepSignature(step, workflow.name)}",
                 )
                 audit?.record("WORKFLOW", "enqueue_agent_task", "${workflow.id}/${step.id}->${task.id}")
                 "Queued durable agent task ${task.id}. The workflow step is complete when queued; open Background jobs to inspect execution."

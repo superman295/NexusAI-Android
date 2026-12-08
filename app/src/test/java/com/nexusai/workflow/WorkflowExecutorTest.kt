@@ -226,6 +226,29 @@ class WorkflowExecutorTest {
         assertEquals(1, background.load().size)
     }
 
+
+    @Test
+    fun renamedWorkflowInvalidatesTemplateExpandedPromptIdempotency() = runBlocking {
+        val store = WorkflowStore(temp.newFile("wf-template-idem.json"), temp.newFile("runs-template-idem.json"), now = { 10_000L })
+        val background = BackgroundTaskStore(temp.newFile("bg-template-idem.json"), now = { 10_000L })
+        val memory = ScopedMemoryStore(temp.newFile("memory-template-idem.json"), now = { 10_000L })
+        val exec = executor(store, background, memory)
+        val templateStep = WorkflowStep("agent", WorkflowTypes.AGENT_TASK, params = mapOf("prompt" to "Investigate {{workflow}}"))
+        val original = store.upsert(definitionForHalt().copy(id = "wf_template_idem", name = "Old workflow", steps = listOf(templateStep)))
+        val orphaned = store.startRun(original.id, "EVENT")!!
+        background.enqueue(
+            title = "Workflow: Old workflow",
+            prompt = "Investigate Old workflow",
+            idempotencyKey = "workflow:${orphaned.id}:agent:${workflowStepSignature(templateStep, "Old workflow")}",
+        )
+        store.finishRun(orphaned.copy(ownerToken = "dead-process"))
+        store.upsert(original.copy(name = "New workflow"))
+        val run = exec.runWorkflow(original.id, "EVENT")!!
+        assertTrue(run.stepResults.single().output.contains("Queued durable agent task"))
+        assertEquals(2, background.load().size)
+        assertTrue(background.load().any { it.prompt == "Investigate New workflow" })
+    }
+
     private fun definitionForHalt() = WorkflowDefinition(
         id = "wf_halted",
         name = "Halted",
