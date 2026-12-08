@@ -415,6 +415,7 @@ object AppGraph {
             memory = scopedMemory,
             audit = audit,
             context = app,
+            isHalted = { autonomy.isKillSwitchActive() },
         )
         com.nexusai.voice.VoiceAssistantCenter.init(app)
         runner = AgentRunner(app, settings, http, chats, uiVisible, usage, memories, memories, SqliteConversationSearch(app), connectors)

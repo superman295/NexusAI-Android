@@ -54,6 +54,8 @@ data class WorkflowRun(
     val error: String = "",
     val startedAtMs: Long,
     val finishedAtMs: Long = 0L,
+    /** Process-local owner used to distinguish a live run from one orphaned by process death. */
+    val ownerToken: String = "",
 )
 
 object WorkflowTypes {

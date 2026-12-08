@@ -97,6 +97,9 @@ class WorkflowStore(
         ensureLoadedLocked()
         val normalized = WorkflowValidation.normalize(input, now())
         val existing = _workflows.value.firstOrNull { it.id == normalized.id }
+        if (existing == null && _workflows.value.size >= MAX_WORKFLOWS) {
+            throw IllegalStateException("workflow limit reached ($MAX_WORKFLOWS); delete one before saving another")
+        }
         val merged = if (existing != null) {
             normalized.copy(
                 createdAtMs = existing.createdAtMs,
@@ -107,7 +110,7 @@ class WorkflowStore(
                 nextRunAtMs = normalized.nextRunAtMs,
             )
         } else normalized
-        _workflows.value = (_workflows.value.filterNot { it.id == merged.id } + merged).sortedBy { it.name.lowercase() }.take(MAX_WORKFLOWS)
+        _workflows.value = (_workflows.value.filterNot { it.id == merged.id } + merged).sortedBy { it.name.lowercase() }
         saveDefinitionsLocked()
         merged
     }
@@ -175,14 +178,25 @@ class WorkflowStore(
 
     suspend fun startRun(workflowId: String, trigger: String): WorkflowRun? = mutex.withLock {
         ensureLoadedLocked()
-        if (_runs.value.any { it.workflowId == workflowId && it.status == WorkflowTypes.STATUS_RUNNING }) return@withLock null
         val ts = now()
+        // A RUNNING row owned by another process invocation is orphaned history, not a live lock. Finalize it
+        // before deciding whether this workflow is free; otherwise process death would disable the automation forever.
+        val stale = _runs.value.filter { it.status == WorkflowTypes.STATUS_RUNNING && it.ownerToken != PROCESS_TOKEN }
+        if (stale.isNotEmpty()) {
+            val staleIds = stale.map { it.id }.toSet()
+            _runs.value = _runs.value.map { run ->
+                if (run.id in staleIds) run.copy(status = WorkflowTypes.STATUS_FAILED, error = "interrupted by process restart", finishedAtMs = ts) else run
+            }
+            saveHistoryLocked()
+        }
+        if (_runs.value.any { it.workflowId == workflowId && it.status == WorkflowTypes.STATUS_RUNNING && it.ownerToken == PROCESS_TOKEN }) return@withLock null
         val run = WorkflowRun(
             id = "wr_" + UUID.randomUUID().toString().take(10),
             workflowId = workflowId,
             trigger = trigger,
             status = WorkflowTypes.STATUS_RUNNING,
             startedAtMs = ts,
+            ownerToken = PROCESS_TOKEN,
         )
         _runs.value = (listOf(run) + _runs.value).take(MAX_RUNS)
         saveHistoryLocked()
@@ -222,5 +236,6 @@ class WorkflowStore(
     companion object {
         const val MAX_WORKFLOWS = 60
         const val MAX_RUNS = 120
+        private val PROCESS_TOKEN = UUID.randomUUID().toString()
     }
 }

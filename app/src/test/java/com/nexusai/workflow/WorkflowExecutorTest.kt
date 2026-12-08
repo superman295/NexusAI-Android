@@ -20,7 +20,7 @@ import org.junit.rules.TemporaryFolder
 class WorkflowExecutorTest {
     @get:Rule val temp = TemporaryFolder()
 
-    private fun executor(store: WorkflowStore, background: BackgroundTaskStore, memory: ScopedMemoryStore): WorkflowExecutor {
+    private fun executor(store: WorkflowStore, background: BackgroundTaskStore, memory: ScopedMemoryStore, halted: Boolean = false): WorkflowExecutor {
         val dir = temp.newFolder("studio")
         val studio = CreativeStudioEngine(dir) { _, _ -> 1 to "not used in these tests" }
         val social = SocialCommercialConnectors(
@@ -34,7 +34,7 @@ class WorkflowExecutorTest {
             http = OkHttpClient(),
             configProvider = { TermuxBridgeConfig(enabled = false) },
         )
-        return WorkflowExecutor(store, background, termux, social, studio, memory, context = null, now = { 20_000L })
+        return WorkflowExecutor(store, background, termux, social, studio, memory, context = null, isHalted = { halted }, now = { 20_000L })
     }
 
     @Test
@@ -82,4 +82,22 @@ class WorkflowExecutorTest {
         assertFalse(run.stepResults.single().ok)
         assertTrue(run.stepResults.single().output.contains("notification permission unavailable"))
     }
+    @Test
+    fun emergencyHaltPreventsWorkflowExecution() = runBlocking {
+        val store = WorkflowStore(temp.newFile("wf-halt.json"), temp.newFile("runs-halt.json"), now = { 10_000L })
+        val background = BackgroundTaskStore(temp.newFile("bg-halt.json"), now = { 10_000L })
+        val memory = ScopedMemoryStore(temp.newFile("memory-halt.json"), now = { 10_000L })
+        val exec = executor(store, background, memory, halted = true)
+        val wf = store.upsert(definitionForHalt())
+        assertEquals(null, exec.runWorkflow(wf.id))
+        assertEquals(0, background.load().size)
+        assertTrue(store.history(5).none { it.status == WorkflowTypes.STATUS_RUNNING })
+    }
+
+    private fun definitionForHalt() = WorkflowDefinition(
+        id = "wf_halted",
+        name = "Halted",
+        steps = listOf(WorkflowStep("agent", WorkflowTypes.AGENT_TASK, params = mapOf("prompt" to "must not run"))),
+    )
+
 }

@@ -34,6 +34,7 @@ class WorkflowExecutor(
     private val remoteServers: RemoteServerStore? = null,
     private val audit: AuditLogStore? = null,
     private val context: Context? = null,
+    private val isHalted: () -> Boolean = { false },
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     /** Executes due interval/event workflows serially; returns how many workflow runs were started and finished here. */
@@ -47,40 +48,64 @@ class WorkflowExecutor(
         return count
     }
 
-    /** Runs one workflow now if it is not already running; null means it was missing or already active. */
+    /** Runs one workflow now if it is not already running; null means it was missing, halted or already active. */
     suspend fun runWorkflow(workflowId: String, trigger: String = WorkflowTypes.TRIGGER_MANUAL): WorkflowRun? {
+        if (isHalted()) {
+            audit?.record("WORKFLOW", "run_blocked", "$workflowId emergency kill-switch active", allowed = false)
+            return null
+        }
         val workflow = store.get(workflowId) ?: return null
         val started = store.startRun(workflow.id, trigger) ?: return null
         val results = mutableListOf<WorkflowStepResult>()
         var failed = ""
-        for (step in workflow.steps) {
-            val start = now()
-            val output = try {
-                executeStep(step, workflow)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                "ERROR: " + (e.message ?: e.javaClass.simpleName)
-            }
-            val ok = !output.startsWith("ERROR:") && !output.startsWith("BLOCKED:") && !output.startsWith("NOT_CONFIGURED:")
-            results += WorkflowStepResult(
-                stepId = step.id,
-                type = step.type,
-                title = step.title.ifBlank { step.type },
-                ok = ok,
-                output = output.take(3_500),
-                startedAtMs = start,
-                finishedAtMs = now(),
-            )
-            if (!ok) {
-                audit?.record("WORKFLOW", "step_failed", "${workflow.id}/${step.id}: ${output.take(160)}", allowed = false)
-                if (!step.continueOnError) {
-                    failed = "step ${step.id}: " + output.take(500)
-                    break
+        var cancellation: CancellationException? = null
+        try {
+            for (step in workflow.steps) {
+                val start = now()
+                val output = try {
+                    if (isHalted()) {
+                        "BLOCKED: NEXUS emergency kill-switch is active; workflow step was not executed."
+                    } else {
+                        executeStep(step, workflow)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    "ERROR: " + (e.message ?: e.javaClass.simpleName)
+                }
+                val ok = !output.startsWith("ERROR:") && !output.startsWith("BLOCKED:") && !output.startsWith("NOT_CONFIGURED:")
+                results += WorkflowStepResult(
+                    stepId = step.id,
+                    type = step.type,
+                    title = step.title.ifBlank { step.type },
+                    ok = ok,
+                    output = output.take(3_500),
+                    startedAtMs = start,
+                    finishedAtMs = now(),
+                )
+                if (!ok) {
+                    audit?.record("WORKFLOW", "step_failed", "${workflow.id}/${step.id}: ${output.take(160)}", allowed = false)
+                    if (!step.continueOnError) {
+                        failed = "step ${step.id}: " + output.take(500)
+                        break
+                    }
                 }
             }
+        } catch (e: CancellationException) {
+            cancellation = e
         }
         val ts = now()
+        if (cancellation != null) {
+            val interrupted = started.copy(
+                status = WorkflowTypes.STATUS_FAILED,
+                stepResults = results,
+                error = "workflow execution cancelled; partial results preserved",
+                finishedAtMs = ts,
+            )
+            store.finishRun(interrupted)
+            audit?.record("WORKFLOW", "run_cancelled", workflow.id, allowed = false)
+            throw cancellation
+        }
         val status = if (failed.isBlank()) WorkflowTypes.STATUS_COMPLETED else WorkflowTypes.STATUS_FAILED
         val finished = started.copy(
             status = status,

@@ -83,4 +83,28 @@ class WorkflowStoreTest {
         Unit
     }
 
+    @Test
+    fun orphanedRunningRowsDoNotBlockFutureRuns() = runBlocking {
+        var now = 10_000L
+        val store = WorkflowStore(temp.newFile("wf-stale.json"), temp.newFile("history-stale.json"), now = { now })
+        val wf = store.upsert(definition())
+        val run = store.startRun(wf.id, "MANUAL")!!
+        // Simulate a row written by a process that died before finishing it.
+        store.finishRun(run.copy(ownerToken = "dead-process"))
+        val next = store.startRun(wf.id, "MANUAL")
+        assertNotNull(next)
+        val rows = store.history(5)
+        assertTrue(rows.any { it.id == run.id && it.status == WorkflowTypes.STATUS_FAILED && it.error.contains("process restart") })
+    }
+
+    @Test
+    fun workflowLimitFailsInsteadOfDiscardingAutomation() = runBlocking {
+        val store = WorkflowStore(temp.newFile("wf-limit.json"), temp.newFile("history-limit.json"), now = { 1_000L })
+        repeat(WorkflowStore.MAX_WORKFLOWS) { index -> store.upsert(definition(id = "wf_$index")) }
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { store.upsert(definition(id = "wf_overflow")) }
+        }
+        assertEquals(WorkflowStore.MAX_WORKFLOWS, store.load().size)
+    }
+
 }
