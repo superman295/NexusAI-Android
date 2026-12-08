@@ -8,6 +8,7 @@
 - NEXUS Social expandiu conectores oficiais para YouTube upload, Instagram Reels, Facebook Pages, Telegram e WhatsApp, com matriz honesta e aba de credenciais.
 - Creative Studio ganhou corte real, thumbnails e conversão vertical 9:16 via FFmpeg.
 - Documentação detalhada e limitações: `docs/INTELLIGENCE_AUTOMATION_EVOLUTION.md`.
+- Endurecimento pós-revisão: aprovações exatas para automações/memória/social, checkpoints/idempotência de workflows, recuperação após morte do processo, validação de host de upload e retry seguro de contêineres Instagram.
 
 ## 2026-12-03 — NEXUS 5.1.1 diagnostics layout hotfix
 

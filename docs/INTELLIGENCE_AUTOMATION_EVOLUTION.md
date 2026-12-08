@@ -101,6 +101,18 @@ Publicações e mensagens exigem confirmação interativa ou concessão permanen
 - Comandos de escrita/build exigem `allow_write=true` em workflow revisado pelo usuário.
 - Nenhuma senha SSH é armazenada; continua autenticação por chave/OpenSSH do Termux.
 
+## Segurança operacional das automações
+
+- Criar/editar, ativar, executar manualmente ou disparar eventos de workflows exige cartão de confirmação visível; a preferência geral de envio não contorna essa proteção.
+- A confirmação mostra os tipos e parâmetros exatos das etapas. Se a revisão exata não couber no cartão, o workflow é rejeitado em vez de ocultar etapas.
+- Depois de aprovada, a automação pode executar no gatilho sem nova interação; comandos destrutivos continuam bloqueados e escrita SSH exige `allow_write=true`.
+- Workflows gravam checkpoints por etapa e retomam sem repetir etapas concluídas; tarefas de agente usam chave de idempotência estável durante recuperação.
+- Importação substituindo memória e consolidação de memória exigem confirmação `DELETE`.
+- Publicação/upload/mensagem social exige cartão imediato ou concessão permanente explícita de autonomia.
+- O bloqueio de emergência impede novos workflows e novas etapas.
+- O upload do YouTube exige reconexão Google para conceder `youtube.upload` em contas ligadas antes desta versão.
+- Se um Reel ficar processando, o erro informa `creation_id` e a nova tentativa reutiliza esse contêiner somente no mesmo processo e com os mesmos parâmetros exatos, evitando tanto duplicatas quanto contêineres não verificados.
+
 ## Limitações honestas
 
 - Kwai permanece não suportado para publicação autônoma porque não há API pública geral adequada para esse uso.

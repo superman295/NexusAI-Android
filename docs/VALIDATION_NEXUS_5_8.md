@@ -2,13 +2,25 @@
 
 ## Compilação e testes
 
-- `:app:testFullDebugUnitTest`: **1.453 testes, 0 falhas, 0 erros, 1 ignorado**.
-- `:app:testLiteDebugUnitTest`: **1.453 testes, 0 falhas, 0 erros, 1 ignorado**.
+- `:app:testFullDebugUnitTest`: **1.468 testes, 0 falhas, 0 erros, 1 ignorado**.
+- `:app:testLiteDebugUnitTest`: **1.468 testes, 0 falhas, 0 erros, 1 ignorado**.
 - `:app:lintFullRelease`: concluído com sucesso.
 - `:app:lintLiteRelease`: concluído com sucesso.
 - `:app:assembleLiteRelease` e `:app:assembleFullRelease`: concluídos com sucesso.
 
-Os testes cobrem validação/persistência/reagendamento de workflows, execução com evidências, bloqueio de comandos destrutivos, saúde de extensões, memória 2.0, operações de Studio, roteamento Computer Use e protocolos de conectores sociais oficiais.
+Os testes cobrem validação/persistência/reagendamento de workflows, execução com evidências, bloqueio de comandos destrutivos, recuperação de execuções interrompidas com checkpoints/idempotência, bloqueio de emergência, limite explícito de automações, saúde de extensões, memória 2.0 sem deduplicação/truncamento destrutivo, operações de Studio, roteamento Computer Use e protocolos de conectores sociais oficiais.
+
+Endurecimento adicional após revisão automatizada:
+
+- Substituição completa ou consolidação de memória exige confirmação `DELETE` em cartão.
+- Criação, ativação, execução manual e eventos de workflows exigem confirmação sempre visível, independentemente da preferência de confirmação de envio.
+- A confirmação de criação/execução mostra os tipos e parâmetros exatos das etapas.
+- Publicações/mensagens sociais exigem cartão antes de `userApproved=true`.
+- O bloqueio de emergência impede novos workflows e novas etapas.
+- Upload resumível do YouTube valida o host HTTPS confiável antes de enviar vídeo/token.
+- Instagram Reels aguarda o contêiner ficar `FINISHED` antes de publicar e reutiliza `creation_id` somente quando ele foi criado no mesmo processo para os mesmos parâmetros exatos, evitando duplicatas e contêineres não verificados.
+- Workflows retomam checkpoints somente quando a ação externa é inalterada; prompts com `{{workflow}}` são assinados após interpolação e tarefas usam idempotência estável sem duplicar efeitos.
+- Diagnóstico de fallback redigido remove URLs, e-mails, chaves/tokens e identificadores longos.
 
 ## Assinatura e versão
 
@@ -47,6 +59,7 @@ Validação feita no emulador `emulator-5554`:
 ## Limitações não validadas neste ambiente
 
 - APIs sociais reais exigem credenciais OAuth/tokens/contas Business configuradas pelo usuário. Os protocolos foram validados em testes; a disponibilidade final depende de permissões, revisão de app, escopos e cota de cada provedor.
+- O upload do YouTube usa o escopo `youtube.upload`. Contas Google conectadas antes da 5.8.0 precisam reconectar para conceder esse escopo.
 - Upload de TikTok não está habilitado porque exige aprovação/escopo específico do provedor.
 - WhatsApp pode exigir janela de 24 horas ou templates aprovados.
 - Workflows agendados em segundo plano usam WorkManager; o Android pode atrasar execuções por Doze, OEM ou economia de bateria.

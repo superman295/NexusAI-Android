@@ -8,6 +8,7 @@
 - Roteamento híbrido auditável com eventos de fallback visíveis.
 - Novas integrações sociais oficiais e painel de credenciais/capacidades.
 - Edição real de vídeo por FFmpeg: thumbnail, corte e vertical short.
+- Segurança operacional: confirmações exatas, recuperação checkpointada/idempotente de workflows e retry verificado de Reels.
 
 # Changelog — NEXUS AI
 
