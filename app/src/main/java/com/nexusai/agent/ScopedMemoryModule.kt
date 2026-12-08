@@ -32,6 +32,14 @@ internal class ScopedMemoryModule(private val memory: ScopedMemoryStore) : ToolM
             }
             "scoped_memory_delete" -> if (memory.delete(args.requireStr("memory_id"))) ok("Deleted memory.") else fail("Memory not found.")
             "scoped_memory_export" -> ok(memory.exportJson())
+            "scoped_memory_import" -> {
+                val imported = memory.importJson(args.requireStr("json"), merge = args.bool("merge") ?: true)
+                ok("Imported $imported scoped memory entries.")
+            }
+            "scoped_memory_consolidate" -> {
+                val result = memory.consolidate(args.num("older_than_ms")?.toLong() ?: (7L * 24L * 60L * 60L * 1000L))
+                ok("Memory consolidation complete: duplicatesRemoved=${result.duplicatesRemoved}, episodicCompressed=${result.episodicCompressed}, longTermCreated=${result.longTermCreated}, totalEntries=${result.totalEntries}")
+            }
             else -> fail("unknown tool $name")
         }
     } catch (e: Exception) {
@@ -62,6 +70,8 @@ internal class ScopedMemoryModule(private val memory: ScopedMemoryStore) : ToolM
             ),
             ToolSpec("scoped_memory_delete", "Delete a scoped memory entry by ID.", obj("memory_id" to str("Memory ID."), required = listOf("memory_id"))),
             ToolSpec("scoped_memory_export", "Export all scoped memories as portable JSON.", obj()),
+            ToolSpec("scoped_memory_import", "Import scoped memories from portable JSON. merge=true preserves existing entries.", obj("json" to str("Exported memory JSON."), "merge" to prop("boolean", "Whether to merge rather than replace."), required = listOf("json"))),
+            ToolSpec("scoped_memory_consolidate", "Run Memory 2.0 deterministic consolidation: remove exact duplicates and compress old episodic notes into long-term semantic entries without using an external model.", obj("older_than_ms" to prop("number", "Age threshold in milliseconds; default 7 days."))),
         )
     }
 }
