@@ -1,3 +1,14 @@
+## [5.8.0] - 2026-12-08
+
+### Intelligence & Automation Evolution
+- Workflow Builder durável com evidências por etapa, eventos, intervalos, editor JSON/visual, integração com fila de tarefas, SSH workers, social, Studio e memória.
+- Central unificada de extensões com análise de conflitos/dependências e inventário dinâmico de plugins/skills.
+- Workspace operacional integrado e contexto de retomada por projeto.
+- Memória 2.0 com deduplicação, consolidação episódica, importação e relatórios persistentes de subagentes.
+- Roteamento híbrido auditável com eventos de fallback visíveis.
+- Novas integrações sociais oficiais e painel de credenciais/capacidades.
+- Edição real de vídeo por FFmpeg: thumbnail, corte e vertical short.
+
 # Changelog — NEXUS AI
 
 ## [5.7.2] - 2026-12-05
