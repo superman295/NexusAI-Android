@@ -46,7 +46,13 @@ class SubagentTooling(
 }
 
 /** Bounded supervised headless workers. They reuse the caller's authenticated model connection; the main agent remains responsible for decisions and user-facing actions. */
-class SubagentCenter(private val scope: CoroutineScope, private val maxParallel: Int = 2, private val now: () -> Long = System::currentTimeMillis) {
+class SubagentCenter(
+    private val scope: CoroutineScope,
+    private val maxParallel: Int = 2,
+    private val now: () -> Long = System::currentTimeMillis,
+    /** Optional durable report sink; invoked after terminal DONE/FAILED records. */
+    private val onFinished: suspend (SubagentRecord) -> Unit = {},
+) {
     private val semaphore = Semaphore(maxParallel)
     private val jobs = ConcurrentHashMap<String, Job>()
     private val _records = MutableStateFlow<List<SubagentRecord>>(emptyList())
@@ -130,11 +136,13 @@ class SubagentCenter(private val scope: CoroutineScope, private val maxParallel:
                     updatedAtMs = now(),
                 )
             }
+            get(id)?.let { finished -> runCatching { onFinished(finished) } }
         } catch (e: kotlinx.coroutines.CancellationException) {
             update(id) { it.copy(status = SubagentStatus.CANCELLED, updatedAtMs = now()) }
             throw e
         } catch (e: Exception) {
             update(id) { it.copy(status = SubagentStatus.FAILED, error = (e.message ?: e.toString()).take(500), updatedAtMs = now()) }
+            get(id)?.let { finished -> runCatching { onFinished(finished) } }
         } finally {
             if (acquired) semaphore.release()
             jobs.remove(id)

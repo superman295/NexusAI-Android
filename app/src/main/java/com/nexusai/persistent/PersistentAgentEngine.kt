@@ -15,6 +15,8 @@ class PersistentAgentEngine(
     private val backgroundTasks: BackgroundTaskStore,
     private val memory: ScopedMemoryStore,
     private val audit: AuditLogStore,
+    /** Workflow Builder and other durable automation listeners; invoked after the objective matcher. */
+    private val eventListeners: List<suspend (String, String) -> Unit> = emptyList(),
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     /** Enqueues due objectives. Returns the number of new background activations. */
@@ -62,6 +64,10 @@ class PersistentAgentEngine(
             }
         }
         if (matches.isNotEmpty()) audit.record("PERSISTENT", "event_match", "$normalized matched=${matches.size}")
+        eventListeners.forEach { listener ->
+            runCatching { listener(normalized, detail) }
+                .onFailure { audit.record("PERSISTENT", "event_listener_failed", "$normalized: ${it.message?.take(120)}", allowed = false) }
+        }
         return matches.size
     }
 

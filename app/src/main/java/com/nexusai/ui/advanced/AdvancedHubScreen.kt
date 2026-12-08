@@ -86,6 +86,7 @@ private enum class HubTab(val en: String, val pt: String) {
     SETUP("Setup & status", "Configuração e status"),
     CONNECTORS("Google & MCP", "Google e MCP"),
     VOICE("Voice", "Voz"),
+    WORKSPACE("Workspace", "Workspace"),
     PROJECTS("Projects", "Projetos"),
     STUDIO("Creative Studio", "Creative Studio"),
     IDE("IDE", "IDE"),
@@ -93,9 +94,11 @@ private enum class HubTab(val en: String, val pt: String) {
     REMOTE("Remote SSH", "Servidor SSH"),
     BACKGROUND("Background jobs", "Tarefas em segundo plano"),
     ROUTINES("Scheduled routines", "Rotinas agendadas"),
+    WORKFLOWS("Workflow Builder", "Workflow Builder"),
     PERSISTENT("Persistent objectives", "Objetivos persistentes"),
     GITHUB("GitHub", "GitHub"),
     PLUGINS("Plugins", "Plugins"),
+    SOCIAL("Social APIs", "APIs sociais"),
     API("Local API", "API local"),
     MEMORY("Memory", "Memória"),
     SECURITY("Security", "Segurança"),
@@ -107,9 +110,9 @@ private enum class HubTab(val en: String, val pt: String) {
 
 private enum class HubSection(val en: String, val pt: String, val tabs: List<HubTab>) {
     START("NEXUS controls", "Controles do NEXUS", listOf(HubTab.STATUS, HubTab.VOICE, HubTab.SECURITY)),
-    CONNECTIONS("Integrations", "Integrações", listOf(HubTab.SETUP, HubTab.CONNECTORS, HubTab.GITHUB, HubTab.PLUGINS, HubTab.API)),
-    PROJECTS("Projects and code", "Projetos e código", listOf(HubTab.STUDIO, HubTab.PROJECTS, HubTab.IDE, HubTab.TERMUX, HubTab.REMOTE)),
-    AUTOMATION("Tasks and routines", "Tarefas e rotinas", listOf(HubTab.ROUTINES, HubTab.BACKGROUND, HubTab.PERSISTENT)),
+    CONNECTIONS("Integrations", "Integrações", listOf(HubTab.SETUP, HubTab.CONNECTORS, HubTab.GITHUB, HubTab.PLUGINS, HubTab.SOCIAL, HubTab.API)),
+    PROJECTS("Projects and code", "Projetos e código", listOf(HubTab.WORKSPACE, HubTab.STUDIO, HubTab.PROJECTS, HubTab.IDE, HubTab.TERMUX, HubTab.REMOTE)),
+    AUTOMATION("Tasks and routines", "Tarefas e rotinas", listOf(HubTab.ROUTINES, HubTab.WORKFLOWS, HubTab.BACKGROUND, HubTab.PERSISTENT)),
     MEMORY("Assistant memory", "Memória do assistente", listOf(HubTab.MEMORY)),
     ;
 
@@ -118,15 +121,18 @@ private enum class HubSection(val en: String, val pt: String, val tabs: List<Hub
 
 private fun tabPurpose(tab: HubTab): String = when (tab) {
     HubTab.STATUS -> hubTr("Choose how the AI works. Check the model, reasoning effort, permissions and recent activity.", "Ajuste como a IA trabalha. Veja o modelo, o esforço de raciocínio, as permissões e a atividade recente.")
+    HubTab.WORKSPACE -> hubTr("See projects, checkpoints, workflows and running jobs together, then send a project back to chat with context.", "Veja projetos, checkpoints, workflows e jobs em execução juntos e retome um projeto no chat com contexto.")
     HubTab.SECURITY -> hubTr("Review blocked/allowed actions, encrypted credential protections and audit history.", "Revise ações permitidas/bloqueadas, proteção de credenciais e histórico de auditoria.")
     HubTab.SETUP -> hubTr("Check what the model, Termux, GitHub, MCP and local API still need.", "Confira o que falta configurar no modelo, Termux, GitHub, MCP e API local.")
     HubTab.CONNECTORS -> hubTr("Connect Gmail, Drive or an MCP server to use its tools in chat.", "Conecte Gmail, Drive ou um servidor MCP para usar as ferramentas dele no chat.")
     HubTab.VOICE -> hubTr("Talk to NEXUS or preview the JARVIS, NOVA and ATLAS voices.", "Converse com o NEXUS ou ouça as vozes JARVIS, NOVA e ATLAS.")
     HubTab.PLUGINS -> hubTr("Install, enable, test and remove extensions without rebuilding the app.", "Instale, ative, teste e remova extensões sem recompilar o app.")
     HubTab.API -> hubTr("Control local API and webhook access for authorized external automation.", "Controle a API local e webhooks para automações externas autorizadas.")
+    HubTab.SOCIAL -> hubTr("Configure official social API credentials, inspect supported capabilities and test reads without pretending unsupported networks exist.", "Configure credenciais oficiais de redes sociais, veja capacidades suportadas e teste leituras sem fingir suporte a redes indisponíveis.")
     HubTab.TERMUX -> hubTr("Run terminal commands, inspect logs and manage long processes.", "Execute comandos de terminal, veja logs e gerencie processos longos.")
     HubTab.REMOTE -> hubTr("Configure SSH workers that can continue compatible shell jobs remotely.", "Configure workers SSH que podem continuar jobs shell compatíveis remotamente.")
     HubTab.ROUTINES -> hubTr("Run recurring tasks at a scheduled time or when an event occurs.", "Programe ações recorrentes por horário ou evento e acompanhe as próximas execuções.")
+    HubTab.WORKFLOWS -> hubTr("Build multi-step durable automations with schedules, events, evidence and manual control.", "Monte automações duráveis de várias etapas com agendas, eventos, evidências e controle manual.")
     HubTab.BACKGROUND -> hubTr("Queue, pause, resume and cancel durable background tasks.", "Enfileire, pause, retome e cancele tarefas duráveis em segundo plano.")
     HubTab.PERSISTENT -> hubTr("Create supervised long-term objectives awakened by schedules and events.", "Crie objetivos supervisionados de longo prazo despertados por agendas e eventos.")
     HubTab.STUDIO -> hubTr("Edit timelines, mix sound and export a verified MP4.", "Edite cenas, misture trilhas e exporte um MP4 verificado.")
@@ -152,6 +158,7 @@ private fun scopeLabel(scope: MemoryScope): String = when (scope) {
 
 private fun HubTab.searchTerms(): String = when (this) {
     HubTab.STATUS -> "modelo provedor api key raciocínio esforço tokens consumo acessibilidade modo nível autonomia subagentes"
+    HubTab.WORKSPACE -> "workspace painel operacional projeto checkpoint workflow jobs tarefas contexto retomar resumo"
     HubTab.SETUP -> "assistente setup conta configuração permissões diagnóstico instalação"
     HubTab.CONNECTORS -> "google gmail e-mail email drive notion mcp ferramenta externa conta oauth conector"
     HubTab.VOICE -> "jarvis nova atlas tts microfone voz speech reconhecimento ativação live"
@@ -161,11 +168,13 @@ private fun HubTab.searchTerms(): String = when (this) {
     HubTab.TERMUX -> "terminal shell comando android python processo"
     HubTab.REMOTE -> "ssh scp nuvem remoto vps worker chave fingerprint"
     HubTab.ROUTINES -> "rotinas lembrete repetição calendário diário horário agenda automação"
+    HubTab.WORKFLOWS -> "workflow fluxo n8n automação visual etapas agenda evento social produção"
     HubTab.BACKGROUND -> "fila background pausa jobs cancelar retomar"
     HubTab.PERSISTENT -> "automação rotina agendamento notificação monitoramento eventos"
     HubTab.GITHUB -> "git repo pull request actions branch commit workflow build apk"
     HubTab.PLUGINS -> "plugin skills habilidade extensões extensão catálogo manifest"
     HubTab.API -> "webhook endpoint painel local http token"
+    HubTab.SOCIAL -> "instagram youtube tiktok facebook telegram whatsapp gmail kwai social publicar reels métricas api oficial"
     HubTab.MEMORY -> "memória lembrança histórico projeto escopo exportar"
     HubTab.SECURITY -> "segurança auditoria keystore bloqueio permissões log"
 }
@@ -232,15 +241,18 @@ fun AdvancedHubScreen(
                     when (selected) {
                         HubTab.STATUS -> StatusTab()
                         HubTab.SETUP -> SetupTab(::openTab, onOpenSettings)
+                        HubTab.WORKSPACE -> WorkspaceTab(onRunPromptInChat)
                         HubTab.PROJECTS -> ProjectsTab(onRunPromptInChat)
                         HubTab.STUDIO -> com.nexusai.ui.studio.StudioScreen(onRunPromptInChat)
                         HubTab.IDE -> IdeTab()
                         HubTab.TERMUX -> TermuxTab()
                         HubTab.REMOTE -> RemoteSshTab()
                         HubTab.BACKGROUND -> BackgroundTab()
+                        HubTab.WORKFLOWS -> WorkflowCenterScreen()
                         HubTab.PERSISTENT -> PersistentAgentTab()
                         HubTab.GITHUB -> GitHubTab()
                         HubTab.PLUGINS -> PluginsTab()
+                        HubTab.SOCIAL -> SocialApiTab()
                         HubTab.API -> LocalApiTab()
                         HubTab.MEMORY -> MemoryTab()
                         HubTab.SECURITY -> SecurityTab()
@@ -711,6 +723,75 @@ private fun DiagnosticLine(label: String, value: String) {
     Row(modifier = Modifier.fillMaxWidth()) {
         Text(label, modifier = Modifier.weight(0.42f), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
         Text(value, modifier = Modifier.weight(0.58f), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, textAlign = TextAlign.End)
+    }
+}
+
+@Composable
+private fun WorkspaceTab(onRunPromptInChat: (String) -> Unit) {
+    val scope = rememberCoroutineScope()
+    val projects by AppGraph.projects.projects.collectAsState()
+    val background by AppGraph.backgroundTasks.tasks.collectAsState()
+    val workflows by AppGraph.workflowStore.workflows.collectAsState()
+    val runs by AppGraph.workflowStore.runs.collectAsState()
+    val subagents by AppGraph.subagents.records.collectAsState()
+
+    LaunchedEffect(Unit) {
+        AppGraph.projects.load()
+        AppGraph.backgroundTasks.load()
+        AppGraph.workflowStore.load()
+    }
+
+    val activeJobs = background.filter {
+        it.status in setOf(
+            com.nexusai.background.BackgroundTaskStatus.QUEUED,
+            com.nexusai.background.BackgroundTaskStatus.RUNNING,
+            com.nexusai.background.BackgroundTaskStatus.WAITING_NETWORK,
+            com.nexusai.background.BackgroundTaskStatus.WAITING_SCREEN_UNLOCK,
+        )
+    }
+    LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text(hubTr("Operational workspace", "Workspace operacional"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(hubTr("This panel joins project context, durable checkpoints, workflows, remote-capable background jobs and supervised subagent reports. It is a control surface, not a separate isolated feature.", "Este painel reúne contexto de projetos, checkpoints duráveis, workflows, jobs em segundo plano com suporte remoto e relatórios de subagentes supervisionados. É uma superfície de controle integrada, não uma função isolada."), style = MaterialTheme.typography.bodySmall)
+                    Text("projects=${projects.size} · activeJobs=${activeJobs.size} · workflows=${workflows.count { it.enabled }}/${workflows.size} · subagents=${subagents.count { it.status == com.nexusai.app.SubagentStatus.RUNNING || it.status == com.nexusai.app.SubagentStatus.QUEUED }}", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall)
+                    runs.firstOrNull()?.let { run ->
+                        Text(hubTr("Latest workflow run: ", "Última execução de workflow: ") + "${run.workflowId} · ${run.status} · ${run.stepResults.size} steps", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+        if (projects.isEmpty()) {
+            item { Text(hubTr("No project workspaces yet. Create one in Projects or ask the agent in chat.", "Nenhum workspace de projeto ainda. Crie em Projetos ou peça ao agente no chat."), style = MaterialTheme.typography.bodyMedium) }
+        }
+        items(projects.take(12), key = { it.id }) { project ->
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(project.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text("${project.type} · ${project.localDir}", style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
+                    val openTasks = project.tasks.filter { it.status != "completed" }
+                    Text(hubTr("Open tasks", "Tarefas abertas") + ": ${openTasks.size} · " + hubTr("checkpoints", "checkpoints") + ": ${project.checkpoints.size} · " + hubTr("modifications", "modificações") + ": ${project.modifications.size}", style = MaterialTheme.typography.bodySmall)
+                    project.checkpoints.lastOrNull()?.let { cp ->
+                        Text(hubTr("Latest checkpoint: ", "Checkpoint mais recente: ") + cp.label + " — " + cp.summary.take(180), style = MaterialTheme.typography.bodySmall)
+                    }
+                    val related = background.filter { it.projectId == project.id && it.status != com.nexusai.background.BackgroundTaskStatus.COMPLETED }
+                    if (related.isNotEmpty()) {
+                        Text(hubTr("Background jobs", "Jobs em segundo plano") + ": " + related.joinToString(", ") { "${it.id}:${it.status}" }, style = MaterialTheme.typography.labelSmall)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = {
+                            onRunPromptInChat("Use workspace_resume_context for project_id ${project.id}, review the evidence, then continue the highest-priority unfinished task. Do not claim completion without validation.")
+                        }) { Text(hubTr("Resume in chat", "Retomar no chat"), style = MaterialTheme.typography.labelSmall) }
+                        OutlinedButton(onClick = {
+                            scope.launch {
+                                AppGraph.projects.addCheckpoint(project.id, hubTr("Manual workspace review", "Revisão manual do workspace"), hubTr("User opened the integrated workspace and requested a durable context checkpoint.", "Usuário abriu o workspace integrado e solicitou um checkpoint durável de contexto."))
+                            }
+                        }) { Text(hubTr("Checkpoint", "Checkpoint"), style = MaterialTheme.typography.labelSmall) }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1512,6 +1593,7 @@ private fun PluginsTab() {
     var skillSource by remember { mutableStateOf("") }
     var customSkill by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
+    var extensionHealth by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) { AppGraph.pluginStore.load(); AppGraph.agentSkills.load() }
 
@@ -1546,6 +1628,24 @@ private fun PluginsTab() {
                         },
                     ) { Text(hubTr("Install plugin", "Instalar plugin")) }
                     if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(hubTr("Unified extension health", "Saúde unificada das extensões"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(hubTr("Checks plugin/skill conflicts, dynamic tool inventory, dependency availability and skills that should run remotely. Uses one read-only Termux probe when available.", "Verifica conflitos de plugins/skills, inventário de ferramentas dinâmicas, dependências disponíveis e skills recomendadas para execução remota. Usa uma sonda Termux somente leitura quando disponível."), style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(onClick = {
+                        scope.launch {
+                            extensionHealth = runCatching {
+                                val installedSkills = AppGraph.agentSkills.load()
+                                val probe = com.nexusai.plugins.ExtensionHealth.probe(AppGraph.termuxBridge, installedSkills)
+                                com.nexusai.plugins.ExtensionHealth.analyze(AppGraph.pluginStore.load(), installedSkills, probe).render()
+                            }.getOrElse { "ERROR: ${it.message}" }
+                        }
+                    }) { Text(hubTr("Analyze extensions", "Analisar extensões")) }
+                    if (extensionHealth.isNotBlank()) Text(extensionHealth, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
                 }
             }
         }
@@ -1674,6 +1774,106 @@ private fun PluginsTab() {
                         }
                         OutlinedButton(onClick = { scope.launch { AppGraph.pluginStore.delete(plugin.manifest.id) } }) { Text(hubTr("Delete", "Excluir")) }
                     }
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun SocialApiTab() {
+    val scope = rememberCoroutineScope()
+    val fields = remember {
+        mutableStateMapOf(
+            "youtube_api_key" to "",
+            "instagram_graph_token" to "",
+            "facebook_page_access_token" to "",
+            "telegram_bot_token" to "",
+            "whatsapp_cloud_api_token" to "",
+        )
+    }
+    val configured = remember { mutableStateMapOf<String, Boolean>() }
+    var matrix by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("") }
+    var trendsQuery by remember { mutableStateOf("android ai") }
+    var trendsResult by remember { mutableStateOf("") }
+
+    suspend fun refreshConfigured() {
+        fields.keys.forEach { key -> configured[key] = !AppGraph.settings.readSecret(key).isNullOrBlank() }
+    }
+    LaunchedEffect(Unit) {
+        refreshConfigured()
+        matrix = runCatching { AppGraph.socialConnectors.capabilityMatrix() }.getOrElse { "ERROR: ${it.message}" }
+    }
+
+    fun label(key: String): String = when (key) {
+        "youtube_api_key" -> "YouTube Data API key"
+        "instagram_graph_token" -> "Instagram Graph token"
+        "facebook_page_access_token" -> "Facebook Page token"
+        "telegram_bot_token" -> "Telegram Bot token"
+        else -> "WhatsApp Cloud API token"
+    }
+
+    LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(hubTr("NEXUS Social official APIs", "APIs sociais oficiais do NEXUS"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(hubTr("Only official provider APIs are used. Publishing/messaging requires explicit approval or a permanent autonomy grant. Kwai is intentionally listed as unsupported because there is no suitable public unattended posting API.", "Somente APIs oficiais dos provedores são usadas. Publicação/mensagem exige aprovação explícita ou concessão permanente de autonomia. Kwai é listado como não suportado porque não há API pública adequada para publicação autônoma."), style = MaterialTheme.typography.bodySmall)
+                    if (matrix.isNotBlank()) Text(matrix, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                }
+            }
+        }
+        fields.keys.toList().forEach { key ->
+            item(key) {
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text(label(key), fontWeight = FontWeight.SemiBold)
+                        Text(if (configured[key] == true) hubTr("Configured (value hidden)", "Configurado (valor oculto)") else hubTr("Not configured", "Não configurado"), style = MaterialTheme.typography.bodySmall)
+                        OutlinedTextField(
+                            value = fields[key].orEmpty(),
+                            onValueChange = { fields[key] = it },
+                            label = { Text(hubTr("Paste new credential", "Cole a nova credencial")) },
+                            visualTransformation = PasswordVisualTransformation(),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(enabled = fields[key].orEmpty().isNotBlank(), onClick = {
+                                scope.launch {
+                                    AppGraph.settings.writeSecret(key, fields[key].orEmpty().trim())
+                                    fields[key] = ""
+                                    refreshConfigured()
+                                    matrix = runCatching { AppGraph.socialConnectors.capabilityMatrix() }.getOrElse { matrix }
+                                    status = hubTr("Credential stored encrypted locally.", "Credencial salva criptografada localmente.")
+                                }
+                            }) { Text(hubTr("Save", "Salvar")) }
+                            OutlinedButton(onClick = {
+                                scope.launch {
+                                    AppGraph.settings.writeSecret(key, null)
+                                    refreshConfigured()
+                                    matrix = runCatching { AppGraph.socialConnectors.capabilityMatrix() }.getOrElse { matrix }
+                                    status = hubTr("Credential removed.", "Credencial removida.")
+                                }
+                            }) { Text(hubTr("Remove", "Remover")) }
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(hubTr("YouTube read test", "Teste de leitura do YouTube"), fontWeight = FontWeight.SemiBold)
+                    OutlinedTextField(value = trendsQuery, onValueChange = { trendsQuery = it }, label = { Text(hubTr("Search query", "Consulta de pesquisa")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedButton(enabled = trendsQuery.isNotBlank(), onClick = {
+                        scope.launch {
+                            trendsResult = runCatching { AppGraph.socialConnectors.youtubeSearchTrends(trendsQuery.trim(), 3) }.getOrElse { "ERROR: ${it.message}" }
+                        }
+                    }) { Text(hubTr("Test official API", "Testar API oficial")) }
+                    if (trendsResult.isNotBlank()) Text(trendsResult.take(1800), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                    if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }

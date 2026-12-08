@@ -79,6 +79,12 @@ object AppGraph {
     lateinit var backgroundTasks: BackgroundTaskStore
         private set
 
+    /** NEXUS Workflow Builder definitions, execution history and deterministic executor. */
+    lateinit var workflowStore: com.nexusai.workflow.WorkflowStore
+        private set
+    lateinit var workflowExecutor: com.nexusai.workflow.WorkflowExecutor
+        private set
+
     /** Installable SKILL.md Agent Skills. */
     lateinit var agentSkills: com.nexusai.skills.AgentSkillStore
         private set
@@ -299,10 +305,30 @@ object AppGraph {
         webhookDispatcher = OutboundWebhookDispatcher(webhookStore, scope, File(advDir, "outbound_webhook_queue.json")).also { it.resume() }
         audit = AuditLogStore(File(advDir, "audit_log.json"))
         agenticCenter = AgenticCenter(File(advDir, "agentic_plan.json"))
-        subagents = SubagentCenter(scope)
+        subagents = SubagentCenter(
+            scope,
+            onFinished = { record ->
+                if (record.status == SubagentStatus.DONE && record.result.isNotBlank()) {
+                    scopedMemory.save(
+                        com.nexusai.memory.MemoryScope.AGENT,
+                        title = "Subagent report: ${record.role}",
+                        content = "Task: ${record.task.take(500)}\n\n${record.result.take(1800)}",
+                        scopeId = record.id,
+                        tags = listOf("subagent", record.role, "report"),
+                    )
+                }
+            },
+        )
         scope.launch { runCatching { agenticCenter.load() } }
+        workflowStore = com.nexusai.workflow.WorkflowStore(File(advDir, "workflows.json"))
         persistentObjectives = PersistentAgentStore(File(advDir, "persistent_agent_objectives.json"))
-        persistentAgent = PersistentAgentEngine(persistentObjectives, backgroundTasks, scopedMemory, audit)
+        persistentAgent = PersistentAgentEngine(
+            persistentObjectives,
+            backgroundTasks,
+            scopedMemory,
+            audit,
+            eventListeners = listOf { event, _ -> workflowStore.markEvent(event); Unit },
+        )
         externalEventMonitors = com.nexusai.persistent.ExternalEventMonitorStore(File(advDir, "external_event_monitors.json"), settings)
         fileEventMonitors = com.nexusai.persistent.FileEventMonitorStore(File(advDir, "file_event_monitors.json"), settings)
         browserAutomation = BrowserAutomation(app)
@@ -378,6 +404,18 @@ object AppGraph {
             http,
             studioCommandExecutor,
             geminiKey = { settings.readSecret(ModelProviders.KEY_GEMINI) },
+        )
+        workflowExecutor = com.nexusai.workflow.WorkflowExecutor(
+            store = workflowStore,
+            backgroundTasks = backgroundTasks,
+            termux = termuxBridge,
+            remoteServers = remoteServers,
+            social = socialConnectors,
+            studio = creativeStudio,
+            memory = scopedMemory,
+            audit = audit,
+            context = app,
+            isHalted = { autonomy.isKillSwitchActive() },
         )
         com.nexusai.voice.VoiceAssistantCenter.init(app)
         runner = AgentRunner(app, settings, http, chats, uiVisible, usage, memories, memories, SqliteConversationSearch(app), connectors)

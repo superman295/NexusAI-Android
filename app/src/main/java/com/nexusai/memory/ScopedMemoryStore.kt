@@ -24,6 +24,14 @@ enum class MemoryScope {
 }
 
 @Serializable
+data class MemoryConsolidationResult(
+    val duplicatesRemoved: Int,
+    val episodicCompressed: Int,
+    val longTermCreated: Int,
+    val totalEntries: Int,
+)
+
+@Serializable
 data class ScopedMemoryEntry(
     val id: String,
     val scope: MemoryScope,
@@ -70,14 +78,30 @@ class ScopedMemoryStore(
     ): ScopedMemoryEntry = mutex.withLock {
         ensureLoadedLocked()
         val ts = now()
+        val normalizedTags = tags.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct()
+        val duplicate = _entries.value.firstOrNull {
+            it.scope == scope && it.scopeId == scopeId.trim() &&
+                it.title == title.trim() && it.content == content.trim()
+        }
+        if (duplicate != null) {
+            val mergedTags = (duplicate.tags + normalizedTags).distinct()
+            val refreshed = duplicate.copy(
+                tags = mergedTags,
+                embedding = LocalSemanticEmbedder.embed(title + "\n" + content + "\n" + mergedTags.joinToString(" ")).toList(),
+                updatedAtMs = ts,
+            )
+            _entries.value = _entries.value.map { if (it.id == duplicate.id) refreshed else it }
+            persistLocked()
+            return@withLock refreshed
+        }
         val entry = ScopedMemoryEntry(
             id = "mem_${UUID.randomUUID().toString().take(8)}",
             scope = scope,
             scopeId = scopeId.trim(),
             title = title.trim(),
             content = content.trim(),
-            tags = tags.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct(),
-            embedding = LocalSemanticEmbedder.embed(title + "\n" + content + "\n" + tags.joinToString(" ")).toList(),
+            tags = normalizedTags,
+            embedding = LocalSemanticEmbedder.embed(title + "\n" + content + "\n" + normalizedTags.joinToString(" ")).toList(),
             createdAtMs = ts,
             updatedAtMs = ts,
         )
@@ -168,6 +192,75 @@ class ScopedMemoryStore(
             chars += cost
         }
         out
+    }
+
+    /**
+     * Memory 2.0 deterministic consolidation: removes exact duplicates and compresses old episodic notes
+     * into long-term semantic entries without requiring an external model. It is intentionally conservative:
+     * project/agent/decision/procedural memories are never deleted by this pass, and compression never truncates
+     * away source notes; large groups become multiple complete semantic entries.
+     */
+    suspend fun consolidate(olderThanMs: Long = 7L * 24L * 60L * 60L * 1000L): MemoryConsolidationResult = mutex.withLock {
+        ensureLoadedLocked()
+        val cutoff = now() - olderThanMs.coerceAtLeast(60_000L)
+        var entries = _entries.value
+        val seen = HashSet<List<String>>()
+        val deduped = entries.filter { entry ->
+            seen.add(listOf(entry.scope.name, entry.scopeId, entry.title, entry.content))
+        }
+        val duplicatesRemoved = entries.size - deduped.size
+        entries = deduped
+
+        val oldEpisodes = entries.filter { it.scope == MemoryScope.EPISODIC && it.updatedAtMs < cutoff }
+        val compressed = oldEpisodes.groupBy { it.scopeId }
+        val removals = oldEpisodes.map { it.id }.toSet()
+        entries = entries.filterNot { it.id in removals }
+        val ts = now()
+        val longTerm = mutableListOf<ScopedMemoryEntry>()
+        compressed.forEach { (scopeId, group) ->
+            val baseTitle = "Compressed episodic memory" + if (scopeId.isBlank()) "" else " — $scopeId"
+            val segments = group.sortedBy { it.updatedAtMs }.map { entry ->
+                "- ${entry.title}: " + entry.content.replace('\n', ' ')
+            }
+            val chunks = mutableListOf<List<String>>()
+            var current = mutableListOf<String>()
+            var chars = 0
+            segments.forEach { segment ->
+                if (current.isNotEmpty() && chars + segment.length + 1 > 2_400) {
+                    chunks += current
+                    current = mutableListOf()
+                    chars = 0
+                }
+                current += segment
+                chars += segment.length + 1
+            }
+            if (current.isNotEmpty()) chunks += current
+            chunks.forEachIndexed { index, lines ->
+                val title = if (chunks.size == 1) baseTitle else "$baseTitle (${index + 1}/${chunks.size})"
+                val digest = lines.joinToString("\n")
+                val allTags = group.flatMap { it.tags }.distinct().take(20) + listOf("compressed", "long-term")
+                longTerm += ScopedMemoryEntry(
+                    id = "mem_${UUID.randomUUID().toString().take(8)}",
+                    scope = MemoryScope.SEMANTIC,
+                    scopeId = scopeId,
+                    title = title,
+                    content = digest,
+                    tags = allTags,
+                    embedding = LocalSemanticEmbedder.embed(title + "\n" + digest + "\n" + allTags.joinToString(" ")).toList(),
+                    createdAtMs = ts,
+                    updatedAtMs = ts,
+                )
+            }
+        }
+        entries = longTerm + entries
+        _entries.value = entries
+        persistLocked()
+        MemoryConsolidationResult(
+            duplicatesRemoved = duplicatesRemoved,
+            episodicCompressed = oldEpisodes.size,
+            longTermCreated = longTerm.size,
+            totalEntries = entries.size,
+        )
     }
 
     suspend fun exportJson(): String = mutex.withLock {

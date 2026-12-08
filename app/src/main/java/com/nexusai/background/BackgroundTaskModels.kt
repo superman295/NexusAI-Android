@@ -55,6 +55,8 @@ data class BackgroundTaskRecord(
     val dependsOn: List<String> = emptyList(),
     /** Minutes after completion when a copy of the task is re-queued; 0 disables recurrence. */
     val recurrenceMinutes: Int = 0,
+    /** Optional caller-owned idempotency key used to avoid duplicating a side-effectful enqueue across process recovery. */
+    val idempotencyKey: String = "",
     /** Earliest time the task may run; 0 means immediately. */
     val nextRunAtMs: Long = 0L,
     val checkpoints: List<BackgroundTaskCheckpoint> = emptyList(),

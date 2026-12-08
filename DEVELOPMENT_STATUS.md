@@ -1,3 +1,15 @@
+## 2026-12-08 — NEXUS 5.8.0 Intelligence & Automation Evolution
+
+- Implementado Workflow Builder durável com gatilhos manual/intervalo/evento, histórico de evidências, JSON visual editável, etapas de agente, Termux, SSH worker, social, Studio, memória e notificações.
+- Implementada central unificada de extensões com inventário, colisões, dependências e recomendações remotas; carregamento dinâmico/progressivo existente preservado.
+- Implementado Workspace operacional integrado com projetos, checkpoints, jobs, workflows e subagentes, além das ferramentas `workspace_status`, `workspace_resume_context` e `computer_use_route`.
+- Memória 2.0 ganhou deduplicação, consolidação episódica determinística, importação e persistência de relatórios de subagentes.
+- Roteamento híbrido passou a registrar fallback de provedores de forma auditável e visível em `agent_status`.
+- NEXUS Social expandiu conectores oficiais para YouTube upload, Instagram Reels, Facebook Pages, Telegram e WhatsApp, com matriz honesta e aba de credenciais.
+- Creative Studio ganhou corte real, thumbnails e conversão vertical 9:16 via FFmpeg.
+- Documentação detalhada e limitações: `docs/INTELLIGENCE_AUTOMATION_EVOLUTION.md`.
+- Endurecimento pós-revisão: aprovações exatas para automações/memória/social, checkpoints/idempotência de workflows, recuperação após morte do processo, validação de host de upload e retry seguro de contêineres Instagram.
+
 ## 2026-12-03 — NEXUS 5.1.1 diagnostics layout hotfix
 
 - Fixed the Advanced Hub diagnostic row layout visible on a portrait phone: long Termux/provider values no longer squeeze labels into vertical one-character text.

@@ -633,7 +633,7 @@ class AgentRunner(
             val model = if (!settings.modelFallback.first()) {
                 primaryModel
             } else {
-                val fallbackClients = com.nexusai.app.AuthMode.entries.filter { it != backend.mode }.mapNotNull { mode ->
+                val fallbackPairs = com.nexusai.app.AuthMode.entries.filter { it != backend.mode }.mapNotNull { mode ->
                     runCatching {
                         val fallbackModel = settings.modelFor(mode).first()
                         val fallbackEndpoint = if (mode == AuthMode.COMPATIBLE) settings.compatibleBaseUrl.first() else ""
@@ -650,9 +650,14 @@ class AgentRunner(
                             ),
                             http,
                         )?.let { budgeted(mode, fallbackModel, it, fallbackReasoning.providerValue) }
+                            ?.let { (mode.name + "/" + fallbackModel) to it }
                     }.getOrNull()
                 }
-                com.nexusai.model.FallbackModelClient(primaryModel, fallbackClients)
+                com.nexusai.model.FallbackModelClient(
+                    primaryModel,
+                    fallbackPairs.map { it.second },
+                    listOf(backend.mode.name + "/" + options.model) + fallbackPairs.map { it.first },
+                )
             }
             // Single-model harness: no helper/delegate model; every decision and execution stays in the selected model.
             val helperModel: com.nexusai.model.ModelClient? = null
@@ -713,7 +718,7 @@ class AgentRunner(
                         val subagentSourceModules = listOf(
                             com.nexusai.agent.FileModule(deps.files, deps.confirming),
                             com.nexusai.agent.AdvancedFileModule(AppGraph.advancedFiles),
-                            com.nexusai.agent.ScopedMemoryModule(AppGraph.scopedMemory),
+                            com.nexusai.agent.ScopedMemoryModule(AppGraph.scopedMemory, deps.gate),
                             com.nexusai.agent.SelfAwarenessModule(AppGraph.selfAwareness, deps.confirming),
                             com.nexusai.agent.CodeIndexModule(AppGraph.advancedFiles, AppGraph.codeIndex, deps.confirming, AppGraph.audit),
                         )
@@ -745,6 +750,7 @@ class AgentRunner(
                             com.nexusai.agent.AndroidDiagnosticsModule(AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
                                             com.nexusai.agent.AndroidOcrModule(AppGraph.advancedFiles, AppGraph.audit),
                             com.nexusai.agent.PluginModule(AppGraph.pluginStore, AppGraph.advancedFiles, AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
+                            com.nexusai.agent.ExtensionModule(AppGraph.pluginStore, AppGraph.agentSkills, AppGraph.termuxBridge, AppGraph.audit),
                             com.nexusai.agent.LocalApiModule(deps.confirming, AppGraph.audit),
                             com.nexusai.agent.LocalAiModule(AppGraph.settings, AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
                             com.nexusai.agent.WebhookModule(AppGraph.webhookStore, deps.confirming, AppGraph.audit),
@@ -806,15 +812,17 @@ class AgentRunner(
                             com.nexusai.agent.ExternalEventMonitorModule(AppGraph.externalEventMonitors, deps.confirming),
             com.nexusai.agent.FileEventMonitorModule(AppGraph.fileEventMonitors, deps.confirming),
                             com.nexusai.agent.AgentSkillModule(AppGraph.agentSkills, AppGraph.advancedFiles, AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
-                            com.nexusai.agent.ScopedMemoryModule(AppGraph.scopedMemory),
+                            com.nexusai.agent.ScopedMemoryModule(AppGraph.scopedMemory, deps.gate),
                             com.nexusai.agent.SelfAwarenessModule(AppGraph.selfAwareness, deps.confirming),
                             com.nexusai.agent.AgenticCognitionModule(AppGraph.agenticCenter),
                             com.nexusai.agent.SubagentModule(AppGraph.subagents, model, deps.confirming, subagentTooling),
                             com.nexusai.agent.ReasoningControlModule(settings, deps.confirming, AppGraph.audit),
                             com.nexusai.agent.SelfEvolutionModule(AppGraph.selfEvolution, deps.confirming),
                             com.nexusai.agent.AutonomyControlModule(AppGraph.autonomy, deps.confirming),
-                            com.nexusai.agent.SmartSetupAndStudioModule(AppGraph.smartSetup, AppGraph.socialConnectors, AppGraph.creativeStudio, deps.confirming),
+                            com.nexusai.agent.SmartSetupAndStudioModule(AppGraph.smartSetup, AppGraph.socialConnectors, AppGraph.creativeStudio, deps.gate),
                             com.nexusai.agent.StudioTimelineModule(AppGraph.studioProjects, AppGraph.studioRenderer, AppGraph.studioGenerators, AppGraph.studioProductions, deps.confirming),
+                            com.nexusai.agent.WorkflowModule(AppGraph.workflowStore, AppGraph.workflowExecutor, deps.gate, AppGraph.audit),
+                            com.nexusai.agent.WorkspaceModule(AppGraph.projects, AppGraph.backgroundTasks, AppGraph.workflowStore, AppGraph.subagents, AppGraph.scopedMemory),
                         )
                     },
                     maxOfferedTools = configuredToolLimit,

@@ -64,7 +64,7 @@ internal class AgenticCognitionModule(private val center: AgenticCenter) : ToolM
                 val p = center.review(args.requireStr("evidence"), args.requireStr("gaps"), args.requireStr("next_action"))
                 ok("review recorded\n" + render(p))
             }
-            STATUS -> ok(center.plan.value?.let(::render) ?: "no active structured agentic plan")
+            STATUS -> ok((center.plan.value?.let(::render) ?: "no active structured agentic plan") + "\n" + com.nexusai.model.ModelRoutingCenter.render())
             else -> ToolResult("ERROR: unknown tool $name", null, null, null)
         }
     } catch (e: Exception) {

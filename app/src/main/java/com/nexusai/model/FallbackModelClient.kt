@@ -9,6 +9,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class FallbackModelClient(
     private val primary: ModelClient,
     private val fallbacks: List<ModelClient>,
+    private val providerNames: List<String> = emptyList(),
 ) : ModelClient {
     override suspend fun next(
         instructions: String,
@@ -25,7 +26,8 @@ class FallbackModelClient(
         onSearch: (WebSearchCall) -> Unit,
     ): ModelTurn {
         var last: ModelException? = null
-        for (client in listOf(primary) + fallbacks) {
+        val clients = listOf(primary) + fallbacks
+        for ((index, client) in clients.withIndex()) {
             val emitted = AtomicBoolean(false)
             try {
                 return client.next(instructions, input, tools, { delta ->
@@ -35,8 +37,13 @@ class FallbackModelClient(
             } catch (e: ModelException) {
                 last = e
                 if (emitted.get() || e.afterOutput) break
+                if (clients.getOrNull(index + 1) != null) {
+                    ModelRoutingCenter.recordFallback(label(index), label(index + 1), e.message ?: e.javaClass.simpleName)
+                }
             }
         }
         throw last ?: ModelException(null, "model fallback failed", retryable = false, failure = ModelFailure.BAD_RESPONSE)
     }
+
+    private fun label(index: Int): String = providerNames.getOrNull(index) ?: "provider#$index"
 }
