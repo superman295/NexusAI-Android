@@ -718,7 +718,7 @@ class AgentRunner(
                         val subagentSourceModules = listOf(
                             com.nexusai.agent.FileModule(deps.files, deps.confirming),
                             com.nexusai.agent.AdvancedFileModule(AppGraph.advancedFiles),
-                            com.nexusai.agent.ScopedMemoryModule(AppGraph.scopedMemory),
+                            com.nexusai.agent.ScopedMemoryModule(AppGraph.scopedMemory, deps.gate),
                             com.nexusai.agent.SelfAwarenessModule(AppGraph.selfAwareness, deps.confirming),
                             com.nexusai.agent.CodeIndexModule(AppGraph.advancedFiles, AppGraph.codeIndex, deps.confirming, AppGraph.audit),
                         )
@@ -812,16 +812,16 @@ class AgentRunner(
                             com.nexusai.agent.ExternalEventMonitorModule(AppGraph.externalEventMonitors, deps.confirming),
             com.nexusai.agent.FileEventMonitorModule(AppGraph.fileEventMonitors, deps.confirming),
                             com.nexusai.agent.AgentSkillModule(AppGraph.agentSkills, AppGraph.advancedFiles, AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
-                            com.nexusai.agent.ScopedMemoryModule(AppGraph.scopedMemory),
+                            com.nexusai.agent.ScopedMemoryModule(AppGraph.scopedMemory, deps.gate),
                             com.nexusai.agent.SelfAwarenessModule(AppGraph.selfAwareness, deps.confirming),
                             com.nexusai.agent.AgenticCognitionModule(AppGraph.agenticCenter),
                             com.nexusai.agent.SubagentModule(AppGraph.subagents, model, deps.confirming, subagentTooling),
                             com.nexusai.agent.ReasoningControlModule(settings, deps.confirming, AppGraph.audit),
                             com.nexusai.agent.SelfEvolutionModule(AppGraph.selfEvolution, deps.confirming),
                             com.nexusai.agent.AutonomyControlModule(AppGraph.autonomy, deps.confirming),
-                            com.nexusai.agent.SmartSetupAndStudioModule(AppGraph.smartSetup, AppGraph.socialConnectors, AppGraph.creativeStudio, deps.confirming),
+                            com.nexusai.agent.SmartSetupAndStudioModule(AppGraph.smartSetup, AppGraph.socialConnectors, AppGraph.creativeStudio, deps.gate),
                             com.nexusai.agent.StudioTimelineModule(AppGraph.studioProjects, AppGraph.studioRenderer, AppGraph.studioGenerators, AppGraph.studioProductions, deps.confirming),
-                            com.nexusai.agent.WorkflowModule(AppGraph.workflowStore, AppGraph.workflowExecutor, deps.confirming, AppGraph.audit),
+                            com.nexusai.agent.WorkflowModule(AppGraph.workflowStore, AppGraph.workflowExecutor, deps.gate, AppGraph.audit),
                             com.nexusai.agent.WorkspaceModule(AppGraph.projects, AppGraph.backgroundTasks, AppGraph.workflowStore, AppGraph.subagents, AppGraph.scopedMemory),
                         )
                     },

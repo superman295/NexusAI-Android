@@ -56,13 +56,16 @@ internal class WorkflowModule(
             append("Save workflow '${normalized.name}' (${normalized.id})? Trigger: ").append(normalized.trigger)
             if (normalized.trigger == WorkflowTypes.TRIGGER_INTERVAL) append(" every ").append(normalized.intervalMinutes).append(" min")
             if (normalized.trigger == WorkflowTypes.TRIGGER_EVENT) append(" on ").append(normalized.eventName)
-            append(". Steps:\n")
+            append(". Exact steps and parameters:\n")
             normalized.steps.forEach { step ->
-                append("- ").append(step.type).append(": ").append(step.title.ifBlank { step.params.entries.firstOrNull()?.value?.take(90).orEmpty() }).append('\n')
+                append("- ").append(step.id).append(" [").append(step.type).append("] ")
+                    .append(step.title.ifBlank { "(untitled)" }).append(": ")
+                    .append(step.params.entries.joinToString("; ") { (key, value) -> "$key=" + value.take(160) }.ifBlank { "no parameters" })
+                    .append('\n')
             }
-            append("Workflows run later without a new approval because you are reviewing the exact definition now. Destructive shell commands remain blocked.")
-        }
-        if (!gate.confirm(RiskCategory.CHANGE, warning)) return declined()
+            append("Workflows run later without a new approval because you are reviewing this exact definition now. Destructive shell commands remain blocked.")
+        }.take(3_900)
+        if (!gate.confirm(RiskCategory.SECURITY, warning)) return declined()
         val saved = store.upsert(normalized)
         audit?.record("WORKFLOW", "upsert", "${saved.id} trigger=${saved.trigger} steps=${saved.steps.size}")
         return ok("Saved workflow ${saved.id} (${saved.name}), enabled=${saved.enabled}. It will run manually or when its validated trigger is due; Android/WorkManager may delay scheduled execution.")
@@ -82,7 +85,7 @@ internal class WorkflowModule(
 
     private suspend fun runNow(id: String): ToolResult {
         val wf = store.get(id) ?: return fail("workflow not found: $id")
-        if (!gate.confirm(RiskCategory.CHANGE, "Run workflow '${wf.name}' now? Its approved steps may queue AI work, post notifications, call configured official APIs, render media or execute reviewed non-destructive shell commands.")) return declined()
+        if (!gate.confirm(RiskCategory.SECURITY, "Run workflow '${wf.name}' now? Exact approved steps: " + wf.steps.joinToString("; ") { step -> step.type + "(" + step.params.entries.joinToString(",") { (k, v) -> "$k=" + v.take(90) } + ")" })) return declined()
         val run = executor.runWorkflow(id, WorkflowTypes.TRIGGER_MANUAL) ?: return fail("workflow already running or unavailable")
         audit?.record("WORKFLOW", "manual_run", "$id status=${run.status}")
         return ok(renderRun(run))
@@ -96,7 +99,7 @@ internal class WorkflowModule(
 
     private suspend fun setEnabled(args: JsonObject, enabled: Boolean): ToolResult {
         val id = args.requireStr("workflow_id")
-        if (!gate.confirm(RiskCategory.CHANGE, "${if (enabled) "Enable" else "Disable"} workflow $id?")) return declined()
+        if (!gate.confirm(RiskCategory.SECURITY, "${if (enabled) "Enable" else "Disable"} workflow $id? Enabled workflows may run later without a new confirmation because their exact definition was approved when saved.")) return declined()
         val changed = store.setEnabled(id, enabled)
         audit?.record("WORKFLOW", if (enabled) "enable" else "disable", id, allowed = changed)
         return if (changed) ok("Workflow $id ${if (enabled) "enabled" else "disabled"}.") else fail("workflow not found")
@@ -112,6 +115,7 @@ internal class WorkflowModule(
     private suspend fun event(event: String, detail: String): ToolResult {
         val normalized = event.trim().lowercase()
         require(normalized.matches(Regex("^[a-z0-9][a-z0-9_.-]{2,100}$"))) { "invalid event name" }
+        if (!gate.confirm(RiskCategory.SECURITY, "Record automation event '$normalized'? Every enabled workflow listening to it will become due and execute its approved steps. Detail: ${detail.take(240)}")) return declined()
         val count = store.markEvent(normalized)
         audit?.record("WORKFLOW", "event", "$normalized matched=$count detail=${detail.take(120)}")
         return ok("Recorded workflow event $normalized; $count matching workflow(s) became due. Detail: ${detail.take(300)}")
