@@ -56,7 +56,37 @@ internal class SmartSetupAndStudioModule(
                 }
                 "social_youtube_trends" -> ok(social.youtubeSearchTrends(args.requireStr("query"), args.int("max_results") ?: 5))
                 "social_instagram_insights" -> ok(social.instagramInsights(args.requireStr("ig_user_id")))
-                "social_instagram_publish" -> ok(social.instagramPublish(args.requireStr("ig_user_id"), args.requireStr("image_url"), args.requireStr("caption")))
+                "social_instagram_publish" -> {
+                    val target = args.requireStr("ig_user_id")
+                    if (!gate.confirm(RiskCategory.CHANGE, "Publish the supplied media URL and caption publicly on Instagram account $target using the official Graph API?")) return ToolResult("DECLINED by user", null, null, null)
+                    ok(social.instagramPublish(target, args.requireStr("image_url"), args.requireStr("caption"), userApproved = true))
+                }
+                "social_instagram_publish_reel" -> {
+                    val target = args.requireStr("ig_user_id")
+                    if (!gate.confirm(RiskCategory.CHANGE, "Publish the supplied video URL as a public Instagram Reel on account $target using the official Graph API?")) return ToolResult("DECLINED by user", null, null, null)
+                    ok(social.instagramPublishReel(target, args.requireStr("video_url"), args.requireStr("caption"), userApproved = true))
+                }
+                "social_youtube_upload" -> {
+                    val title = args.requireStr("title")
+                    if (!gate.confirm(RiskCategory.CHANGE, "Upload '$title' to YouTube with privacy ${args.str("privacy") ?: "private"} using the official YouTube API? The file will leave this device.")) return ToolResult("DECLINED by user", null, null, null)
+                    ok(social.youtubeUploadVideo(args.requireStr("video_path"), title, args.str("description") ?: "", args.str("privacy") ?: "private", userApproved = true))
+                }
+                "social_facebook_page_post" -> {
+                    val page = args.requireStr("page_id")
+                    if (!gate.confirm(RiskCategory.CHANGE, "Post the supplied message publicly on Facebook Page $page using the official Graph API?")) return ToolResult("DECLINED by user", null, null, null)
+                    ok(social.facebookPagePost(page, args.requireStr("message"), args.str("link") ?: "", userApproved = true))
+                }
+                "social_telegram_send" -> {
+                    val chat = args.requireStr("chat_id")
+                    if (!gate.confirm(RiskCategory.SEND, "Send this Telegram bot message to $chat?")) return ToolResult("DECLINED by user", null, null, null)
+                    ok(social.telegramSendMessage(chat, args.requireStr("text"), userApproved = true))
+                }
+                "social_whatsapp_send" -> {
+                    val to = args.requireStr("to")
+                    if (!gate.confirm(RiskCategory.SEND, "Send this WhatsApp Cloud API message to $to? Provider template/24-hour rules still apply.")) return ToolResult("DECLINED by user", null, null, null)
+                    ok(social.whatsappSendText(args.requireStr("phone_number_id"), to, args.requireStr("text"), userApproved = true))
+                }
+                "social_capability_matrix" -> ok(social.capabilityMatrix())
                 "social_gmail_list" -> ok(social.gmailListMessages(args.str("query") ?: "", args.int("max_results") ?: 10))
                 "social_drive_list" -> ok(social.driveListFiles(args.str("query") ?: "", args.int("page_size") ?: 15))
                 "social_tiktok_metrics" -> ok(social.tiktokUserMetrics())
@@ -97,6 +127,18 @@ internal class SmartSetupAndStudioModule(
                     )
                     if (asset != null) ok(msg) else fail(msg)
                 }
+                "studio_extract_thumbnail" -> {
+                    val (asset, msg) = studio.extractVideoThumbnail(args.requireStr("input_video"), args.requireStr("output_name"), args.num("time_sec") ?: 1.0)
+                    if (asset != null) ok(msg) else fail(msg)
+                }
+                "studio_cut_clip" -> {
+                    val (asset, msg) = studio.cutVideoClip(args.requireStr("input_video"), args.requireStr("output_name"), args.num("start_sec") ?: 0.0, args.num("duration_sec") ?: 10.0)
+                    if (asset != null) ok(msg) else fail(msg)
+                }
+                "studio_vertical_short" -> {
+                    val (asset, msg) = studio.createVerticalShort(args.requireStr("input_video"), args.requireStr("output_name"), args.num("start_sec") ?: 0.0, args.num("duration_sec") ?: 30.0, args.int("width") ?: 720, args.int("height") ?: 1280)
+                    if (asset != null) ok(msg) else fail(msg)
+                }
                 "studio_list_assets" -> {
                     val assets = studio.listAssets()
                     if (assets.isEmpty()) ok("No studio assets created yet.")
@@ -121,6 +163,12 @@ internal class SmartSetupAndStudioModule(
             ToolSpec("social_youtube_trends", "Query official YouTube Data API v3 for trending/top videos.", obj("query" to str("Search topic."), "max_results" to buildJsonObject { put("type", "integer") }, required = listOf("query"))),
             ToolSpec("social_instagram_insights", "Read recent media metrics via official Instagram Graph API.", obj("ig_user_id" to str("Instagram Business/Creator user ID."), required = listOf("ig_user_id"))),
             ToolSpec("social_instagram_publish", "Publish media via official Instagram Graph API (requires explicit user approval or permanent grant).", obj("ig_user_id" to str("IG user ID."), "image_url" to str("Public HTTPS image URL."), "caption" to str("Post caption."), required = listOf("ig_user_id", "image_url", "caption"))),
+            ToolSpec("social_instagram_publish_reel", "Publish a video/Reel via official Instagram Graph API using a public HTTPS video_url after explicit user approval.", obj("ig_user_id" to str("IG user ID."), "video_url" to str("Public HTTPS video URL."), "caption" to str("Reel caption."), required = listOf("ig_user_id", "video_url", "caption"))),
+            ToolSpec("social_youtube_upload", "Upload a local video file through the official YouTube resumable upload API after explicit user approval. OAuth token needs youtube.upload scope.", obj("video_path" to str("Local video file path."), "title" to str("Video title."), "description" to str("Description."), "privacy" to str("private, unlisted or public."), required = listOf("video_path", "title"))),
+            ToolSpec("social_facebook_page_post", "Post a text/link update to a Facebook Page using the official Graph API after approval.", obj("page_id" to str("Facebook Page id."), "message" to str("Post text."), "link" to str("Optional HTTPS link."), required = listOf("page_id", "message"))),
+            ToolSpec("social_telegram_send", "Send a message through the official Telegram Bot API after approval.", obj("chat_id" to str("Telegram chat id or @channelusername."), "text" to str("Message text."), required = listOf("chat_id", "text"))),
+            ToolSpec("social_whatsapp_send", "Send a text through the official WhatsApp Cloud API after approval. Template/24-hour provider rules still apply.", obj("phone_number_id" to str("WhatsApp Business phone number id."), "to" to str("Recipient phone number."), "text" to str("Message text."), required = listOf("phone_number_id", "to", "text"))),
+            ToolSpec("social_capability_matrix", "Show which official social integrations are configured, their provider requirements, and honest unsupported surfaces such as Kwai.", obj()),
             ToolSpec("social_gmail_list", "List recent messages via official Gmail API.", obj("query" to str("Optional Gmail search query."), "max_results" to buildJsonObject { put("type", "integer") })),
             ToolSpec("social_drive_list", "List files via official Google Drive API.", obj("query" to str("Optional Drive query."), "page_size" to buildJsonObject { put("type", "integer") })),
             ToolSpec("social_tiktok_metrics", "Fetch account metrics via official TikTok Open API.", obj()),
@@ -147,6 +195,9 @@ internal class SmartSetupAndStudioModule(
                 ),
             ),
             ToolSpec("studio_produce_video", "Render a real playable MP4 video with audio and optional SRT subtitles using FFmpeg.", obj("filename" to str("Output .mp4 filename."), "duration_sec" to buildJsonObject { put("type", "integer") }, "width" to buildJsonObject { put("type", "integer") }, "height" to buildJsonObject { put("type", "integer") }, "bg_color" to str("FFmpeg hex color (e.g. 0x0F172A)."), "audio_path" to str("Optional WAV/MP3 path."), "subtitle_path" to str("Optional SRT path."), required = listOf("filename"))),
+            ToolSpec("studio_extract_thumbnail", "Extract a real JPEG frame from a video with FFmpeg.", obj("input_video" to str("Input video path."), "output_name" to str("Output JPG name."), "time_sec" to buildJsonObject { put("type", "number") }, required = listOf("input_video", "output_name"))),
+            ToolSpec("studio_cut_clip", "Cut a real accurate video segment with FFmpeg re-encoding.", obj("input_video" to str("Input video path."), "output_name" to str("Output MP4 name."), "start_sec" to buildJsonObject { put("type", "number") }, "duration_sec" to buildJsonObject { put("type", "number") }, required = listOf("input_video", "output_name"))),
+            ToolSpec("studio_vertical_short", "Convert a real horizontal/long-form video segment to a vertical 9:16 short with FFmpeg crop and scale.", obj("input_video" to str("Input video path."), "output_name" to str("Output MP4 name."), "start_sec" to buildJsonObject { put("type", "number") }, "duration_sec" to buildJsonObject { put("type", "number") }, "width" to buildJsonObject { put("type", "integer") }, "height" to buildJsonObject { put("type", "integer") }, required = listOf("input_video", "output_name"))),
             ToolSpec("studio_list_assets", "List generated images, audio, subtitles, and videos in the Creative Studio workspace.", obj()),
         )
     }

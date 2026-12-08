@@ -164,6 +164,47 @@ class CreativeStudioEngine(
         return asset to "Created MP4 video ${asset.name} (${asset.bytes} bytes) at ${asset.path}"
     }
 
+    /** Extracts a real JPEG frame with FFmpeg; fails honestly instead of returning a placeholder. */
+    suspend fun extractVideoThumbnail(inputVideo: String, outputName: String, timeSec: Double = 1.0): Pair<StudioAsset?, String> {
+        val input = File(inputVideo)
+        if (!input.isFile) return null to "ERROR: input video not found: $inputVideo"
+        val outFile = File(workspaceDir, sanitizeName(outputName, ".jpg"))
+        val cmd = "ffmpeg -y -ss ${timeSec.coerceIn(0.0, 3600.0)} -i ${shellQuote(input.absolutePath)} -frames:v 1 -q:v 3 ${shellQuote(outFile.absolutePath)}"
+        val (exit, log) = commandRunner(cmd, workspaceDir)
+        if (exit != 0 || !outFile.isFile || outFile.length() == 0L) return null to "ERROR: ffmpeg thumbnail failed (exit=$exit): ${log.take(400)}"
+        val asset = StudioAsset(outFile.name, "image", outFile.absolutePath, outFile.length())
+        return asset to "Created thumbnail ${asset.name} (${asset.bytes} bytes) at ${asset.path}"
+    }
+
+    /** Cuts a real video segment and re-encodes it so the requested start is accurate even between keyframes. */
+    suspend fun cutVideoClip(inputVideo: String, outputName: String, startSec: Double, durationSec: Double): Pair<StudioAsset?, String> {
+        val input = File(inputVideo)
+        if (!input.isFile) return null to "ERROR: input video not found: $inputVideo"
+        val duration = durationSec.coerceIn(0.2, 600.0)
+        val outFile = File(workspaceDir, sanitizeName(outputName, ".mp4"))
+        val cmd = "ffmpeg -y -i ${shellQuote(input.absolutePath)} -ss ${startSec.coerceIn(0.0, 3600.0)} -t $duration -c:v libx264 -pix_fmt yuv420p -c:a aac -movflags +faststart ${shellQuote(outFile.absolutePath)}"
+        val (exit, log) = commandRunner(cmd, workspaceDir)
+        if (exit != 0 || !outFile.isFile || outFile.length() == 0L) return null to "ERROR: ffmpeg cut failed (exit=$exit): ${log.take(400)}"
+        val asset = StudioAsset(outFile.name, "video", outFile.absolutePath, outFile.length())
+        return asset to "Created cut clip ${asset.name} (${asset.bytes} bytes) at ${asset.path}"
+    }
+
+    /** Converts a horizontal/long-form segment into a real vertical 9:16 short using FFmpeg crop+scale. */
+    suspend fun createVerticalShort(inputVideo: String, outputName: String, startSec: Double, durationSec: Double = 30.0, width: Int = 720, height: Int = 1280): Pair<StudioAsset?, String> {
+        val input = File(inputVideo)
+        if (!input.isFile) return null to "ERROR: input video not found: $inputVideo"
+        val w = (width.coerceIn(240, 1080) / 2) * 2
+        val h = (height.coerceIn(426, 1920) / 2) * 2
+        val duration = durationSec.coerceIn(1.0, 180.0)
+        val outFile = File(workspaceDir, sanitizeName(outputName, ".mp4"))
+        val vf = "crop=in_h*9/16:in_h,scale=$w:$h"
+        val cmd = "ffmpeg -y -i ${shellQuote(input.absolutePath)} -ss ${startSec.coerceIn(0.0, 3600.0)} -t $duration -vf ${shellQuote(vf)} -c:v libx264 -pix_fmt yuv420p -c:a aac -movflags +faststart ${shellQuote(outFile.absolutePath)}"
+        val (exit, log) = commandRunner(cmd, workspaceDir)
+        if (exit != 0 || !outFile.isFile || outFile.length() == 0L) return null to "ERROR: ffmpeg vertical short failed (exit=$exit): ${log.take(400)}"
+        val asset = StudioAsset(outFile.name, "video", outFile.absolutePath, outFile.length())
+        return asset to "Created vertical short ${asset.name} (${asset.bytes} bytes) at ${asset.path}"
+    }
+
     fun listAssets(): List<StudioAsset> = workspaceDir.listFiles()
         ?.filter { it.isFile }
         ?.sortedByDescending { it.lastModified() }
