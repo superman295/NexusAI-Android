@@ -3,11 +3,13 @@ package com.nexusai.studio
 import com.nexusai.autonomy.AutonomyController
 import com.nexusai.security.AuditLogStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.FormBody
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -36,6 +38,7 @@ class SocialCommercialConnectors(
     private val gmailBaseUrl: String = "https://gmail.googleapis.com/gmail/v1/users/me",
     private val driveBaseUrl: String = "https://www.googleapis.com/drive/v3",
     private val tiktokBaseUrl: String = "https://open.tiktokapis.com/v2",
+    private val instagramPollDelayMs: Long = 5_000L,
 ) {
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
 
@@ -101,8 +104,18 @@ class SocialCommercialConnectors(
                     if (!resp.isSuccessful) return@withContext "ERROR: youtube upload init HTTP ${resp.code}: ${body.take(300)}"
                     resp.header("Location") ?: return@withContext "ERROR: youtube upload init did not return a resumable Location URL"
                 }
+                val uploadBase = youtubeUploadBaseUrl.toHttpUrlOrNull()
+                    ?: return@withContext "ERROR: invalid configured YouTube upload base URL"
+                val target = location.toHttpUrlOrNull()
+                    ?: return@withContext "ERROR: YouTube returned an invalid resumable upload URL; upload aborted."
+                val googleHost = target.host == "googleapis.com" || target.host.endsWith(".googleapis.com")
+                val sameConfiguredHost = target.host.equals(uploadBase.host, ignoreCase = true)
+                val secureEnough = target.scheme == "https" || uploadBase.scheme != "https"
+                if (!secureEnough || (!googleHost && !sameConfiguredHost)) {
+                    return@withContext "ERROR: YouTube returned an untrusted resumable upload host; upload aborted before sending the video/token."
+                }
                 val put = Request.Builder()
-                    .url(location)
+                    .url(target)
                     .header("Authorization", "Bearer $token")
                     .put(file.asRequestBody("video/mp4".toMediaType()))
                     .build()
@@ -147,8 +160,34 @@ class SocialCommercialConnectors(
             audit.record("social_instagram", "publish", "missing_creation_id", allowed = false)
             return "ERROR: Instagram media container response did not include a creation id; nothing was published."
         }
+        if (mediaParams.containsKey("video_url")) {
+            val ready = waitForInstagramContainer(igUserId, creationId, token)
+            if (ready != null) return ready
+        }
         val publishUrl = "$instagramBaseUrl/$igUserId/media_publish?creation_id=${URLEncoder.encode(creationId, "UTF-8")}&access_token=$token"
         return auditedPost("instagram", "publish", publishUrl, "{}", bearer = null)
+    }
+
+    /** Instagram processes video containers asynchronously; publishing before FINISHED is rejected by the Graph API. */
+    private suspend fun waitForInstagramContainer(igUserId: String, creationId: String, token: String): String? {
+        repeat(12) { attempt ->
+            if (attempt > 0 && instagramPollDelayMs > 0) delay(instagramPollDelayMs)
+            val statusUrl = "$instagramBaseUrl/$creationId?fields=status_code,status&access_token=$token"
+            val body = auditedGet("instagram", "media_container_status", statusUrl, bearer = null)
+            if (body.startsWith("ERROR:")) return body
+            val obj = runCatching { Json.parseToJsonElement(body).jsonObject }.getOrNull()
+            val statusCode = obj?.get("status_code")?.jsonPrimitive?.content.orEmpty()
+            when (statusCode.uppercase()) {
+                "FINISHED" -> return null
+                "ERROR", "EXPIRED" -> {
+                    val detail = obj?.get("status")?.jsonPrimitive?.content.orEmpty().take(220)
+                    audit.record("social_instagram", "media_container_status", "failed=$statusCode", allowed = false)
+                    return "ERROR: Instagram video container failed before publishing ($statusCode): $detail"
+                }
+            }
+        }
+        audit.record("social_instagram", "media_container_status", "timeout", allowed = false)
+        return "ERROR: Instagram is still processing the video container; it was not published. Retry the isolated publish step after processing finishes."
     }
 
     /** Official Facebook Pages post. Requires a Page access token with pages_manage_posts. */

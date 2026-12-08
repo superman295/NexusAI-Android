@@ -196,7 +196,7 @@ class GoogleToolsTest {
         assertEquals("st", url.queryParameter("state"))
         assertEquals("offline", url.queryParameter("access_type"))
         assertEquals(
-            "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.compose https://www.googleapis.com/auth/drive.readonly",
+            "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.compose https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/youtube.upload",
             url.queryParameter("scope"),
         )
     }

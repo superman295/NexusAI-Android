@@ -24,6 +24,8 @@ class SocialCommercialConnectorsTest {
             telegramBaseUrl = server.url("/").toString().trimEnd('/'),
             whatsappBaseUrl = server.url("/").toString().trimEnd('/'),
             youtubeUploadBaseUrl = server.url("/upload").toString().trimEnd('/'),
+            instagramBaseUrl = server.url("/graph").toString().trimEnd('/'),
+            instagramPollDelayMs = 1L,
         )
 
     @Test
@@ -65,4 +67,37 @@ class SocialCommercialConnectorsTest {
             assertTrue(out.contains("not_configured"))
         } finally { server.shutdown() }
     }
+    @Test
+    fun youtubeUploadRejectsUntrustedResumableLocationBeforeSendingVideo() = runBlocking {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setResponseCode(200).addHeader("Location", "http://evil.example/upload").setBody("{}"))
+        server.start()
+        try {
+            val video = File(tmp.root, "video.mp4").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+            val social = connectors(server, mapOf(SocialCommercialConnectors.SECRET_GOOGLE_OAUTH_TOKEN to "oauth"))
+            val out = social.youtubeUploadVideo(video.absolutePath, "title", userApproved = true)
+            assertTrue(out.contains("untrusted resumable upload host"))
+            assertTrue(server.requestCount == 1)
+        } finally { server.shutdown() }
+    }
+
+    @Test
+    fun instagramReelWaitsForFinishedContainerBeforePublishing() = runBlocking {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"id":"container1"}"""))
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"status_code":"IN_PROGRESS"}"""))
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"status_code":"FINISHED"}"""))
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"id":"media1"}"""))
+        server.start()
+        try {
+            val social = connectors(server, mapOf(SocialCommercialConnectors.SECRET_INSTAGRAM_TOKEN to "ig_token"))
+            val out = social.instagramPublishReel("iguser", "https://cdn.example/video.mp4", "caption", userApproved = true)
+            assertTrue(out.contains("media1"))
+            assertTrue(server.takeRequest().path!!.contains("/graph/iguser/media"))
+            assertTrue(server.takeRequest().path!!.contains("/graph/container1"))
+            assertTrue(server.takeRequest().path!!.contains("/graph/container1"))
+            assertTrue(server.takeRequest().path!!.contains("/graph/iguser/media_publish"))
+        } finally { server.shutdown() }
+    }
+
 }
