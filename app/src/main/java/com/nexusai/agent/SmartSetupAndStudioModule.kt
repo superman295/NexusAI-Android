@@ -64,9 +64,11 @@ internal class SmartSetupAndStudioModule(
                 "social_instagram_publish_reel" -> {
                     val target = args.requireStr("ig_user_id")
                     val existingContainer = args.str("creation_id")
-                    val containerNote = existingContainer?.takeIf { it.isNotBlank() }?.let { " Existing container_id=$it will be reused instead of creating a new one." }.orEmpty()
-                    if (!gate.confirm(RiskCategory.CHANGE, "Publish the supplied video URL as a public Instagram Reel on account $target using the official Graph API?$containerNote")) return ToolResult("DECLINED by user", null, null, null)
-                    ok(social.instagramPublishReel(target, args.requireStr("video_url"), args.requireStr("caption"), userApproved = true, creationId = existingContainer))
+                    val videoUrl = args.requireStr("video_url")
+                    val caption = args.requireStr("caption")
+                    val containerNote = existingContainer?.takeIf { it.isNotBlank() }?.let { " Existing container_id=$it will be reused only if this app created it in this process for these exact inputs." }.orEmpty()
+                    if (!gate.confirm(RiskCategory.CHANGE, "Publish a public Instagram Reel on account $target using the official Graph API. video_url=$videoUrl caption=$caption.$containerNote")) return ToolResult("DECLINED by user", null, null, null)
+                    ok(social.instagramPublishReel(target, videoUrl, caption, userApproved = true, creationId = existingContainer))
                 }
                 "social_youtube_upload" -> {
                     val title = args.requireStr("title")
@@ -165,7 +167,7 @@ internal class SmartSetupAndStudioModule(
             ToolSpec("social_youtube_trends", "Query official YouTube Data API v3 for trending/top videos.", obj("query" to str("Search topic."), "max_results" to buildJsonObject { put("type", "integer") }, required = listOf("query"))),
             ToolSpec("social_instagram_insights", "Read recent media metrics via official Instagram Graph API.", obj("ig_user_id" to str("Instagram Business/Creator user ID."), required = listOf("ig_user_id"))),
             ToolSpec("social_instagram_publish", "Publish media via official Instagram Graph API (requires explicit user approval or permanent grant).", obj("ig_user_id" to str("IG user ID."), "image_url" to str("Public HTTPS image URL."), "caption" to str("Post caption."), required = listOf("ig_user_id", "image_url", "caption"))),
-            ToolSpec("social_instagram_publish_reel", "Publish a video/Reel via official Instagram Graph API using a public HTTPS video_url after explicit user approval. On processing timeout, retry with the returned creation_id to avoid duplicate containers.", obj("ig_user_id" to str("IG user ID."), "video_url" to str("Public HTTPS video URL."), "caption" to str("Reel caption."), "creation_id" to str("Optional existing media container id returned by a previous timeout."), required = listOf("ig_user_id", "video_url", "caption"))),
+            ToolSpec("social_instagram_publish_reel", "Publish a video/Reel via official Instagram Graph API using a public HTTPS video_url after explicit user approval. On processing timeout, retry with the returned creation_id to avoid duplicate containers.", obj("ig_user_id" to str("IG user ID."), "video_url" to str("Public HTTPS video URL."), "caption" to str("Reel caption."), "creation_id" to str("Optional media container id returned by a previous timeout in this same app process; accepted only for the exact same inputs."), required = listOf("ig_user_id", "video_url", "caption"))),
             ToolSpec("social_youtube_upload", "Upload a local video file through the official YouTube resumable upload API after explicit user approval. OAuth token needs youtube.upload scope.", obj("video_path" to str("Local video file path."), "title" to str("Video title."), "description" to str("Description."), "privacy" to str("private, unlisted or public."), required = listOf("video_path", "title"))),
             ToolSpec("social_facebook_page_post", "Post a text/link update to a Facebook Page using the official Graph API after approval.", obj("page_id" to str("Facebook Page id."), "message" to str("Post text."), "link" to str("Optional HTTPS link."), required = listOf("page_id", "message"))),
             ToolSpec("social_telegram_send", "Send a message through the official Telegram Bot API after approval.", obj("chat_id" to str("Telegram chat id or @channelusername."), "text" to str("Message text."), required = listOf("chat_id", "text"))),

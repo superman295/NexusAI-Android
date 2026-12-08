@@ -17,6 +17,8 @@ import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
 import java.net.URLEncoder
+import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Official REST API connectors for YouTube, Instagram/Facebook Graph, Gmail, Google Drive,
@@ -41,6 +43,8 @@ class SocialCommercialConnectors(
     private val instagramPollDelayMs: Long = 5_000L,
 ) {
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
+    /** Process-local proof that a reusable Instagram container was created here for the exact same media inputs. */
+    private val instagramCreationIntents = ConcurrentHashMap<String, String>()
 
     /** Honest integration matrix, including provider-imposed setup requirements and unsupported surfaces. */
     suspend fun capabilityMatrix(): String {
@@ -150,6 +154,7 @@ class SocialCommercialConnectors(
         val token = secretReader(SECRET_INSTAGRAM_TOKEN)
             ?: return "NOT_CONFIGURED: save '$SECRET_INSTAGRAM_TOKEN' in Connections."
         var creationId = existingCreationId?.trim().orEmpty()
+        val intentFingerprint = instagramMediaFingerprint(igUserId, action, mediaParams)
         if (creationId.isBlank()) {
             val query = mediaParams.entries.joinToString("&") { (k, v) -> "$k=${URLEncoder.encode(v, "UTF-8")}" }
             val containerUrl = "$instagramBaseUrl/$igUserId/media?$query&access_token=$token"
@@ -162,6 +167,10 @@ class SocialCommercialConnectors(
                 audit.record("social_instagram", "publish", "missing_creation_id", allowed = false)
                 return "ERROR: Instagram media container response did not include a creation id; nothing was published."
             }
+            instagramCreationIntents[creationId] = intentFingerprint
+        } else if (instagramCreationIntents[creationId] != intentFingerprint) {
+            audit.record("social_instagram", "publish", "unverified_creation_id", allowed = false)
+            return "ERROR: creation_id was not created by this app for the exact same Instagram account and media parameters; create a new container instead of publishing an unverified container."
         }
         if (mediaParams.containsKey("video_url")) {
             val ready = waitForInstagramContainer(igUserId, creationId, token)
@@ -169,6 +178,17 @@ class SocialCommercialConnectors(
         }
         val publishUrl = "$instagramBaseUrl/$igUserId/media_publish?creation_id=${URLEncoder.encode(creationId, "UTF-8")}&access_token=$token"
         return auditedPost("instagram", "publish", publishUrl, "{}", bearer = null)
+    }
+
+    private fun instagramMediaFingerprint(igUserId: String, action: String, mediaParams: Map<String, String>): String {
+        val canonical = buildString {
+            append(igUserId).append('\u0000').append(action).append('\u0000')
+            mediaParams.toSortedMap().forEach { (key, value) ->
+                append(key.length).append(':').append(key).append('\u0000')
+                append(value.length).append(':').append(value).append('\u0000')
+            }
+        }
+        return MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
     }
 
     /** Instagram processes video containers asynchronously; publishing before FINISHED is rejected by the Graph API. */
@@ -190,7 +210,7 @@ class SocialCommercialConnectors(
             }
         }
         audit.record("social_instagram", "media_container_status", "timeout", allowed = false)
-        return "ERROR: Instagram is still processing video container_id=$creationId; it was not published. Retry the same publish with creation_id=$creationId after processing finishes instead of creating a new container."
+        return "ERROR: Instagram is still processing video container_id=$creationId; it was not published. Retry the same publish with creation_id=$creationId after processing finishes instead of creating a new container. The retry is accepted only in the same app process where that container was created."
     }
 
     /** Official Facebook Pages post. Requires a Page access token with pages_manage_posts. */

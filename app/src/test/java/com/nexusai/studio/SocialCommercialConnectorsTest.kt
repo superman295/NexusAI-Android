@@ -103,16 +103,30 @@ class SocialCommercialConnectorsTest {
     @Test
     fun instagramReelRetryUsesExistingContainerWithoutCreatingDuplicate() = runBlocking {
         val server = MockWebServer()
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"id":"container_existing"}"""))
+        repeat(12) { server.enqueue(MockResponse().setResponseCode(200).setBody("""{"status_code":"IN_PROGRESS"}""")) }
         server.enqueue(MockResponse().setResponseCode(200).setBody("""{"status_code":"FINISHED"}"""))
         server.enqueue(MockResponse().setResponseCode(200).setBody("""{"id":"media2"}"""))
         server.start()
         try {
             val social = connectors(server, mapOf(SocialCommercialConnectors.SECRET_INSTAGRAM_TOKEN to "ig_token"))
+            val first = social.instagramPublishReel("iguser", "https://cdn.example/video.mp4", "caption", userApproved = true)
+            assertTrue(first.contains("creation_id=container_existing"))
             val out = social.instagramPublishReel("iguser", "https://cdn.example/video.mp4", "caption", userApproved = true, creationId = "container_existing")
             assertTrue(out.contains("media2"))
-            assertTrue(server.takeRequest().path!!.contains("/graph/container_existing"))
-            assertTrue(server.takeRequest().path!!.contains("/graph/iguser/media_publish"))
-            assertTrue(server.requestCount == 2)
+            assertTrue(server.requestCount == 15)
+        } finally { server.shutdown() }
+    }
+
+    @Test
+    fun instagramReelRejectsUnverifiedContainerIdBeforePublishing() = runBlocking {
+        val server = MockWebServer()
+        server.start()
+        try {
+            val social = connectors(server, mapOf(SocialCommercialConnectors.SECRET_INSTAGRAM_TOKEN to "ig_token"))
+            val out = social.instagramPublishReel("iguser", "https://cdn.example/video.mp4", "caption", userApproved = true, creationId = "container_attacker_controlled")
+            assertTrue(out.contains("unverified container"))
+            assertTrue(server.requestCount == 0)
         } finally { server.shutdown() }
     }
 
