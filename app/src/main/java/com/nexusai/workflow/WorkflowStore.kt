@@ -182,6 +182,7 @@ class WorkflowStore(
         // A RUNNING row owned by another process invocation is orphaned history, not a live lock. Finalize it
         // before deciding whether this workflow is free; otherwise process death would disable the automation forever.
         val stale = _runs.value.filter { it.status == WorkflowTypes.STATUS_RUNNING && it.ownerToken != PROCESS_TOKEN }
+        val resumeSource = stale.firstOrNull { it.workflowId == workflowId }
         if (stale.isNotEmpty()) {
             val staleIds = stale.map { it.id }.toSet()
             _runs.value = _runs.value.map { run ->
@@ -197,6 +198,7 @@ class WorkflowStore(
             status = WorkflowTypes.STATUS_RUNNING,
             startedAtMs = ts,
             ownerToken = PROCESS_TOKEN,
+            resumedFromRunId = resumeSource?.id.orEmpty(),
         )
         _runs.value = (listOf(run) + _runs.value).take(MAX_RUNS)
         saveHistoryLocked()
@@ -213,6 +215,11 @@ class WorkflowStore(
     suspend fun history(limit: Int = 30): List<WorkflowRun> = mutex.withLock {
         ensureLoadedLocked()
         _runs.value.take(limit.coerceIn(1, MAX_RUNS))
+    }
+
+    suspend fun runById(id: String): WorkflowRun? = mutex.withLock {
+        ensureLoadedLocked()
+        _runs.value.firstOrNull { it.id == id }
     }
 
     private fun ensureLoadedLocked() {

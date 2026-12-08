@@ -56,6 +56,8 @@ data class WorkflowRun(
     val finishedAtMs: Long = 0L,
     /** Process-local owner used to distinguish a live run from one orphaned by process death. */
     val ownerToken: String = "",
+    /** Orphaned run whose successful step checkpoints are being resumed without repeating side effects. */
+    val resumedFromRunId: String = "",
 )
 
 object WorkflowTypes {

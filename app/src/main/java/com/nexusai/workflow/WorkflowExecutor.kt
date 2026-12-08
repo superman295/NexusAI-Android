@@ -56,17 +56,26 @@ class WorkflowExecutor(
         }
         val workflow = store.get(workflowId) ?: return null
         val started = store.startRun(workflow.id, trigger) ?: return null
+        val workflowRunId = started.resumedFromRunId.ifBlank { started.id }
+        val resumedFrom = started.resumedFromRunId.takeIf { it.isNotBlank() }?.let { store.runById(it) }
+        val successfulCheckpoints = resumedFrom?.stepResults.orEmpty().filter { it.ok }.associateBy { it.stepId }
         val results = mutableListOf<WorkflowStepResult>()
+        suspend fun checkpoint() {
+            store.finishRun(started.copy(status = WorkflowTypes.STATUS_RUNNING, stepResults = results.toList(), finishedAtMs = 0L))
+        }
         var failed = ""
         var cancellation: CancellationException? = null
         try {
             for (step in workflow.steps) {
                 val start = now()
-                val output = try {
+                val recovered = successfulCheckpoints[step.id]
+                val output = if (recovered != null) {
+                    "Recovered checkpoint without repeating side effects. Original output: " + recovered.output.take(2_800)
+                } else try {
                     if (isHalted()) {
                         "BLOCKED: NEXUS emergency kill-switch is active; workflow step was not executed."
                     } else {
-                        executeStep(step, workflow)
+                        executeStep(step, workflow, workflowRunId)
                     }
                 } catch (e: CancellationException) {
                     throw e
@@ -83,6 +92,7 @@ class WorkflowExecutor(
                     startedAtMs = start,
                     finishedAtMs = now(),
                 )
+                checkpoint()
                 if (!ok) {
                     audit?.record("WORKFLOW", "step_failed", "${workflow.id}/${step.id}: ${output.take(160)}", allowed = false)
                     if (!step.continueOnError) {
@@ -131,7 +141,7 @@ class WorkflowExecutor(
         return finished
     }
 
-    private suspend fun executeStep(step: WorkflowStep, workflow: WorkflowDefinition): String {
+    private suspend fun executeStep(step: WorkflowStep, workflow: WorkflowDefinition, workflowRunId: String): String {
         val p = step.params
         return when (step.type) {
             WorkflowTypes.AGENT_TASK -> {
@@ -143,6 +153,7 @@ class WorkflowExecutor(
                     maxDurationMinutes = p["max_duration_minutes"]?.toIntOrNull() ?: 30,
                     maxTokenBudget = p["max_token_budget"]?.toIntOrNull() ?: 120_000,
                     priority = p["priority"]?.toIntOrNull() ?: 0,
+                    idempotencyKey = "workflow:$workflowRunId:${step.id}",
                 )
                 audit?.record("WORKFLOW", "enqueue_agent_task", "${workflow.id}/${step.id}->${task.id}")
                 "Queued durable agent task ${task.id}. The workflow step is complete when queued; open Background jobs to inspect execution."

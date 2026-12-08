@@ -94,6 +94,48 @@ class WorkflowExecutorTest {
         assertTrue(store.history(5).none { it.status == WorkflowTypes.STATUS_RUNNING })
     }
 
+
+    @Test
+    fun recoveredRunSkipsSuccessfulSideEffectCheckpoint() = runBlocking {
+        val store = WorkflowStore(temp.newFile("wf-resume.json"), temp.newFile("runs-resume.json"), now = { 10_000L })
+        val background = BackgroundTaskStore(temp.newFile("bg-resume.json"), now = { 10_000L })
+        val memory = ScopedMemoryStore(temp.newFile("memory-resume.json"), now = { 10_000L })
+        val exec = executor(store, background, memory)
+        val wf = store.upsert(definitionForHalt().copy(id = "wf_resume", name = "Resume"))
+        val orphaned = store.startRun(wf.id, "EVENT")!!
+        store.finishRun(
+            orphaned.copy(
+                ownerToken = "dead-process",
+                stepResults = listOf(
+                    WorkflowStepResult("agent", WorkflowTypes.AGENT_TASK, "agent", true, "Queued durable agent task old", 1L, 2L),
+                ),
+            ),
+        )
+        val run = exec.runWorkflow(wf.id, "EVENT")!!
+        assertTrue(run.stepResults.single().output.contains("without repeating side effects"))
+        assertEquals(0, background.load().size)
+    }
+
+
+    @Test
+    fun recoveredRunUsesTaskIdempotencyWhenCheckpointWasNotWritten() = runBlocking {
+        val store = WorkflowStore(temp.newFile("wf-idem.json"), temp.newFile("runs-idem.json"), now = { 10_000L })
+        val background = BackgroundTaskStore(temp.newFile("bg-idem.json"), now = { 10_000L })
+        val memory = ScopedMemoryStore(temp.newFile("memory-idem.json"), now = { 10_000L })
+        val exec = executor(store, background, memory)
+        val wf = store.upsert(definitionForHalt().copy(id = "wf_idem", name = "Idempotent"))
+        val orphaned = store.startRun(wf.id, "EVENT")!!
+        store.finishRun(orphaned.copy(ownerToken = "dead-process"))
+        val existing = background.enqueue(
+            title = "Workflow: Idempotent",
+            prompt = "must not run",
+            idempotencyKey = "workflow:${orphaned.id}:agent",
+        )
+        val run = exec.runWorkflow(wf.id, "EVENT")!!
+        assertTrue(run.stepResults.single().output.contains(existing.id))
+        assertEquals(1, background.load().size)
+    }
+
     private fun definitionForHalt() = WorkflowDefinition(
         id = "wf_halted",
         name = "Halted",

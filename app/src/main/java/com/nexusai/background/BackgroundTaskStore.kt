@@ -45,8 +45,15 @@ class BackgroundTaskStore(
         dependsOn: List<String> = emptyList(),
         recurrenceMinutes: Int = 0,
         delayMinutes: Int = 0,
+        idempotencyKey: String = "",
     ): BackgroundTaskRecord = mutex.withLock {
         ensureLoadedLocked()
+        val cleanKey = idempotencyKey.trim().take(180)
+        if (cleanKey.isNotBlank()) {
+            _tasks.value.firstOrNull { task ->
+                task.idempotencyKey == cleanKey && task.status !in setOf(BackgroundTaskStatus.FAILED, BackgroundTaskStatus.CANCELLED)
+            }?.let { return@withLock it }
+        }
         val ts = now()
         val rec = BackgroundTaskRecord(
             id = "bg_${UUID.randomUUID().toString().take(8)}",
@@ -60,6 +67,7 @@ class BackgroundTaskStore(
             priority = priority.coerceIn(-100, 100),
             dependsOn = dependsOn.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(10),
             recurrenceMinutes = recurrenceMinutes.coerceIn(0, 7 * 24 * 60),
+            idempotencyKey = cleanKey,
             nextRunAtMs = if (delayMinutes > 0) ts + delayMinutes.coerceAtMost(7 * 24 * 60) * 60_000L else 0L,
             createdAtMs = ts,
             updatedAtMs = ts,
