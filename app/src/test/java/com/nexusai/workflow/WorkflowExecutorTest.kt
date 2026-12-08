@@ -129,7 +129,7 @@ class WorkflowExecutorTest {
         val existing = background.enqueue(
             title = "Workflow: Idempotent",
             prompt = "must not run",
-            idempotencyKey = "workflow:${orphaned.id}:agent",
+            idempotencyKey = "workflow:${orphaned.id}:agent:${workflowStepSignature(wf.steps[0])}",
         )
         val run = exec.runWorkflow(wf.id, "EVENT")!!
         assertTrue(run.stepResults.single().output.contains(existing.id))
@@ -180,6 +180,29 @@ class WorkflowExecutorTest {
         val run = exec.runWorkflow(original.id, "EVENT")!!
         assertFalse(run.stepResults.single().output.contains("without repeating side effects"))
         assertEquals(1, background.load().size)
+    }
+
+
+    @Test
+    fun editedPromptDoesNotReuseIdempotentTaskFromInterruptedAttempt() = runBlocking {
+        val store = WorkflowStore(temp.newFile("wf-edit-idem.json"), temp.newFile("runs-edit-idem.json"), now = { 10_000L })
+        val background = BackgroundTaskStore(temp.newFile("bg-edit-idem.json"), now = { 10_000L })
+        val memory = ScopedMemoryStore(temp.newFile("memory-edit-idem.json"), now = { 10_000L })
+        val exec = executor(store, background, memory)
+        val original = store.upsert(definitionForHalt().copy(id = "wf_edit_idem", name = "Edited idempotent"))
+        val orphaned = store.startRun(original.id, "EVENT")!!
+        background.enqueue(
+            title = "Workflow: Edited idempotent",
+            prompt = "must not run",
+            idempotencyKey = "workflow:${orphaned.id}:agent:${workflowStepSignature(original.steps[0])}",
+        )
+        store.finishRun(orphaned.copy(ownerToken = "dead-process"))
+        val edited = original.copy(steps = listOf(original.steps[0].copy(params = mapOf("prompt" to "changed after interruption"))))
+        store.upsert(edited)
+        val run = exec.runWorkflow(original.id, "EVENT")!!
+        assertTrue(run.stepResults.single().output.contains("Queued durable agent task"))
+        assertEquals(2, background.load().size)
+        assertTrue(background.load().any { it.prompt == "changed after interruption" })
     }
 
     private fun definitionForHalt() = WorkflowDefinition(

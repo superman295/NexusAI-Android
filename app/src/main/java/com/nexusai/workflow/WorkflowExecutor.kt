@@ -186,7 +186,7 @@ class WorkflowExecutor(
                     maxDurationMinutes = p["max_duration_minutes"]?.toIntOrNull() ?: 30,
                     maxTokenBudget = p["max_token_budget"]?.toIntOrNull() ?: 120_000,
                     priority = p["priority"]?.toIntOrNull() ?: 0,
-                    idempotencyKey = "workflow:$workflowRunId:${step.id}",
+                    idempotencyKey = "workflow:$workflowRunId:${step.id}:${workflowStepSignature(step)}",
                 )
                 audit?.record("WORKFLOW", "enqueue_agent_task", "${workflow.id}/${step.id}->${task.id}")
                 "Queued durable agent task ${task.id}. The workflow step is complete when queued; open Background jobs to inspect execution."
