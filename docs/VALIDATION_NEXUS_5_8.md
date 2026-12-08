@@ -1,0 +1,54 @@
+# Validação da NEXUS AI 5.8.0
+
+## Compilação e testes
+
+- `:app:testFullDebugUnitTest`: **1.453 testes, 0 falhas, 0 erros, 1 ignorado**.
+- `:app:testLiteDebugUnitTest`: **1.453 testes, 0 falhas, 0 erros, 1 ignorado**.
+- `:app:lintFullRelease`: concluído com sucesso.
+- `:app:lintLiteRelease`: concluído com sucesso.
+- `:app:assembleLiteRelease` e `:app:assembleFullRelease`: concluídos com sucesso.
+
+Os testes cobrem validação/persistência/reagendamento de workflows, execução com evidências, bloqueio de comandos destrutivos, saúde de extensões, memória 2.0, operações de Studio, roteamento Computer Use e protocolos de conectores sociais oficiais.
+
+## Assinatura e versão
+
+Certificado de assinatura confirmado nos dois APKs:
+
+`a4a61ec5a3e000c8a1abc722cb34c3b904ba7e7fb43fc5c96dc48dc10c379a4a`
+
+- `NexusAI-5.8.0.apk` (lite): `versionCode=20`, `versionName=5.8.0`
+  - SHA-256: `6ed1df049b827f7213ee01e2898bbdc61b1f68d0cdfa30abfd2e89128cee3fdc`
+- `NexusAI-5.8.0-full.apk` (full/offline OCR): `versionCode=20`, `versionName=5.8.0`
+  - SHA-256: `9478184f44478d93f75be9b17fb578ecfec004ed7c5e8dc45c866424bb23985c`
+
+## Atualização sem desinstalar
+
+Validação feita no emulador `emulator-5554`:
+
+1. Estado anterior: `versionCode=19`, `versionName=5.7.2`.
+2. Comando: `adb install -r app-lite-release.apk`.
+3. Resultado: `Success`.
+4. Estado final: `versionCode=20`, `versionName=5.8.0`.
+5. `firstInstallTime=2026-12-03 01:46:26` foi preservado.
+6. O launcher foi invocado com `monkey` sem exceção fatal registrada no logcat imediato.
+
+## Validação funcional automatizada
+
+- Workflows rejeitam intervalo abaixo de 15 minutos, evento inválido, etapas vazias e JSON sem campos obrigatórios.
+- Workflows de intervalo recalculam o próximo agendamento após edição.
+- Execução simultânea do mesmo workflow é impedida pelo marcador `RUNNING`.
+- `AGENT_TASK` cria tarefa durável na fila; `MEMORY_NOTE` grava memória sem depender de rede; falha de notificação é registrada honestamente.
+- Comandos Termux destrutivos são bloqueados em workflows autônomos.
+- Workflows SSH exigem `allow_write=true` para operações de escrita/build em workers remotos.
+- Telegram/WhatsApp usam endpoints e payloads oficiais validados com MockWebServer.
+- Kwai permanece explicitamente fora da automação por ausência de API pública oficial adequada.
+- Dedup/consolidação de memória, corte/thumbnail/vertical short do Studio e roteamento Computer Use possuem testes diretos.
+
+## Limitações não validadas neste ambiente
+
+- APIs sociais reais exigem credenciais OAuth/tokens/contas Business configuradas pelo usuário. Os protocolos foram validados em testes; a disponibilidade final depende de permissões, revisão de app, escopos e cota de cada provedor.
+- Upload de TikTok não está habilitado porque exige aprovação/escopo específico do provedor.
+- WhatsApp pode exigir janela de 24 horas ou templates aprovados.
+- Workflows agendados em segundo plano usam WorkManager; o Android pode atrasar execuções por Doze, OEM ou economia de bateria.
+- Computer Use continua dependente de acessibilidade/notificações/tela desbloqueada e não deve prometer operação quando a tela está bloqueada.
+- Remotion, Blender e ComfyUI não são runtimes embutidos automáticos nesta versão; o caminho suportado é Termux/skill/SSH worker quando configurado.
