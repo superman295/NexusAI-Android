@@ -80,6 +80,7 @@ class WorkflowStoreTest {
         assertThrows(IllegalArgumentException::class.java) {
             runBlocking { store.update(edited.id) { it.copy(steps = emptyList()) } }
         }
+        Unit
     }
 
 }
