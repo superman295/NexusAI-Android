@@ -3,12 +3,13 @@ package com.nexusai.agent
 import com.nexusai.memory.MemoryScope
 import com.nexusai.memory.ScopedMemoryStore
 import com.nexusai.model.ToolSpec
+import com.nexusai.risk.RiskCategory
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 
 /** Scoped persistent memory tools for the single-model agent. */
-internal class ScopedMemoryModule(private val memory: ScopedMemoryStore) : ToolModule {
+internal class ScopedMemoryModule(private val memory: ScopedMemoryStore, private val gate: UserGate? = null) : ToolModule {
     override val specs: List<ToolSpec> get() = SPECS
 
     override suspend fun run(name: String, args: JsonObject, context: ToolContext): ToolResult = try {
@@ -33,11 +34,19 @@ internal class ScopedMemoryModule(private val memory: ScopedMemoryStore) : ToolM
             "scoped_memory_delete" -> if (memory.delete(args.requireStr("memory_id"))) ok("Deleted memory.") else fail("Memory not found.")
             "scoped_memory_export" -> ok(memory.exportJson())
             "scoped_memory_import" -> {
-                val imported = memory.importJson(args.requireStr("json"), merge = args.bool("merge") ?: true)
+                val merge = args.bool("merge") ?: true
+                if (!merge && gate?.confirm(RiskCategory.DELETE, "Replace ALL structured scoped memories with the supplied import JSON? Existing entries that are absent from the import will be deleted.") != true) {
+                    return ToolResult("DECLINED by user", null, null, null)
+                }
+                val imported = memory.importJson(args.requireStr("json"), merge = merge)
                 ok("Imported $imported scoped memory entries.")
             }
             "scoped_memory_consolidate" -> {
-                val result = memory.consolidate(args.num("older_than_ms")?.toLong() ?: (7L * 24L * 60L * 60L * 1000L))
+                val olderThanMs = args.num("older_than_ms")?.toLong() ?: (7L * 24L * 60L * 60L * 1000L)
+                if (gate?.confirm(RiskCategory.DELETE, "Consolidate episodic memories older than ${olderThanMs / 86_400_000L} day(s) into complete long-term semantic entries? The original episodic entries will be removed after compression.") != true) {
+                    return ToolResult("DECLINED by user", null, null, null)
+                }
+                val result = memory.consolidate(olderThanMs)
                 ok("Memory consolidation complete: duplicatesRemoved=${result.duplicatesRemoved}, episodicCompressed=${result.episodicCompressed}, longTermCreated=${result.longTermCreated}, totalEntries=${result.totalEntries}")
             }
             else -> fail("unknown tool $name")
