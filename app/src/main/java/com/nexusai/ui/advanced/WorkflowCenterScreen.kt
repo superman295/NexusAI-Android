@@ -171,8 +171,10 @@ fun WorkflowCenterScreen() {
                                     WorkflowStep("notify", WorkflowTypes.NOTIFY, "Notificar", mapOf("message" to "Preparação de conteúdo executada; revise antes de publicar."), continueOnError = true),
                                 ),
                             )
-                            AppGraph.workflowStore.upsert(def)
-                            status = wfTr("Template created disabled: ", "Modelo criado desativado: ") + def.id
+                            status = runCatching {
+                                AppGraph.workflowStore.upsert(def)
+                                wfTr("Template created disabled: ", "Modelo criado desativado: ") + def.id
+                            }.getOrElse { "ERROR: ${it.message}" }
                         }
                     }) { Text(wfTr("Create disabled template", "Criar modelo desativado")) }
                 }
