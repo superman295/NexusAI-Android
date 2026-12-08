@@ -142,23 +142,26 @@ class SocialCommercialConnectors(
         instagramCreateAndPublish(igUserId, mediaParams = mapOf("image_url" to imageUrl, "caption" to caption), action = "instagram_publish", userApproved = userApproved)
 
     /** Publishes a Reel/video through the official Instagram Graph media container flow; video_url must be public HTTPS. */
-    suspend fun instagramPublishReel(igUserId: String, videoUrl: String, caption: String, userApproved: Boolean = false): String =
-        instagramCreateAndPublish(igUserId, mediaParams = mapOf("media_type" to "REELS", "video_url" to videoUrl, "caption" to caption), action = "instagram_reel_publish", userApproved = userApproved)
+    suspend fun instagramPublishReel(igUserId: String, videoUrl: String, caption: String, userApproved: Boolean = false, creationId: String? = null): String =
+        instagramCreateAndPublish(igUserId, mediaParams = mapOf("media_type" to "REELS", "video_url" to videoUrl, "caption" to caption), action = "instagram_reel_publish", userApproved = userApproved, existingCreationId = creationId)
 
-    private suspend fun instagramCreateAndPublish(igUserId: String, mediaParams: Map<String, String>, action: String, userApproved: Boolean): String {
+    private suspend fun instagramCreateAndPublish(igUserId: String, mediaParams: Map<String, String>, action: String, userApproved: Boolean, existingCreationId: String? = null): String {
         blocked("social_publish", "$action:$igUserId", userApproved)?.let { return it }
         val token = secretReader(SECRET_INSTAGRAM_TOKEN)
             ?: return "NOT_CONFIGURED: save '$SECRET_INSTAGRAM_TOKEN' in Connections."
-        val query = mediaParams.entries.joinToString("&") { (k, v) -> "$k=${URLEncoder.encode(v, "UTF-8")}" }
-        val containerUrl = "$instagramBaseUrl/$igUserId/media?$query&access_token=$token"
-        val containerResponse = auditedPost("instagram", "create_media_container", containerUrl, "{}", bearer = null)
-        if (containerResponse.startsWith("ERROR:")) return containerResponse
-        val creationId = runCatching {
-            Json.parseToJsonElement(containerResponse).jsonObject["id"]?.jsonPrimitive?.content
-        }.getOrNull()
-        if (creationId.isNullOrBlank()) {
-            audit.record("social_instagram", "publish", "missing_creation_id", allowed = false)
-            return "ERROR: Instagram media container response did not include a creation id; nothing was published."
+        var creationId = existingCreationId?.trim().orEmpty()
+        if (creationId.isBlank()) {
+            val query = mediaParams.entries.joinToString("&") { (k, v) -> "$k=${URLEncoder.encode(v, "UTF-8")}" }
+            val containerUrl = "$instagramBaseUrl/$igUserId/media?$query&access_token=$token"
+            val containerResponse = auditedPost("instagram", "create_media_container", containerUrl, "{}", bearer = null)
+            if (containerResponse.startsWith("ERROR:")) return containerResponse
+            creationId = runCatching {
+                Json.parseToJsonElement(containerResponse).jsonObject["id"]?.jsonPrimitive?.content
+            }.getOrNull().orEmpty()
+            if (creationId.isBlank()) {
+                audit.record("social_instagram", "publish", "missing_creation_id", allowed = false)
+                return "ERROR: Instagram media container response did not include a creation id; nothing was published."
+            }
         }
         if (mediaParams.containsKey("video_url")) {
             val ready = waitForInstagramContainer(igUserId, creationId, token)
@@ -187,7 +190,7 @@ class SocialCommercialConnectors(
             }
         }
         audit.record("social_instagram", "media_container_status", "timeout", allowed = false)
-        return "ERROR: Instagram is still processing the video container; it was not published. Retry the isolated publish step after processing finishes."
+        return "ERROR: Instagram is still processing video container_id=$creationId; it was not published. Retry the same publish with creation_id=$creationId after processing finishes instead of creating a new container."
     }
 
     /** Official Facebook Pages post. Requires a Page access token with pages_manage_posts. */

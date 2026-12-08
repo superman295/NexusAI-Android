@@ -100,4 +100,20 @@ class SocialCommercialConnectorsTest {
         } finally { server.shutdown() }
     }
 
+    @Test
+    fun instagramReelRetryUsesExistingContainerWithoutCreatingDuplicate() = runBlocking {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"status_code":"FINISHED"}"""))
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"id":"media2"}"""))
+        server.start()
+        try {
+            val social = connectors(server, mapOf(SocialCommercialConnectors.SECRET_INSTAGRAM_TOKEN to "ig_token"))
+            val out = social.instagramPublishReel("iguser", "https://cdn.example/video.mp4", "caption", userApproved = true, creationId = "container_existing")
+            assertTrue(out.contains("media2"))
+            assertTrue(server.takeRequest().path!!.contains("/graph/container_existing"))
+            assertTrue(server.takeRequest().path!!.contains("/graph/iguser/media_publish"))
+            assertTrue(server.requestCount == 2)
+        } finally { server.shutdown() }
+    }
+
 }
