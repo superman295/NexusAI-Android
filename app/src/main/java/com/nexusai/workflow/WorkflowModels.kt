@@ -42,6 +42,8 @@ data class WorkflowStepResult(
     val output: String,
     val startedAtMs: Long,
     val finishedAtMs: Long,
+    /** Stable hash of the exact step definition whose side effect succeeded; empty means legacy/untrusted. */
+    val stepSignature: String = "",
 )
 
 @Serializable
@@ -58,6 +60,10 @@ data class WorkflowRun(
     val ownerToken: String = "",
     /** Orphaned run whose successful step checkpoints are being resumed without repeating side effects. */
     val resumedFromRunId: String = "",
+    /** Original interrupted attempt at the root of a recovery chain; blank for a fresh/non-recovered run. */
+    val recoveryRootRunId: String = "",
+    /** True once another run has consumed this interrupted run as its recovery source. */
+    val recoveryConsumed: Boolean = false,
 )
 
 object WorkflowTypes {

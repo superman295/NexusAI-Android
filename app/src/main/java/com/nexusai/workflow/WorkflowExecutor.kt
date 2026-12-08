@@ -19,6 +19,25 @@ import com.nexusai.termux.TermuxCommandRequest
 import com.nexusai.termux.TermuxRiskClassifier
 import kotlinx.coroutines.CancellationException
 import java.io.File
+import java.security.MessageDigest
+
+
+/** Stable signature used to ensure recovery only reuses checkpoints for the exact unchanged step definition. */
+internal fun workflowStepSignature(step: WorkflowStep): String {
+    fun part(builder: StringBuilder, value: String) {
+        builder.append(value.length).append(':').append(value).append('\u0000')
+    }
+    val canonical = StringBuilder()
+    part(canonical, step.id)
+    part(canonical, step.type)
+    part(canonical, step.title)
+    part(canonical, step.continueOnError.toString())
+    step.params.toSortedMap().forEach { (key, value) ->
+        part(canonical, key)
+        part(canonical, value)
+    }
+    return MessageDigest.getInstance("SHA-256").digest(canonical.toString().toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+}
 
 /**
  * Executes user-approved workflows deterministically. AI work is delegated to the durable background-task queue;
@@ -56,19 +75,32 @@ class WorkflowExecutor(
         }
         val workflow = store.get(workflowId) ?: return null
         val started = store.startRun(workflow.id, trigger) ?: return null
-        val workflowRunId = started.resumedFromRunId.ifBlank { started.id }
+        val workflowRunId = started.recoveryRootRunId.ifBlank { started.id }
         val resumedFrom = started.resumedFromRunId.takeIf { it.isNotBlank() }?.let { store.runById(it) }
-        val successfulCheckpoints = resumedFrom?.stepResults.orEmpty().filter { it.ok }.associateBy { it.stepId }
+        val successfulCheckpoints = resumedFrom?.stepResults.orEmpty()
+            .filter { result ->
+                result.ok && result.stepSignature.isNotBlank() &&
+                    workflow.steps.firstOrNull { it.id == result.stepId }?.let { workflowStepSignature(it) == result.stepSignature } == true
+            }
+            .associateBy { it.stepId }
         val results = mutableListOf<WorkflowStepResult>()
         suspend fun checkpoint() {
-            store.finishRun(started.copy(status = WorkflowTypes.STATUS_RUNNING, stepResults = results.toList(), finishedAtMs = 0L))
+            // Carry inherited successful checkpoints forward immediately. If this resumed attempt is also
+            // interrupted, nothing completed in an earlier attempt is lost merely because this run had not reached it yet.
+            val merged = linkedMapOf<String, WorkflowStepResult>()
+            successfulCheckpoints.forEach { (id, result) -> merged[id] = result }
+            results.forEach { merged[it.stepId] = it }
+            val ordered = workflow.steps.mapNotNull { merged[it.id] }
+            store.finishRun(started.copy(status = WorkflowTypes.STATUS_RUNNING, stepResults = ordered, finishedAtMs = 0L))
         }
+        checkpoint()
         var failed = ""
         var cancellation: CancellationException? = null
         try {
             for (step in workflow.steps) {
                 val start = now()
-                val recovered = successfulCheckpoints[step.id]
+                val signature = workflowStepSignature(step)
+                val recovered = successfulCheckpoints[step.id]?.takeIf { it.stepSignature == signature }
                 val output = if (recovered != null) {
                     "Recovered checkpoint without repeating side effects. Original output: " + recovered.output.take(2_800)
                 } else try {
@@ -91,6 +123,7 @@ class WorkflowExecutor(
                     output = output.take(3_500),
                     startedAtMs = start,
                     finishedAtMs = now(),
+                    stepSignature = signature,
                 )
                 checkpoint()
                 if (!ok) {

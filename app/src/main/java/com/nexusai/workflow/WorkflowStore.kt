@@ -182,13 +182,16 @@ class WorkflowStore(
         // A RUNNING row owned by another process invocation is orphaned history, not a live lock. Finalize it
         // before deciding whether this workflow is free; otherwise process death would disable the automation forever.
         val stale = _runs.value.filter { it.status == WorkflowTypes.STATUS_RUNNING && it.ownerToken != PROCESS_TOKEN }
-        val resumeSource = stale.firstOrNull { it.workflowId == workflowId }
         if (stale.isNotEmpty()) {
             val staleIds = stale.map { it.id }.toSet()
             _runs.value = _runs.value.map { run ->
-                if (run.id in staleIds) run.copy(status = WorkflowTypes.STATUS_FAILED, error = "interrupted by process restart", finishedAtMs = ts) else run
+                if (run.id in staleIds) run.copy(status = WorkflowTypes.STATUS_FAILED, error = INTERRUPTED_ERROR, finishedAtMs = ts) else run
             }
-            saveHistoryLocked()
+        }
+        // Any interrupted run remains resumable even if another workflow is the first to run after process restart.
+        // Marking it consumed prevents old checkpoints from being reused by unrelated future runs.
+        val resumeSource = _runs.value.firstOrNull {
+            it.workflowId == workflowId && it.status == WorkflowTypes.STATUS_FAILED && it.error == INTERRUPTED_ERROR && !it.recoveryConsumed
         }
         if (_runs.value.any { it.workflowId == workflowId && it.status == WorkflowTypes.STATUS_RUNNING && it.ownerToken == PROCESS_TOKEN }) return@withLock null
         val run = WorkflowRun(
@@ -199,8 +202,11 @@ class WorkflowStore(
             startedAtMs = ts,
             ownerToken = PROCESS_TOKEN,
             resumedFromRunId = resumeSource?.id.orEmpty(),
+            recoveryRootRunId = resumeSource?.let { it.recoveryRootRunId.ifBlank { it.id } }.orEmpty(),
         )
-        _runs.value = (listOf(run) + _runs.value).take(MAX_RUNS)
+        _runs.value = (listOf(run) + _runs.value.map {
+            if (it.id == resumeSource?.id) it.copy(recoveryConsumed = true) else it
+        }).take(MAX_RUNS)
         saveHistoryLocked()
         run
     }
@@ -243,6 +249,7 @@ class WorkflowStore(
     companion object {
         const val MAX_WORKFLOWS = 60
         const val MAX_RUNS = 120
+        const val INTERRUPTED_ERROR = "interrupted by process restart"
         private val PROCESS_TOKEN = UUID.randomUUID().toString()
     }
 }

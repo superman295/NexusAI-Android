@@ -107,7 +107,7 @@ class WorkflowExecutorTest {
             orphaned.copy(
                 ownerToken = "dead-process",
                 stepResults = listOf(
-                    WorkflowStepResult("agent", WorkflowTypes.AGENT_TASK, "agent", true, "Queued durable agent task old", 1L, 2L),
+                    WorkflowStepResult("agent", WorkflowTypes.AGENT_TASK, "agent", true, "Queued durable agent task old", 1L, 2L, stepSignature = workflowStepSignature(wf.steps[0])),
                 ),
             ),
         )
@@ -133,6 +133,52 @@ class WorkflowExecutorTest {
         )
         val run = exec.runWorkflow(wf.id, "EVENT")!!
         assertTrue(run.stepResults.single().output.contains(existing.id))
+        assertEquals(1, background.load().size)
+    }
+
+
+    @Test
+    fun interruptedWorkflowStillRecoversAfterAnotherWorkflowRunsFirst() = runBlocking {
+        val store = WorkflowStore(temp.newFile("wf-order.json"), temp.newFile("runs-order.json"), now = { 10_000L })
+        val background = BackgroundTaskStore(temp.newFile("bg-order.json"), now = { 10_000L })
+        val memory = ScopedMemoryStore(temp.newFile("memory-order.json"), now = { 10_000L })
+        val exec = executor(store, background, memory)
+        val interruptedWf = store.upsert(definitionForHalt().copy(id = "wf_interrupted", name = "Interrupted"))
+        val otherWf = store.upsert(definitionForHalt().copy(id = "wf_other", name = "Other"))
+        val orphaned = store.startRun(interruptedWf.id, "EVENT")!!
+        store.finishRun(
+            orphaned.copy(
+                ownerToken = "dead-process",
+                stepResults = listOf(
+                    WorkflowStepResult("agent", WorkflowTypes.AGENT_TASK, "agent", true, "Queued durable agent task old", 1L, 2L, stepSignature = workflowStepSignature(interruptedWf.steps[0])),
+                ),
+            ),
+        )
+        assertEquals(WorkflowTypes.STATUS_COMPLETED, exec.runWorkflow(otherWf.id, "EVENT")!!.status)
+        val recovered = exec.runWorkflow(interruptedWf.id, "EVENT")!!
+        assertTrue(recovered.stepResults.single().output.contains("without repeating side effects"))
+        assertEquals(1, background.load().size)
+    }
+
+    @Test
+    fun editedStepDoesNotReuseCheckpointWithSameId() = runBlocking {
+        val store = WorkflowStore(temp.newFile("wf-edit.json"), temp.newFile("runs-edit.json"), now = { 10_000L })
+        val background = BackgroundTaskStore(temp.newFile("bg-edit.json"), now = { 10_000L })
+        val memory = ScopedMemoryStore(temp.newFile("memory-edit.json"), now = { 10_000L })
+        val exec = executor(store, background, memory)
+        val original = store.upsert(definitionForHalt().copy(id = "wf_edit", name = "Edited"))
+        val orphaned = store.startRun(original.id, "EVENT")!!
+        store.finishRun(
+            orphaned.copy(
+                ownerToken = "dead-process",
+                stepResults = listOf(
+                    WorkflowStepResult("agent", WorkflowTypes.AGENT_TASK, "agent", true, "Queued durable agent task old", 1L, 2L, stepSignature = workflowStepSignature(original.steps[0])),
+                ),
+            ),
+        )
+        store.upsert(original.copy(steps = listOf(original.steps[0].copy(params = mapOf("prompt" to "changed after interruption")))))
+        val run = exec.runWorkflow(original.id, "EVENT")!!
+        assertFalse(run.stepResults.single().output.contains("without repeating side effects"))
         assertEquals(1, background.load().size)
     }
 
