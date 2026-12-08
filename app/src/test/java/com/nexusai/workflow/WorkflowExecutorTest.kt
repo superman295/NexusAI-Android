@@ -205,6 +205,27 @@ class WorkflowExecutorTest {
         assertTrue(background.load().any { it.prompt == "changed after interruption" })
     }
 
+
+    @Test
+    fun renamedTitleStillUsesIdempotentTaskFromInterruptedAttempt() = runBlocking {
+        val store = WorkflowStore(temp.newFile("wf-title-idem.json"), temp.newFile("runs-title-idem.json"), now = { 10_000L })
+        val background = BackgroundTaskStore(temp.newFile("bg-title-idem.json"), now = { 10_000L })
+        val memory = ScopedMemoryStore(temp.newFile("memory-title-idem.json"), now = { 10_000L })
+        val exec = executor(store, background, memory)
+        val original = store.upsert(definitionForHalt().copy(id = "wf_title_idem", name = "Renamed"))
+        val orphaned = store.startRun(original.id, "EVENT")!!
+        val existing = background.enqueue(
+            title = "Workflow: Renamed",
+            prompt = "must not run",
+            idempotencyKey = "workflow:${orphaned.id}:agent:${workflowStepSignature(original.steps[0])}",
+        )
+        store.finishRun(orphaned.copy(ownerToken = "dead-process"))
+        store.upsert(original.copy(steps = listOf(original.steps[0].copy(title = "Only the display title changed"))))
+        val run = exec.runWorkflow(original.id, "EVENT")!!
+        assertTrue(run.stepResults.single().output.contains(existing.id))
+        assertEquals(1, background.load().size)
+    }
+
     private fun definitionForHalt() = WorkflowDefinition(
         id = "wf_halted",
         name = "Halted",

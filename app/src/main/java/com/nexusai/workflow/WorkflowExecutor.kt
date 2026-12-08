@@ -22,16 +22,13 @@ import java.io.File
 import java.security.MessageDigest
 
 
-/** Stable signature used to ensure recovery only reuses checkpoints for the exact unchanged step definition. */
+/** Stable signature of the externally meaningful action. Display title and failure policy do not change the side effect. */
 internal fun workflowStepSignature(step: WorkflowStep): String {
     fun part(builder: StringBuilder, value: String) {
         builder.append(value.length).append(':').append(value).append('\u0000')
     }
     val canonical = StringBuilder()
-    part(canonical, step.id)
     part(canonical, step.type)
-    part(canonical, step.title)
-    part(canonical, step.continueOnError.toString())
     step.params.toSortedMap().forEach { (key, value) ->
         part(canonical, key)
         part(canonical, value)
