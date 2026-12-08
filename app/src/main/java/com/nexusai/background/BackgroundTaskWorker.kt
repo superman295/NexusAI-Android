@@ -50,7 +50,7 @@ class BackgroundTaskWorker(
                 )
             }
             runCatching { AppGraph.externalEventMonitors.pollDue(AppGraph.http, AppGraph.persistentAgent, AppGraph.audit) }
-        runCatching { AppGraph.fileEventMonitors.pollDue(AppGraph.persistentAgent) }
+            runCatching { AppGraph.fileEventMonitors.pollDue(AppGraph.persistentAgent) }
             runCatching { AppGraph.persistentAgent.tick() }
         }
         // Workflow Builder schedules/events are independent of whether the task service happens to be active.

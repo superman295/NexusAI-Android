@@ -51,17 +51,20 @@ class SocialCommercialConnectors(
             SECRET_WHATSAPP_TOKEN,
         ).associateWith { !secretReader(it).isNullOrBlank() }
         fun configured(secret: String) = if (secrets[secret] == true) "configured" else "not_configured"
+        val pt = java.util.Locale.getDefault().language.startsWith("pt")
+        fun tr(en: String, ptText: String) = if (pt) ptText else en
+        fun state(secret: String) = if (secrets[secret] == true) tr("configured", "configurado") else tr("not_configured", "não configurado")
         return buildString {
-            append("NEXUS Social official integration matrix\n")
-            append("- YouTube read/trends: ").append(configured(SECRET_YOUTUBE_API_KEY)).append("; Data API v3 key.\n")
-            append("- YouTube upload: ").append(configured(SECRET_GOOGLE_OAUTH_TOKEN)).append("; OAuth token needs youtube.upload scope.\n")
-            append("- Instagram insights/publishing/Reels: ").append(configured(SECRET_INSTAGRAM_TOKEN)).append("; Business/Creator account + Instagram Graph API.\n")
-            append("- Facebook Pages: ").append(configured(SECRET_FACEBOOK_PAGE_TOKEN)).append("; Page access token with pages_manage_posts.\n")
-            append("- TikTok metrics: ").append(configured(SECRET_TIKTOK_TOKEN)).append("; TikTok Open API OAuth. Video upload is not enabled in this connector because TikTok approval/scopes vary by app review.\n")
-            append("- Telegram bots: ").append(configured(SECRET_TELEGRAM_BOT_TOKEN)).append("; official Bot API sendMessage.\n")
-            append("- WhatsApp Cloud API: ").append(configured(SECRET_WHATSAPP_TOKEN)).append("; business phone number id + permanent/token authorization.\n")
-            append("- Gmail/Drive: ").append(configured(SECRET_GOOGLE_OAUTH_TOKEN)).append("; Google connector scopes decide availability.\n")
-            append("- Kwai: unsupported — there is no generally available official public posting API suitable for unattended integration; use assisted/manual export instead of automation.")
+            append(tr("NEXUS Social official integration matrix", "Matriz oficial de integrações sociais do NEXUS")).append('\n')
+            append("- ").append(tr("YouTube read/trends", "Leitura/tendências do YouTube")).append(": ").append(state(SECRET_YOUTUBE_API_KEY)).append(tr("; Data API v3 key.", "; chave da Data API v3.")).append('\n')
+            append("- ").append(tr("YouTube upload", "Upload do YouTube")).append(": ").append(state(SECRET_GOOGLE_OAUTH_TOKEN)).append(tr("; OAuth token needs youtube.upload scope.", "; token OAuth precisa do escopo youtube.upload.")).append('\n')
+            append("- ").append(tr("Instagram insights/publishing/Reels", "Instagram insights/publicação/Reels")).append(": ").append(state(SECRET_INSTAGRAM_TOKEN)).append(tr("; Business/Creator account + Instagram Graph API.", "; conta Business/Creator + Instagram Graph API.")).append('\n')
+            append("- Facebook Pages: ").append(state(SECRET_FACEBOOK_PAGE_TOKEN)).append(tr("; Page access token with pages_manage_posts.", "; token de Página com pages_manage_posts.")).append('\n')
+            append("- ").append(tr("TikTok metrics", "Métricas do TikTok")).append(": ").append(state(SECRET_TIKTOK_TOKEN)).append(tr("; TikTok Open API OAuth. Video upload is not enabled in this connector because TikTok approval/scopes vary by app review.", "; OAuth da TikTok Open API. Upload de vídeo não está habilitado porque aprovação/escopos variam conforme revisão do app.")).append('\n')
+            append("- ").append(tr("Telegram bots", "Bots do Telegram")).append(": ").append(state(SECRET_TELEGRAM_BOT_TOKEN)).append(tr("; official Bot API sendMessage.", "; sendMessage oficial da Bot API.")).append('\n')
+            append("- WhatsApp Cloud API: ").append(state(SECRET_WHATSAPP_TOKEN)).append(tr("; business phone number id + authorized token.", "; id de número comercial + token autorizado.")).append('\n')
+            append("- Gmail/Drive: ").append(state(SECRET_GOOGLE_OAUTH_TOKEN)).append(tr("; Google connector scopes decide availability.", "; os escopos do conector Google decidem a disponibilidade.")).append('\n')
+            append(tr("- Kwai: unsupported — there is no generally available official public posting API suitable for unattended integration; use assisted/manual export instead of automation.", "- Kwai: não suportado — não há API pública oficial geral adequada para integração autônoma; use exportação manual/assistida em vez de automação."))
         }
     }
 

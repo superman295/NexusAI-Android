@@ -69,12 +69,14 @@ object ExtensionHealth {
             }
         }
         val collisions = toolOwners.filterValues { it.size > 1 }.map { (tool, owners) -> "$tool -> ${owners.joinToString(", ")}" }.sorted()
+        val pt = java.util.Locale.getDefault().language.startsWith("pt")
+        fun tr(en: String, ptText: String) = if (pt) ptText else en
         val warnings = mutableListOf<String>()
         val pluginIds = enabledPlugins.map { it.manifest.id }.toSet()
         val skillIds = enabledSkills.map { it.manifest.id }.toSet()
-        (pluginIds intersect skillIds).forEach { warnings += "plugin and skill share id '$it'; keep names distinct to avoid operator confusion" }
-        plugins.filter { !it.enabled }.forEach { warnings += "plugin '${it.manifest.id}' is disabled; its dynamic tools are intentionally unavailable" }
-        skills.filter { !it.enabled }.forEach { warnings += "skill '${it.manifest.id}' is disabled; instructions/scripts will not be offered" }
+        (pluginIds intersect skillIds).forEach { warnings += tr("plugin and skill share id '$it'; keep names distinct to avoid operator confusion", "plugin e skill compartilham o id '$it'; use nomes distintos para evitar confusão operacional") }
+        plugins.filter { !it.enabled }.forEach { warnings += tr("plugin '${it.manifest.id}' is disabled; its dynamic tools are intentionally unavailable", "plugin '${it.manifest.id}' está desativado; suas ferramentas dinâmicas ficam intencionalmente indisponíveis") }
+        skills.filter { !it.enabled }.forEach { warnings += tr("skill '${it.manifest.id}' is disabled; instructions/scripts will not be offered", "skill '${it.manifest.id}' está desativada; instruções/scripts não serão oferecidos") }
 
         val missing = linkedMapOf<String, List<String>>()
         val unknown = linkedMapOf<String, List<String>>()
