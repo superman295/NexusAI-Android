@@ -122,7 +122,10 @@ fun WorkflowCenterScreen() {
                                     AppGraph.audit.record("WORKFLOW", "create_ui", saved.id)
                                     name = ""; minutes = ""; prompt = ""
                                     wfTr("Workflow saved: ", "Workflow salvo: ") + saved.name
-                                }.getOrElse { "ERROR: ${it.message}" }
+                                }.getOrElse { e ->
+                                    if (e is IllegalStateException) wfTr("Workflow limit reached. Delete one before creating another.", "Limite de workflows atingido. Exclua um antes de criar outro.")
+                                    else "ERROR: ${e.message}"
+                                }
                             }
                         },
                     ) { Text(wfTr("Save workflow", "Salvar workflow")) }
@@ -174,7 +177,10 @@ fun WorkflowCenterScreen() {
                             status = runCatching {
                                 AppGraph.workflowStore.upsert(def)
                                 wfTr("Template created disabled: ", "Modelo criado desativado: ") + def.id
-                            }.getOrElse { "ERROR: ${it.message}" }
+                            }.getOrElse { e ->
+                                if (e is IllegalStateException) wfTr("Workflow limit reached. Delete one before creating another.", "Limite de workflows atingido. Exclua um antes de criar outro.")
+                                else "ERROR: ${e.message}"
+                            }
                         }
                     }) { Text(wfTr("Create disabled template", "Criar modelo desativado")) }
                 }
