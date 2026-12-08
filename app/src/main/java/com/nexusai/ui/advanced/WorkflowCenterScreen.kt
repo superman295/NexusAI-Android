@@ -159,7 +159,7 @@ fun WorkflowCenterScreen() {
                     OutlinedButton(onClick = {
                         scope.launch {
                             val def = WorkflowDefinition(
-                                id = "wf_content_pipeline",
+                                id = "wf_content_pipeline_" + System.currentTimeMillis().toString(36),
                                 name = wfTr("Weekly content preparation", "Preparação de conteúdo semanal"),
                                 enabled = false,
                                 trigger = WorkflowTypes.TRIGGER_INTERVAL,
