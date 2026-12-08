@@ -64,7 +64,10 @@ internal class WorkflowModule(
                     .append('\n')
             }
             append("Workflows run later without a new approval because you are reviewing this exact definition now. Destructive shell commands remain blocked.")
-        }.take(3_900)
+        }
+        if (warning.length > 3_900) {
+            return fail("workflow review is too long to display exactly (${warning.length} chars); split it into smaller workflows or shorten prompts/parameters instead of approving hidden steps")
+        }
         if (!gate.confirm(RiskCategory.SECURITY, warning)) return declined()
         val saved = store.upsert(normalized)
         audit?.record("WORKFLOW", "upsert", "${saved.id} trigger=${saved.trigger} steps=${saved.steps.size}")
