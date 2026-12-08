@@ -29,16 +29,16 @@ Certificado de assinatura confirmado nos dois APKs:
 `a4a61ec5a3e000c8a1abc722cb34c3b904ba7e7fb43fc5c96dc48dc10c379a4a`
 
 - `NexusAI-5.8.0.apk` (lite): `versionCode=20`, `versionName=5.8.0`
-  - SHA-256: `6ed1df049b827f7213ee01e2898bbdc61b1f68d0cdfa30abfd2e89128cee3fdc`
+  - SHA-256: `eb80515154c0a1f62bec67eeeba6b5a68188037847a8f8fcded4ff66e3dd9d5e`
 - `NexusAI-5.8.0-full.apk` (full/offline OCR): `versionCode=20`, `versionName=5.8.0`
-  - SHA-256: `9478184f44478d93f75be9b17fb578ecfec004ed7c5e8dc45c866424bb23985c`
+  - SHA-256: `4666b0a0fc1c1fd0e06c51907acd1367b67119a9e39c45dab17c2bee59404c9d`
 
 ## Atualização sem desinstalar
 
 Validação feita no emulador `emulator-5554`:
 
 1. Estado anterior: `versionCode=19`, `versionName=5.7.2`.
-2. Comando: `adb install -r app-lite-release.apk`.
+2. Comando: `adb install -r dist/nexus-5.8.0/NexusAI-5.8.0.apk` após reinstalar a 5.7.2 no mesmo pacote.
 3. Resultado: `Success`.
 4. Estado final: `versionCode=20`, `versionName=5.8.0`.
 5. `firstInstallTime=2026-12-03 01:46:26` foi preservado.
