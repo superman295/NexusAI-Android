@@ -3,8 +3,9 @@
 - Implementada ferramenta `subagent_team_result` para consolidar evidências de equipe multiagente por `team_id`, sem fingir consenso automático.
 - Consolidação agrega status, tokens, ações, dependências, resultados e erros por papel; relatórios persistidos na memória passam a incluir `teamId` como tag quando disponível.
 - Implementado `team_token_budget` opcional (omitir desativa; zero explícito é rejeitado): tokens reportados são atualizados por turno, novos turnos são bloqueados ao atingir o limite e membros restantes da equipe são cancelados; chamadas em andamento podem consumir antes do cancelamento e provedores sem contagem continuam limitação explícita.
-- Testes focados passaram; validação completa será registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA9.md`.
-- Estado: alpha9 em validação local; não é a versão final completa da plataforma 6.0.
+- Endurecimento pós-revisão: relatórios truncados/históricos parciais ficam explícitos, respostas pagas são preservadas sem executar ferramentas não verificadas, ledger de tokens independe do histórico e cancelamentos limpam jobs/equipes.
+- Validação final completa registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA9.md`: 1.565 testes/flavor, 0 falhas/erros, lint/build/assinatura/zipalign aprovados e atualização in-place no emulador.
+- Estado: alpha9 validada localmente neste ambiente; não é a versão final completa da plataforma 6.0.
 
 ## 2026-12-09 — NEXUS 6.0.0-alpha8 validation candidate
 

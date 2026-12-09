@@ -8,6 +8,7 @@
 - Relatórios de subagentes concluídos passam a ser marcados na memória com o `teamId` quando pertencem a uma equipe, facilitando recuperação seletiva por projeto/equipe.
 - A aba Agentes e o retorno de `subagent_delegate_team` agora orientam o uso da consolidação por equipe.
 - `team_token_budget` opcional (omitir desativa; valores válidos 1-1000000) permite limitar tokens combinados de entrada+saída reportados pelos provedores para toda a equipe; ao atingir o limite, membros restantes são cancelados e novos turnos são bloqueados. Chamadas já em andamento podem consumir tokens antes do cancelamento e provedores que omitem uso não podem ser limitados com precisão.
+- Endurecimento da consolidação/orçamento: truncamento informa como ler o relatório completo, históricos incompletos viram `partial_history`, respostas pagas são preservadas ao estourar o limite, chamadas de ferramentas sem turno de verificação são bloqueadas, tokens de relatórios expirados continuam contando e cancelamentos limpam rastreamento interno.
 
 ## [6.0.0-alpha8] - 2026-12-09
 
