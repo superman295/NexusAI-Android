@@ -1,5 +1,13 @@
 # Changelog — NEXUS AI
 
+## [6.0.0-alpha17] - 2026-12-09
+
+### Universal Agent Platform alpha 17
+- `runtime_transfer` agora transfere arquivos individuais reais entre o telefone e containers Docker gerenciáveis usando destinos `container://nexus-nome/caminho/absoluto`.
+- Upload usa SCP do telefone para um arquivo temporário gerado em `/tmp` no servidor SSH confiável e depois `docker cp` para dentro do container; download usa `docker cp` para staging e depois SCP de volta ao telefone.
+- O controle verifica a label `com.nexusai.managed=true` antes de copiar, mantém bloqueados volumes/flags arbitrárias/privileged/host networking e não permite escolher caminhos arbitrários do host fora do staging temporário.
+- A limpeza do staging é tentada em sucesso, falha de cópia e exceções de transporte; falhas de cleanup são reportadas em vez de escondidas.
+
 ## [6.0.0-alpha16] - 2026-12-09
 
 ### Universal Agent Platform alpha 16

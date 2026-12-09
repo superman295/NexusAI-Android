@@ -1,3 +1,12 @@
+## 2026-12-09 — NEXUS 6.0.0-alpha17 validation candidate
+
+- Implementada transferência real de arquivos individuais entre telefone e containers Docker gerenciáveis: destino `container://nexus-nome/caminho/absoluto`, staging SCP em `/tmp` no servidor confiável e `docker cp` verificado por label.
+- Upload/download limpam ou tentam limpar o staging remoto em sucesso, falha de cópia e exceções de transporte; erros de cleanup são reportados sem esconder incerteza quando SSH cai.
+- A superfície continua sem volumes, flags arbitrárias, modo privilegiado, rede host ou escolha arbitrária de caminho do host fora do staging temporário.
+- Evidência local complementar: semântica `docker cp` validada contra daemon Docker real da VM com upload, leitura dentro do container, download e conteúdo idêntico; isso não valida transporte Android/SSH real.
+- Validação final completa será registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA17.md` após build/instalação.
+- Estado: alpha17 em validação local neste ambiente; não é a versão final completa da plataforma 6.0.
+
 ## 2026-12-09 — NEXUS 6.0.0-alpha16 validation candidate
 
 - Implementado runtime Docker controlado sobre servidores SSH confiáveis já configurados: `docker:<server-id>` aparece no registry como `CONTAINER`, nunca como shell automático, e aceita somente operações reais `status/images/ps/run/start/logs/stop/remove`.

@@ -35,10 +35,10 @@ internal class RuntimeModule(
         ),
         ToolSpec(
             "runtime_transfer",
-            "Transfer a file through a real runtime: local copy through Termux or SCP through a configured SSH server. Does not simulate cloud storage.",
+            "Transfer a file through a real runtime: local copy through Termux, SCP through a configured SSH server, or SCP staging plus verified docker cp through a Docker runtime. Docker targets must use container://nexus-name/absolute/path. Does not simulate cloud storage.",
             schema(required = listOf("local_path", "remote_path", "upload", "runtime_id"), props = mapOf(
                 "local_path" to prop("string", "Local path."),
-                "remote_path" to prop("string", "Remote/target path."),
+                "remote_path" to prop("string", "Remote/target path; for docker:<server-id> use container://nexus-name/absolute/path."),
                 "upload" to prop("boolean", "true uploads local to remote; false downloads."),
                 "runtime_id" to prop("string", "Runtime id from runtime_list."),
                 "timeout_ms" to prop("integer", "Timeout in milliseconds."),
