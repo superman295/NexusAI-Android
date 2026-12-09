@@ -29,6 +29,8 @@ class PtTranslationsTest {
             Lang.portuguese = true
             Lang.korean = false
             assertEquals("Central avançada", tr("Advanced Hub", "허브", "Central avançada"))
+            assertEquals("Informal", tr("Casual", "반말", "Informal"))
+            assertEquals("Automático · ", tr("Auto · ", "자동 · ", "Automático · "))
         } finally {
             Lang.portuguese = oldPt
             Lang.korean = oldKo

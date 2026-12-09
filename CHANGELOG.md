@@ -1,5 +1,15 @@
 # Changelog — NEXUS AI
 
+## [6.0.0-alpha15] - 2026-12-09
+
+### Interface simplificada e revisão pt-BR
+
+- A Central NEXUS passa a abrir em modo simples orientado a objetivos: as ações comuns continuam visíveis com explicações claras, enquanto o diretório técnico completo fica recolhido atrás de `Ver todas as ferramentas e áreas avançadas`.
+- A busca da Central continua encontrando ferramentas avançadas mesmo quando o diretório completo está recolhido.
+- Rótulos em português foram tornados mais claros (`Painel de trabalho`, `Estúdio criativo`, `Automações em etapas`, `Ferramentas e habilidades`) e textos guiados de projetos/agentes enviados ao chat agora têm versão pt-BR.
+- Corrigidos textos visíveis restantes de alto tráfego, incluindo `Informal`, `Automático ·`, contagem de tokens por entrada/saída, datas `Desde`, `Depende da tela` e `Porta`.
+- Nenhuma credencial ou comportamento de execução sensível foi alterado; esta alpha é principalmente interface/localização.
+
 ## [6.0.0-alpha14] - 2026-12-09
 
 ### Universal Agent Platform alpha 14

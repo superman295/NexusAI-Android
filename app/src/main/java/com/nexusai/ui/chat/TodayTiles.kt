@@ -182,7 +182,7 @@ private fun SpendingTile(t: TodayTile.Spending, modifier: Modifier) {
         }
         t.since?.let { since ->
             val d = java.time.Instant.ofEpochMilli(since).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
-            Text(tr("Since %d/%d".format(d.monthValue, d.dayOfMonth), "%d월 %d일부터".format(d.monthValue, d.dayOfMonth)), fontSize = 12.sp, color = c.textSub)
+            Text(tr("Since %d/%d".format(d.monthValue, d.dayOfMonth), "%d월 %d일부터".format(d.monthValue, d.dayOfMonth), "Desde %02d/%02d".format(d.dayOfMonth, d.monthValue)), fontSize = 12.sp, color = c.textSub)
         }
         if (t.refunds > 0) Text(tr("Refunds ${Money.format(t.refunds, t.currency)}", "환불 ${Money.format(t.refunds, t.currency)}", "Reembolsos ${Money.format(t.refunds, t.currency)}"), fontSize = 12.sp, color = c.textSub)
         if (t.pending > 0) Text(tr("Sorting ${t.pending}", "${t.pending}개 정리 중", "Separando ${t.pending}"), fontSize = 12.sp, color = c.textSub)

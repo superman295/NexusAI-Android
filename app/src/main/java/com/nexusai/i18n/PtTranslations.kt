@@ -975,7 +975,7 @@ object PtTranslations {
         "Agent Expert" to "Agente Expert",
         "Persistent" to "Persistente",
         "Search chats" to "Buscar conversas",
-        "NEXUS Workspace" to "Workspace NEXUS",
+        "NEXUS Workspace" to "Painel de trabalho NEXUS",
         "Ask a question, start a project or set up an automation." to "Faça uma pergunta, inicie um projeto ou configure uma automação.",
         "Tools and integrations" to "Ferramentas e integrações",
         "Suggestions" to "Sugestões",

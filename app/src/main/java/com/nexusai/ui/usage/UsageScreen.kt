@@ -97,7 +97,7 @@ object UsageText {
         val input = days.sumOf { it.inputTokens }
         val output = days.sumOf { it.outputTokens }
         if (input == 0 && output == 0) return null
-        return tr("%,d tokens in, %,d out".format(input, output), "입력 %,d · 출력 %,d 토큰".format(input, output))
+        return tr("%,d tokens in, %,d out".format(input, output), "입력 %,d · 출력 %,d 토큰".format(input, output), "%,d tokens de entrada, %,d de saída".format(input, output))
     }
 }
 

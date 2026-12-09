@@ -1,3 +1,11 @@
+## 2026-12-09 — NEXUS 6.0.0-alpha15 validation candidate
+
+- Implementada abertura da Central em modo simples: diretório técnico completo recolhido por padrão, ações comuns objetivas visíveis e busca ainda capaz de revelar áreas avançadas.
+- Melhorados rótulos/descrições pt-BR de áreas técnicas e traduzidos prompts guiados de projetos/agentes exibidos no chat.
+- Corrigidos resíduos visíveis de alto tráfego (`Informal`, `Automático ·`, `Depende da tela`, `Porta`, contagem de tokens e datas), com teste de regressão de localização focado passando.
+- Validação final completa registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA15.md`: 1.597 testes/flavor, 0 falhas/erros, lint/build/assinatura/zipalign aprovados e atualização alpha14→alpha15 preservada no emulador.
+- Estado: alpha15 validada localmente neste ambiente; não é a versão final completa da plataforma 6.0.
+
 ## 2026-12-09 — NEXUS 6.0.0-alpha14 validation candidate
 
 - Implementado cliente oficial Devin Cloud API v3 e superfície de ferramentas `devin_cloud_*` com confirmações, listagem real de repositórios para seleção, redaction de segredos, controle opcional de memória externa/`resumable` e limite de ACU inteiro.

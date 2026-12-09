@@ -96,19 +96,19 @@ private enum class HubTab(val en: String, val pt: String) {
     CONNECTORS("Google & MCP", "Google e MCP"),
     VOICE("Voice", "Voz"),
     AGENTS("Agents", "Agentes"),
-    WORKSPACE("Workspace", "Workspace"),
+    WORKSPACE("Workspace", "Painel de trabalho"),
     PROJECTS("Projects", "Projetos"),
-    STUDIO("Creative Studio", "Creative Studio"),
+    STUDIO("Creative Studio", "Estúdio criativo"),
     IDE("Files and IDE", "Arquivos e IDE"),
     TERMUX("Local terminal", "Terminal local"),
     REMOTE("Remote terminal", "Terminal remoto"),
     BACKGROUND("Background jobs", "Tarefas em segundo plano"),
     ROUTINES("Scheduled routines", "Rotinas agendadas"),
-    WORKFLOWS("Workflow Builder", "Workflow Builder"),
+    WORKFLOWS("Workflow Builder", "Automações em etapas"),
     PERSISTENT("Persistent objectives", "Objetivos persistentes"),
     GITHUB("GitHub", "GitHub"),
     CLOUD("Cloud agents", "Agentes na nuvem"),
-    PLUGINS("Tools and skills", "Ferramentas e skills"),
+    PLUGINS("Tools and skills", "Ferramentas e habilidades"),
     SOCIAL("Social APIs", "APIs sociais"),
     API("Local API", "API local"),
     MEMORY("Memory", "Memória"),
@@ -289,6 +289,7 @@ fun AdvancedHubScreen(
 
 @Composable
 private fun HubDirectory(query: String, onQuery: (String) -> Unit, onOpen: (HubTab) -> Unit, onOpenSettings: () -> Unit) {
+    var showAllAreas by rememberSaveable { mutableStateOf(false) }
     val words = query.searchText().split(Regex("""\s+""")).filter { it.isNotEmpty() }
     val sections = HubSection.entries.mapNotNull { group ->
         val matches = group.tabs.filter { tab ->
@@ -346,12 +347,28 @@ private fun HubDirectory(query: String, onQuery: (String) -> Unit, onOpen: (HubT
                 singleLine = true,
             )
         }
-        if (sections.isEmpty()) {
+        val searching = query.isNotBlank()
+        if (!searching && !showAllAreas) {
+            item {
+                QuickActionCard(
+                    hubTr("Show every tool and advanced area", "Ver todas as ferramentas e áreas avançadas"),
+                    hubTr("Open the complete technical directory only when you need a specific integration, runtime, API or advanced control.", "Abra o diretório técnico completo somente quando precisar de uma integração, runtime, API ou controle avançado específico."),
+                ) { showAllAreas = true }
+            }
+        }
+        if ((searching || showAllAreas) && sections.isEmpty()) {
             item {
                 Text(hubTr("No tools match this search.", "Nenhuma ferramenta encontrada."), style = MaterialTheme.typography.bodyMedium)
             }
         }
-        sections.forEach { (group, matches) ->
+        if (!searching && showAllAreas) {
+            item {
+                TextButton(onClick = { showAllAreas = false }, modifier = Modifier.fillMaxWidth()) {
+                    Text(hubTr("Hide advanced areas", "Ocultar áreas avançadas"))
+                }
+            }
+        }
+        if (searching || showAllAreas) sections.forEach { (group, matches) ->
             item(key = group.name) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(group.label(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -691,7 +708,7 @@ private fun StatusTab() {
         item {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(hubTr("Agentic plan · execute · review", "Plano agentico · executar · revisar"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(hubTr("Agentic plan · execute · review", "Plano agêntico · executar · revisar"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     val plan = agenticPlan
                     if (plan == null) {
                         Text(hubTr("No structured plan is active. When a task is complex, the agent creates a durable objective, criteria, steps, evidence and review here.", "Nenhum plano estruturado ativo. Em tarefas complexas, o agente cria objetivo, critérios, etapas, evidências e revisão duráveis aqui."), style = MaterialTheme.typography.bodySmall)
@@ -870,7 +887,7 @@ private fun WorkspaceTab(onRunPromptInChat: (String) -> Unit) {
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = {
-                            onRunPromptInChat("Use workspace_resume_context for project_id ${project.id}, review the evidence, then continue the highest-priority unfinished task. Do not claim completion without validation.")
+                            onRunPromptInChat(hubTr("Use workspace_resume_context for project_id ${project.id}, review the evidence, then continue the highest-priority unfinished task. Do not claim completion without validation.", "Use workspace_resume_context para project_id ${project.id}, revise as evidências e continue a tarefa pendente de maior prioridade. Não declare conclusão sem validação."))
                         }) { Text(hubTr("Resume in chat", "Retomar no chat"), style = MaterialTheme.typography.labelSmall) }
                         OutlinedButton(onClick = {
                             scope.launch {
@@ -898,10 +915,10 @@ private fun AgentsTab(onRunPromptInChat: (String) -> Unit) {
                     Text(hubTr("Use a team only for complex work. The default structured pipeline makes the planner organize first, the executor wait for that plan and implement only exact approved files when write scope is granted, and the auditor independently review the resulting evidence. The consolidation tool aggregates team reports without pretending automatic consensus; an optional team token budget can cancel remaining members when provider-reported usage reaches the limit, best-effort around in-flight calls. Planner/auditor stay read-only; executor writes are confirmed, backed up, locked and audited, while shell/secrets/device control remain unavailable. The main NEXUS agent verifies results and asks before sensitive actions. You can disable all multi-agent collaboration in the chat feature panel.", "Use uma equipe apenas para trabalho complexo. O pipeline estruturado padrão faz o planejador organizar primeiro, o executor aguardar esse plano e implementar somente arquivos exatos aprovados quando recebe escopo de escrita, e o auditor revisar as evidências resultantes independentemente. A ferramenta de consolidação agrega relatórios por equipe sem fingir consenso automático; um orçamento opcional de tokens da equipe pode cancelar membros restantes quando o uso reportado pelo provedor atinge o limite, com cancelamento de melhor esforço em chamadas em andamento. Planejador/auditor continuam somente leitura; escritas do executor são confirmadas, copiadas em backup, protegidas por locks e auditadas, enquanto shell/segredos/controle do dispositivo permanecem indisponíveis. O agente principal do NEXUS verifica resultados e pede confirmação antes de ações sensíveis. Você pode desativar toda a colaboração multiagente no painel de recursos do chat."), style = MaterialTheme.typography.bodySmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = {
-                            onRunPromptInChat("Use subagent_delegate_team for this objective, wait for planner/executor/auditor evidence with subagent_team_result/subagent_result, consolidate conflicts explicitly, and verify through the main agent. If implementation requires file edits, identify exact files first and pass only those files in executor_write_paths. Objective: continue the highest-priority unfinished project task safely.")
+                            onRunPromptInChat(hubTr("Use subagent_delegate_team for this objective, wait for planner/executor/auditor evidence with subagent_team_result/subagent_result, consolidate conflicts explicitly, and verify through the main agent. If implementation requires file edits, identify exact files first and pass only those files in executor_write_paths. Objective: continue the highest-priority unfinished project task safely.", "Use subagent_delegate_team para este objetivo, aguarde evidências de planner/executor/auditor com subagent_team_result/subagent_result, consolide conflitos explicitamente e verifique pelo agente principal. Se a implementação exigir edição de arquivos, identifique primeiro os arquivos exatos e passe somente eles em executor_write_paths. Objetivo: continuar com segurança a tarefa pendente de maior prioridade do projeto."))
                         }) { Text(hubTr("Delegate team", "Delegar equipe")) }
                         OutlinedButton(onClick = {
-                            onRunPromptInChat("Use subagent_list, inspect active agents, cancel duplicates or stale work when appropriate, and report the real state in Portuguese.")
+                            onRunPromptInChat(hubTr("Use subagent_list, inspect active agents, cancel duplicates or stale work when appropriate, and report the real state in Portuguese.", "Use subagent_list, inspecione agentes ativos, cancele duplicatas ou trabalho obsoleto quando apropriado e relate o estado real em português."))
                         }) { Text(hubTr("Review agents", "Revisar agentes")) }
                     }
                 }
@@ -992,18 +1009,18 @@ private fun ProjectsTab(onRunPromptInChat: (String) -> Unit) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = {
-                                onRunPromptInChat("Use nexus_code_open for project_id ${p.id}, inspect the indexed evidence, then summarize structure, dependencies and the safest next coding step in Portuguese.")
+                                onRunPromptInChat(hubTr("Use nexus_code_open for project_id ${p.id}, inspect the indexed evidence, then summarize structure, dependencies and the safest next coding step in Portuguese.", "Use nexus_code_open para project_id ${p.id}, inspecione as evidências indexadas e resuma estrutura, dependências e a próxima etapa de código mais segura em português."))
                             }) { Text(hubTr("NEXUS Code", "NEXUS Code")) }
                             OutlinedButton(onClick = {
-                                onRunPromptInChat("Use nexus_code_status and nexus_code_diff for project_id ${p.id}; report the real plan, changes and missing validation in Portuguese.")
+                                onRunPromptInChat(hubTr("Use nexus_code_status and nexus_code_diff for project_id ${p.id}; report the real plan, changes and missing validation in Portuguese.", "Use nexus_code_status e nexus_code_diff para project_id ${p.id}; relate plano real, mudanças e validação que falta em português."))
                             }) { Text(hubTr("Status + diff", "Status + diff")) }
                             OutlinedButton(onClick = {
-                                onRunPromptInChat("Use nexus_code_verify kind=test for project_id ${p.id}; if no test command exists, diagnose honestly and do not invent success. Report evidence in Portuguese.")
+                                onRunPromptInChat(hubTr("Use nexus_code_verify kind=test for project_id ${p.id}; if no test command exists, diagnose honestly and do not invent success. Report evidence in Portuguese.", "Use nexus_code_verify kind=test para project_id ${p.id}; se não houver comando de teste, diagnostique com honestidade e não invente sucesso. Relate evidências em português."))
                             }) { Text(hubTr("Test", "Testar")) }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = {
-                                onRunPromptInChat("Use nexus_code_verify kind=build for project_id ${p.id}; record the real exit code and fix only evidence-backed failures.")
+                                onRunPromptInChat(hubTr("Use nexus_code_verify kind=build for project_id ${p.id}; record the real exit code and fix only evidence-backed failures.", "Use nexus_code_verify kind=build para project_id ${p.id}; registre o código de saída real e corrija somente falhas comprovadas por evidências."))
                             }) { Text(hubTr("Build", "Compilar")) }
                             TextButton(onClick = { scope.launch { AppGraph.projects.delete(p.id) } }) { Text(hubTr("Remove", "Remover")) }
                         }
@@ -1142,7 +1159,7 @@ private fun BackgroundTab() {
                     OutlinedTextField(value = prompt, onValueChange = { prompt = it }, label = { Text(hubTr("Autonomous task prompt", "Instrução da tarefa autônoma")) }, modifier = Modifier.fillMaxWidth())
                     Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(selected = headless, onClick = { headless = true }, label = { Text(hubTr("HEADLESS (Screen-off OK)", "HEADLESS (funciona com tela apagada)")) })
-                        FilterChip(selected = !headless, onClick = { headless = false }, label = { Text("UI_DEPENDENT") })
+                        FilterChip(selected = !headless, onClick = { headless = false }, label = { Text(hubTr("UI_DEPENDENT", "Depende da tela")) })
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(value = priorityText, onValueChange = { priorityText = it }, label = { Text(hubTr("Priority", "Prioridade")) }, modifier = Modifier.weight(1f), singleLine = true)
@@ -2041,8 +2058,8 @@ private fun RemoteSshTab() {
                     Text(hubTr("Remote computers over SSH", "Computadores remotos via SSH"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Text(hubTr("Uses OpenSSH inside Termux with BatchMode and strict host-key checking. Passwords are not supported or stored; use a private key in Termux or ssh-agent.", "Usa OpenSSH no Termux com BatchMode e verificação estrita de host. Senhas não são suportadas nem armazenadas; use chave privada no Termux ou ssh-agent."), style = MaterialTheme.typography.bodySmall)
                     OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(hubTr("Server name", "Nome do servidor")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                    OutlinedTextField(value = host, onValueChange = { host = it }, label = { Text("Host/IP") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                    OutlinedTextField(value = port, onValueChange = { port = it.filter(Char::isDigit) }, label = { Text("Port") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(value = host, onValueChange = { host = it }, label = { Text(hubTr("Host/IP", "Host/IP")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(value = port, onValueChange = { port = it.filter(Char::isDigit) }, label = { Text(hubTr("Port", "Porta")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                     OutlinedTextField(value = username, onValueChange = { username = it }, label = { Text(hubTr("Username", "Usuário")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                     OutlinedTextField(value = keyPath, onValueChange = { keyPath = it }, label = { Text(hubTr("Private key path in Termux (optional)", "Caminho da chave privada no Termux (opcional)")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                     OutlinedTextField(value = workDir, onValueChange = { workDir = it }, label = { Text(hubTr("Default remote directory (optional)", "Diretório remoto padrão (opcional)")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)

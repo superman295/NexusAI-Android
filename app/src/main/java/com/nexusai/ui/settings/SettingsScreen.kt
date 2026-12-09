@@ -247,7 +247,7 @@ fun SettingsScreen(
                 // An OpenAI-compatible server has no default to follow: until one is picked there is nothing to show.
                 val modelValue = when {
                     model.isBlank() -> tr("Choose", "골라 주세요")
-                    modelAuto && account.mode != AuthMode.COMPATIBLE -> tr("Auto · ", "자동 · ") + modelDisplayName(model)
+                    modelAuto && account.mode != AuthMode.COMPATIBLE -> tr("Auto · ", "자동 · ", "Automático · ") + modelDisplayName(model)
                     else -> modelDisplayName(model)
                 }
                 ValueRow(tr("Default model", "기본 모델"), modelValue, onClick = onOpenModelSheet, first = true)
@@ -529,7 +529,7 @@ data class MemorySettings(
 fun styleSummary(p: Personalization): String =
     listOfNotNull(
         p.callName.trim().takeIf { it.isNotEmpty() }?.let { "‘$it’" },
-        if (p.polite) tr("Formal", "존댓말") else tr("Casual", "반말"),
+        if (p.polite) tr("Formal", "존댓말") else tr("Casual", "반말", "Informal"),
         p.length.label,
     ).joinToString(" · ")
 
@@ -594,7 +594,7 @@ private fun StyleDialog(initial: Personalization, onSave: (Personalization) -> U
                 Text(tr("Name to call you", "부를 이름"), fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = c.textSub)
                 DialogField(name, { name = it.take(30) }, tr("e.g. Alex", "예: 지민님"), 48.dp, singleLine = true, label = tr("Name to call you", "부를 이름"))
                 Text(tr("Tone", "말투"), fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = c.textSub)
-                Segmented(listOf(true to tr("Formal", "존댓말"), false to tr("Casual", "반말")), polite, { polite = it })
+                Segmented(listOf(true to tr("Formal", "존댓말"), false to tr("Casual", "반말", "Informal")), polite, { polite = it })
                 Text(tr("Answer length", "답 길이"), fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = c.textSub)
                 Segmented(AnswerLength.entries.map { it to it.label }, length, { length = it })
             }

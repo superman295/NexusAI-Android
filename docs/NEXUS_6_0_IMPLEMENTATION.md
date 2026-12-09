@@ -169,6 +169,12 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 | Segundo plano Android | Infraestrutura existente preservada; limitações Doze/OEM continuam. |
 | Não regressão | Suite unitária completa executada nesta branch; resultado final documentado na release/validação. |
 
+## Interface simplificada alpha15
+
+A Central NEXUS abre primeiro em modo simples orientado a objetivos. As ações comuns — diagnosticar, conectar contas, escolher idioma, trabalhar em código, coordenar agentes, abrir configurações e criar automação — continuam visíveis com descrição do resultado. O diretório técnico completo fica recolhido atrás de `Ver todas as ferramentas e áreas avançadas` para reduzir ruído; a busca continua avaliando todas as áreas e revela resultados avançados mesmo sem abrir o diretório manualmente.
+
+Rótulos visíveis em português foram revistos nas áreas principais, e os prompts guiados de projetos/agentes enviados ao chat agora possuem versão pt-BR. Mensagens técnicas dinâmicas, valores de provedores e identificadores de ferramentas permanecem inalterados quando são dados operacionais, não literais fixos de interface.
+
 ## Limitações conhecidas
 
 - OAuth simplificado de OpenAI/Anthropic/Gemini nem sempre existe para API; chaves continuam necessárias quando o provedor exige.
