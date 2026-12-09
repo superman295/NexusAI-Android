@@ -6,21 +6,21 @@ Data: 2026-12-09. Branch: `devin/1765261000-nexus-60-universal-agent`.
 
 | Verificação | Resultado |
 |---|---|
-| `testFullDebugUnitTest` | **1.494 testes, 0 falhas, 0 erros, 1 skipped** |
-| `testLiteDebugUnitTest` | **1.494 testes, 0 falhas, 0 erros, 1 skipped** |
+| `testFullDebugUnitTest` | **1.498 testes, 0 falhas, 0 erros, 1 skipped** |
+| `testLiteDebugUnitTest` | **1.498 testes, 0 falhas, 0 erros, 1 skipped** |
 | `lintLiteRelease` | aprovado |
 | `lintVitalFullRelease` | aprovado durante `assembleFullRelease` |
 | `assembleLiteRelease` | aprovado |
 | `assembleFullRelease` | aprovado |
 | Assinatura release | certificado SHA-256 `a4a61ec5a3e000c8a1abc722cb34c3b904ba7e7fb43fc5c96dc48dc10c379a4a` |
-| Atualização in-place no emulador API 30 | 5.8.0 (`versionCode=20`) → 6.0.0-alpha1 (`versionCode=21`), `firstInstallTime` preservado em `2026-12-03 01:46:26` |
+| Atualização in-place no emulador API 30 | 5.8.0 (`versionCode=20`) → 6.0.0-alpha1 (`versionCode=21`) → build final revisada da alpha1, `firstInstallTime` preservado em `2026-12-03 01:46:26` e `lastUpdateTime` atualizado em `2026-12-09 03:55:24` |
 
 ## APKs gerados
 
 | Arquivo | SHA-256 | Tamanho aproximado |
 |---|---|---:|
-| `NexusAI-6.0.0-alpha1.apk` | `27cd1565eeb8a098ca4e3fcec32b31593cd3b47fef5b54b22aad123c6b4515b9` | 6,3 MB |
-| `NexusAI-6.0.0-alpha1-full.apk` | `895e8cdcadaba21092c40a9c716a7d4c23cf584e2cd8fecf133f5cfb1126d854` | 19 MB |
+| `NexusAI-6.0.0-alpha1.apk` | `b20d30181857f61afc6e32bd68e3d70f5cd9218a65f3dd815d4f49b5793f5f2e` | 6,3 MB |
+| `NexusAI-6.0.0-alpha1-full.apk` | `6d3c6d84a6a19547eaaf02855ee1202df749b56afc2d540d705e0785613ae41d` | 19 MB |
 
 ## Cobertura funcional desta validação
 
@@ -28,8 +28,8 @@ Data: 2026-12-09. Branch: `devin/1765261000-nexus-60-universal-agent`.
 - Gateway universal/capacidades e descoberta OpenRouter por MockWebServer.
 - GitHub Device Flow por MockWebServer; não houve conta GitHub real nesta validação.
 - Doctor/renderização/severidade por testes unitários.
-- Registro universal de ferramentas, timeout central e skill auto-select por testes unitários/integração de compilação.
-- Runtime universal por testes de seleção; comandos reais dependem de Termux/SSH no dispositivo.
+- Registro universal de ferramentas, timeout central seletivo e skill auto-select por testes unitários/integração de compilação.
+- Runtime universal por testes de seleção; cancelamento da ponte HTTP Termux validado por MockWebServer; comandos reais dependem de Termux/SSH no dispositivo.
 - Troca dinâmica de provedor por teste unitário; validação live depende de múltiplos provedores configurados.
 - Bridge desktop somente protocolo HMAC testado; não existe desktop fictício.
 

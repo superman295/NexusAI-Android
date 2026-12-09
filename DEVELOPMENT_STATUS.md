@@ -6,6 +6,7 @@
 - Implementado catálogo universal de ferramentas com risco/ambiente/timeout/política, seleção automática de skills e runtime real Android/Termux/SSH.
 - Implementados papéis multiagentes distintos planner/executor/auditor com modelos configuráveis e protocolo autenticado de futuro device bridge.
 - Documentação técnica e limitações: `docs/NEXUS_6_0_IMPLEMENTATION.md`.
+- Endurecimento pós-revisão: ativação segura de presets compatíveis, handoff isolado por conversa, cancelamento real de processos Termux via ponte HTTP, cache de modelo sensível a endpoint/credencial/fallback e rollback de delegação multiagente.
 - Estado honesto: etapa alfa de infraestrutura; validação live depende de credenciais reais no aparelho.
 
 ## 2026-12-08 — NEXUS 5.8.0 Intelligence & Automation Evolution
