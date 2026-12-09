@@ -52,17 +52,18 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - Nova abstração `UniversalRuntime` com capacidades reais: Android sandbox, Termux local e servidores SSH configurados.
 - Android não é fingido como shell; ele reporta `canShell=false`.
 - Termux executa via ponte real. SSH executa via OpenSSH no Termux e SCP para transferência.
-- Seleção automática: trabalho normal prefere Termux; trabalho pesado/longo ou `preferRemote` prefere SSH configurado. GitHub Actions agora também aparece como runtime oficial para listar workflows/runs, disparar workflow_dispatch com inputs JSON validados e branch padrão real, consultar jobs/logs/artifacts e solicitar cancelamento de run; ele não é tratado como shell arbitrário nem escolhido automaticamente para comandos genéricos.
+- Seleção automática: trabalho normal prefere Termux; trabalho pesado/longo ou `preferRemote` prefere SSH configurado. GitHub Actions agora também aparece como runtime oficial para listar workflows/runs, disparar workflow_dispatch com inputs JSON validados e branch padrão real, correlacionar a execução criada após o dispatch, aguardar conclusão/timeout, consultar jobs/logs/artifacts e solicitar cancelamento de run; ele não é tratado como shell arbitrário nem escolhido automaticamente para comandos genéricos.
 - Ferramentas `runtime_list`, `runtime_exec` e `runtime_transfer` exigem confirmação para execução/transferência; comandos destrutivos usam categoria DELETE sempre confirmada e runtimes GitHub/Termux/SSH respeitam os grupos de recursos desativados no painel do chat.
 - A aba Termux mostra capacidades/limitações dos runtimes reais.
 
 ### Multiagentes supervisionados
 
 - Subagentes agora podem usar um modo de provedor configurado diferente do modelo supervisor (`model_mode`), sem copiar credenciais.
-- `SubagentOrchestrator` cria papéis distintos planner/executor/auditor com escopo não sobreposto.
+- `SubagentOrchestrator` cria papéis distintos planner/executor/auditor com escopo não sobreposto, agora com limite real de até 3 subagentes ativos/paralelos e instruções de papel injetadas no prompt.
 - Tarefas ativas duplicadas são rejeitadas.
 - Ferramenta `subagent_delegate_team` cria equipe supervisionada com confirmação de custo.
-- Limite honesto: subagentes continuam read-only/headless; o agente principal executa writes/comandos. Não foi fingido executor autônomo com efeitos externos.
+- Executor/coder pode receber `write_paths`/`executor_write_paths` com no máximo 8 arquivos exatos aprovados pelo usuário. Planner/auditor continuam somente leitura. As escritas do executor são exclusivamente de arquivos, limitadas a 12 operações, confinadas às raízes autorizadas, com backup, locks semânticos e auditoria; shell, segredos, mensagens e controle do dispositivo continuam indisponíveis.
+- Limite honesto: o executor não executa shell/builds nem recebe escopo amplo de diretórios; o agente principal continua responsável por verificação, comandos e efeitos externos mais sensíveis.
 
 ### Preparação multiplataforma
 
@@ -95,7 +96,7 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - A Central NEXUS agora abre com ações guiadas (“comece por aqui”) que explicam o resultado de cada área: diagnóstico, conexões, projeto de código, equipe de agentes e automação.
 - A seleção de idioma ficou visível na página inicial da Central, além das Configurações, e aplica Português imediatamente.
 - As seções foram reorganizadas para áreas compreensíveis: começar/diagnosticar, conexões, agentes/voz, projetos/arquivos, terminal/execução, tarefas/automação, ferramentas/criação e memória/segurança.
-- Nova área “Agentes” mostra status real dos subagentes, tokens, erros, cancelamento e delegação planner/executor/auditor sem fingir que subagentes executam escritas.
+- Nova área “Agentes” mostra status real dos subagentes, tokens, erros, cancelamento e delegação planner/executor/auditor com escopo explícito de escrita quando aprovado.
 - O catálogo offline pt-BR foi ampliado e dezenas de textos dinâmicos legados receberam tradução explícita no chat, cartões, memória, rotinas, conectores, configurações, permissões e fluxos de confirmação. Nomes próprios, IDs de modelos, endereços, comandos e mensagens técnicas retornadas por provedores permanecem no formato original por segurança/precisão.
 
 ## Testes adicionados/alterados nesta etapa
@@ -111,6 +112,8 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - `DynamicModelClientTest`
 - `SubagentOrchestratorTest`
 - `SubagentCenterTest`
+- `SubagentWriteExecutorTest`
+- `SubagentModuleWriteTest`
 - `DeviceBridgeProtocolTest`
 - `NexusCodeModuleTest`
 - `SemanticFileLockStoreTest`
@@ -145,7 +148,7 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - A validação Bedrock padrão agora exige UUIDs válidos, versões de três inteiros e campos de módulo, mas ainda não substitui testes dentro do Minecraft/LeviLauncher.
 - Devin/cloud agents/containers externos não foram integrados porque não há API/credencial configurada no aplicativo.
 - Desktop/Windows/Linux não existe ainda; só há protocolo e separação inicial.
-- Subagentes executor/auditor não executam writes independentes; isso evita efeitos externos não supervisionados e conflitos de arquivos.
+- Subagentes não executam shell/comandos independentes e não recebem escopo amplo de diretório; escritas de executor são limitadas a arquivos exatos aprovados e a verificação/build continua supervisionada pelo agente principal.
 - A tradução pt-BR da navegação principal foi preservada/ampliada, mas mensagens dinâmicas/técnicas de provedores ainda podem aparecer em inglês.
 - Creative Studio, integrações sociais e escritório virtual não foram expandidos nesta etapa; o núcleo teve prioridade conforme o roadmap.
 

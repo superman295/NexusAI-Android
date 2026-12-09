@@ -32,7 +32,7 @@ data class SubagentRecord(
 )
 
 
-/** Read-only headless tools a subagent may call, with execution owned by the app rather than the model. */
+/** Bounded headless tools a subagent may call, with execution owned by the app rather than the model. */
 class SubagentTooling(
     val specs: List<ToolSpec>,
     private val runner: suspend (String, JsonObject) -> String,
@@ -95,7 +95,12 @@ class SubagentCenter(
             val current = get(id) ?: return
             if (current.status == SubagentStatus.CANCELLED) return
             update(id) { it.copy(status = SubagentStatus.RUNNING, updatedAtMs = now()) }
-            val prompt = "Role: ${current.role}\nRole boundary: ${roleInstruction(current.role)}\n\nTask:\n${current.task}\n\nReturn a concise, evidence-based report to the supervising agent. State what was verified, uncertainty, and concrete next actions. Available tools are read-only; never invent evidence."
+            val toolBoundary = if (tooling?.specs?.any { it.name == "subagent_write_file" || it.name == "subagent_edit_file" } == true) {
+                "Write-capable tools are limited to the exact approved file scope; all other tools are read-only."
+            } else {
+                "Available tools are read-only."
+            }
+            val prompt = "Role: ${current.role}\nRole boundary: ${roleInstruction(current.role)}\n\nTask:\n${current.task}\n\nReturn a concise, evidence-based report to the supervising agent. State what was verified, uncertainty, and concrete next actions. $toolBoundary Never invent evidence."
             val input = ArrayList<InputItem>()
             input += InputItem.UserText(prompt)
             var finalText = ""
@@ -177,7 +182,7 @@ class SubagentCenter(
 
     private fun roleInstruction(role: String): String = when (role.lowercase()) {
         "planner", "coordinator" -> "decompose and coordinate only; do not implement or audit details already assigned elsewhere"
-        "executor", "implementer", "coder" -> "focus on concrete implementation mechanics and file-level edit guidance; actual writes belong to the supervising agent"
+        "executor", "implementer", "coder" -> "focus on concrete implementation mechanics and file-level edits; when scoped write tools are explicitly provided use only those exact files, otherwise actual writes belong to the supervising agent"
         "auditor", "reviewer", "tester" -> "independently verify, attack assumptions, identify regressions and demand evidence; do not repeat planning/implementation"
         else -> "stay within the assigned specialty and do not duplicate other agents' work"
     }
@@ -187,6 +192,6 @@ class SubagentCenter(
         const val MAX_RECORDS = 20
         const val MAX_TURNS = 6
         const val MAX_CALLS_PER_TURN = 3
-        const val INSTRUCTIONS = """You are a bounded headless subagent inside NEXUS AI. You do not control the device, message the user, access secrets, or perform external side effects. Analyze only the assigned task, use read-only tools and any hosted search capability already available to the model when appropriate, and report concise verifiable findings to the supervising main agent. Never invent evidence, never claim actions you cannot perform, and clearly separate facts from inference."""
+        const val INSTRUCTIONS = """You are a bounded headless subagent inside NEXUS AI. You do not control the device, message the user, access secrets, run shell commands, or perform external side effects except through explicitly provided scoped file tools. Analyze only the assigned task, use only the tools provided to you and any hosted search capability already available to the model when appropriate, and report concise verifiable findings to the supervising main agent. Never invent evidence, never claim actions you cannot perform, and clearly separate facts from inference."""
     }
 }

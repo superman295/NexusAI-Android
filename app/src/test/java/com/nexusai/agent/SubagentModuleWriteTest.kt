@@ -1,0 +1,158 @@
+package com.nexusai.agent
+
+import com.nexusai.app.SubagentCenter
+import com.nexusai.app.SubagentWriteExecutor
+import com.nexusai.files.AdvancedFileTools
+import com.nexusai.model.InputItem
+import com.nexusai.model.ModelClient
+import com.nexusai.model.ModelTurn
+import com.nexusai.model.ToolSpec
+import com.nexusai.model.Usage
+import com.nexusai.projects.SemanticFileLockStore
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+class SubagentModuleWriteTest {
+    @get:Rule val tmp = TemporaryFolder()
+
+    private val context = object : ToolContext {
+        override val screen = null
+        override val ownerToken = "test-run"
+        override suspend fun settled(head: String, afterTool: String?, launched: String?) = ToolResult(head, null, null, null)
+    }
+
+    private fun writeExecutor(root: File) = SubagentWriteExecutor(
+        AdvancedFileTools(root),
+        SemanticFileLockStore(File(root, "locks.json")),
+    )
+
+    @Test
+    fun executorSubagentCanWriteOnlyApprovedExactFile() = runTest {
+        val root = tmp.newFolder("project")
+        val target = File(root, "approved.txt")
+        val outside = File(root, "outside.txt")
+        val client = object : ModelClient {
+            var calls = 0
+            override suspend fun next(instructions: String, input: List<InputItem>, tools: List<ToolSpec>, onTextDelta: (String) -> Unit): ModelTurn {
+                calls++
+                if (calls == 1) {
+                    assertTrue(tools.any { it.name == SubagentModule.WRITE_FILE })
+                    val args = buildJsonObject {
+                        put("path", outside.absolutePath)
+                        put("content", "bad")
+                    }.toString()
+                    return ModelTurn(null, listOf(InputItem.FunctionCall("c1", SubagentModule.WRITE_FILE, args)), Usage(1, 1))
+                }
+                if (calls == 2) {
+                    assertTrue(input.filterIsInstance<InputItem.FunctionOutput>().single().output.contains("outside the approved executor write scope"))
+                    val args = buildJsonObject {
+                        put("path", target.absolutePath)
+                        put("content", "approved content")
+                    }.toString()
+                    return ModelTurn(null, listOf(InputItem.FunctionCall("c2", SubagentModule.WRITE_FILE, args)), Usage(1, 1))
+                }
+                assertTrue(input.filterIsInstance<InputItem.FunctionOutput>().last().output.contains("wrote"))
+                return ModelTurn("done", emptyList(), Usage(1, 1))
+            }
+        }
+        val center = SubagentCenter(backgroundScope)
+        val gate = FakeUserGate()
+        val module = SubagentModule(center, client, gate, writeExecutor = writeExecutor(root))
+        val start = module.run(SubagentModule.START, buildJsonObject {
+            put("role", "executor")
+            put("task", "write the approved file")
+            put("write_paths", target.absolutePath)
+        }, context)
+        assertFalse(start.output.startsWith("ERROR"))
+        repeat(100) {
+            if (center.list().firstOrNull()?.result?.contains("done") == true) return@repeat
+            delay(5)
+        }
+        assertEquals("approved content", target.readText())
+        assertFalse(outside.exists())
+        assertEquals(1, gate.confirms.size)
+        assertTrue(gate.confirms.single().second.contains(target.canonicalPath))
+        assertTrue(center.list().single().result.contains("done"))
+    }
+
+    @Test
+    fun writeScopeRequiresExecutorRoleAndExactFiles() = runTest {
+        val root = tmp.newFolder("project")
+        val target = File(root, "a.txt")
+        val client = object : ModelClient {
+            override suspend fun next(instructions: String, input: List<InputItem>, tools: List<ToolSpec>, onTextDelta: (String) -> Unit) =
+                ModelTurn("never", emptyList(), Usage(1, 1))
+        }
+        val gate = FakeUserGate()
+        val module = SubagentModule(SubagentCenter(backgroundScope), client, gate, writeExecutor = writeExecutor(root))
+        val wrongRole = module.run(SubagentModule.START, buildJsonObject {
+            put("role", "researcher")
+            put("task", "write")
+            put("write_paths", target.absolutePath)
+        }, context)
+        assertTrue(wrongRole.output.contains("executor/coder/implementer"))
+        val directory = module.run(SubagentModule.START, buildJsonObject {
+            put("role", "executor")
+            put("task", "write")
+            put("write_paths", root.absolutePath)
+        }, context)
+        assertTrue(directory.output.contains("exact files"))
+        assertTrue(gate.confirms.isEmpty())
+    }
+    @Test
+    fun teamGrantGivesWriteToolsOnlyToExecutor() = runTest {
+        val root = tmp.newFolder("team-project")
+        val target = File(root, "approved.txt")
+        val sawPlannerReadOnly = java.util.concurrent.atomic.AtomicBoolean(false)
+        val sawExecutorWrite = java.util.concurrent.atomic.AtomicBoolean(false)
+        val sawAuditorReadOnly = java.util.concurrent.atomic.AtomicBoolean(false)
+        val client = object : ModelClient {
+            override suspend fun next(instructions: String, input: List<InputItem>, tools: List<ToolSpec>, onTextDelta: (String) -> Unit): ModelTurn {
+                val prompt = input.filterIsInstance<InputItem.UserText>().first().text
+                val hasWrite = tools.any { it.name == SubagentModule.WRITE_FILE }
+                when {
+                    prompt.contains("Role: planner") -> {
+                        if (!hasWrite) sawPlannerReadOnly.set(true)
+                        return ModelTurn("plan done", emptyList(), Usage(1, 1))
+                    }
+                    prompt.contains("Role: executor") -> {
+                        if (hasWrite) sawExecutorWrite.set(true)
+                        return ModelTurn("executor done", emptyList(), Usage(1, 1))
+                    }
+                    prompt.contains("Role: auditor") -> {
+                        if (!hasWrite) sawAuditorReadOnly.set(true)
+                        return ModelTurn("audit done", emptyList(), Usage(1, 1))
+                    }
+                    else -> return ModelTurn("unknown", emptyList(), Usage(1, 1))
+                }
+            }
+        }
+        val center = SubagentCenter(backgroundScope)
+        val gate = FakeUserGate()
+        val module = SubagentModule(center, client, gate, writeExecutor = writeExecutor(root))
+        val result = module.run(SubagentModule.DELEGATE_TEAM, buildJsonObject {
+            put("objective", "implement and audit a scoped change")
+            put("executor_write_paths", target.absolutePath)
+        }, context)
+        assertFalse(result.output.startsWith("ERROR"))
+        repeat(120) {
+            if (center.list().count { it.result.isNotBlank() } == 3) return@repeat
+            kotlinx.coroutines.delay(5)
+        }
+        assertTrue(sawPlannerReadOnly.get())
+        assertTrue(sawExecutorWrite.get())
+        assertTrue(sawAuditorReadOnly.get())
+        assertTrue(gate.confirms.single().second.contains(target.canonicalPath))
+        assertTrue(center.list().single { it.role == "executor" }.task.contains("Scoped write access"))
+    }
+
+}

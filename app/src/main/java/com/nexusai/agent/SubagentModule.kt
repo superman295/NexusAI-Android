@@ -3,42 +3,50 @@ package com.nexusai.agent
 import com.nexusai.app.SubagentCenter
 import com.nexusai.app.SubagentStatus
 import com.nexusai.app.SubagentTooling
+import com.nexusai.app.SubagentWriteExecutor
+import com.nexusai.app.SubagentWriteRequest
 import com.nexusai.model.ModelClient
 import com.nexusai.model.ToolSpec
+import com.nexusai.projects.SemanticFileLockStore
 import com.nexusai.risk.RiskCategory
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import java.io.File
+import java.util.UUID
 
-/** Model-facing controls for bounded supervised headless subagents using the same authenticated model connection. */
+/** Model-facing controls for bounded supervised headless subagents using configured provider connections. */
 internal class SubagentModule(
     private val center: SubagentCenter,
     private val model: ModelClient,
     private val gate: UserGate,
     private val tooling: SubagentTooling? = null,
     private val modelFactory: (suspend (String) -> Pair<com.nexusai.model.ModelClient, String>?)? = null,
+    private val writeExecutor: SubagentWriteExecutor? = null,
 ) : ToolModule {
     override val specs: List<ToolSpec> = listOf(
         ToolSpec(
             START,
-            "Start a bounded headless supervised subagent using the same authenticated provider/model connection. Use for parallel research, analysis, code review, comparison or planning. It cannot control the device, use secrets or perform side effects, but may use bounded read-only headless tools; you remain responsible for decisions and actions.",
+            "Start a bounded headless supervised subagent using the same or another configured provider/model connection. Use for parallel research, analysis, code review, comparison or planning. By default it has only bounded read-only tools and no side effects. If write_paths is supplied, an executor/coder may write only those exact approved files with backups/locks; it still cannot use shell, secrets, messaging or device control.",
             obj(
                 "role" to str("Short role, e.g. researcher, reviewer, coder, comparator."),
                 "task" to str("Self-contained task with needed context, expected evidence and output format."),
                 "model_mode" to str("Optional configured provider mode such as OPENAI, GEMINI or COMPATIBLE; default uses the supervising model connection."),
+                "write_paths" to str("Optional comma-separated exact files an executor/coder may write. Maximum 8 files; never directories or broad roots. User confirmation is required."),
                 required = listOf("role", "task"),
             ),
         ),
         ToolSpec(
             DELEGATE_TEAM,
-            "Delegate a complex objective to distinct planner/executor/auditor supervised subagents (executor analysis remains read-only; the supervising NEXUS agent performs real writes). Prevents duplicate active tasks and may use different configured provider modes.",
+            "Delegate a complex objective to distinct planner/executor/auditor supervised subagents. Planner and auditor remain read-only. Executor may receive exact approved file write scope through executor_write_paths, while destructive commands/shell remain unavailable. Prevents duplicate active tasks and may use different configured provider modes.",
             obj(
                 "objective" to str("Complex objective requiring coordinated analysis."),
-                "include_executor" to prop("boolean", "Include implementation-focused executor analyst; default true."),
+                "include_executor" to prop("boolean", "Include implementation-focused executor; default true."),
                 "planner_model" to str("Optional configured provider mode for planner."),
-                "executor_model" to str("Optional configured provider mode for executor analyst."),
+                "executor_model" to str("Optional configured provider mode for executor."),
                 "auditor_model" to str("Optional configured provider mode for auditor."),
+                "executor_write_paths" to str("Optional comma-separated exact files the executor may write. Maximum 8 files; never directories or broad roots. User confirmation is required."),
                 required = listOf("objective"),
             ),
         ),
@@ -49,22 +57,8 @@ internal class SubagentModule(
 
     override suspend fun run(name: String, args: JsonObject, context: ToolContext): ToolResult = try {
         when (name) {
-            START -> {
-                val role = args.requireStr("role")
-                val task = args.requireStr("task")
-                val requestedMode = args.str("model_mode").orEmpty()
-                val selected = if (requestedMode.isBlank()) null else modelFactory?.invoke(requestedMode.uppercase())
-                if (requestedMode.isNotBlank() && selected == null) return fail("model_mode $requestedMode is not configured or supported")
-                val selectedModel = selected?.first ?: model
-                val modelLabel = selected?.second ?: "supervising model"
-                if (!gate.confirm(RiskCategory.MONEY, "Start a supervised headless subagent using $modelLabel? This consumes tokens/quota from the configured provider account.")) {
-                    ToolResult("DECLINED by user", null, null, null)
-                } else {
-                    val rec = center.start(selectedModel, role, task, tooling, modelLabel)
-                    ok("subagent ${rec.id} ${rec.status.name.lowercase()} (${rec.role}, model=$modelLabel); max ${SubagentCenter.MAX_ACTIVE_TOTAL} active/queued, ${center.activeOrQueued()} now")
-                }
-            }
-            DELEGATE_TEAM -> delegateTeam(args)
+            START -> startSingle(args, context)
+            DELEGATE_TEAM -> delegateTeam(args, context)
             LIST -> ok(render(center.list()))
             RESULT -> {
                 val id = args.requireStr("id")
@@ -84,25 +78,61 @@ internal class SubagentModule(
         fail(e.message ?: e.toString())
     }
 
-    private suspend fun delegateTeam(args: JsonObject): ToolResult {
+    private suspend fun startSingle(args: JsonObject, context: ToolContext): ToolResult {
+        val role = args.requireStr("role")
+        val task = args.requireStr("task")
+        val writeScope = writeScope(args.str("write_paths").orEmpty(), role)
+        val requestedMode = args.str("model_mode").orEmpty()
+        val selected = if (requestedMode.isBlank()) null else modelFactory?.invoke(requestedMode.uppercase())
+        if (requestedMode.isNotBlank() && selected == null) return fail("model_mode $requestedMode is not configured or supported")
+        val selectedModel = selected?.first ?: model
+        val modelLabel = selected?.second ?: "supervising model"
+        val ownerToken = subagentOwner(context)
+        val selectedTooling = if (writeScope.isEmpty()) tooling else scopedWriteTooling(writeScope, ownerToken)
+        val writeNote = writeScopeNote(writeScope)
+        val category = if (writeScope.isEmpty()) RiskCategory.MONEY else RiskCategory.CHANGE
+        if (!gate.confirm(category, "Start a supervised headless subagent using $modelLabel? This consumes tokens/quota from the configured provider account.$writeNote")) {
+            return ToolResult("DECLINED by user", null, null, null)
+        }
+        val effectiveTask = if (writeScope.isEmpty()) task else task + "\n\nScoped write access: you may modify only these exact files through subagent_write_file/subagent_edit_file:\n" + writeScope.joinToString("\n") { "- $it" }
+        val rec = center.start(selectedModel, role, effectiveTask, selectedTooling, modelLabel)
+        return ok("subagent ${rec.id} ${rec.status.name.lowercase()} (${rec.role}, model=$modelLabel); max ${SubagentCenter.MAX_ACTIVE_TOTAL} active/queued, ${center.activeOrQueued()} now" + if (writeScope.isEmpty()) "" else "; scoped file writes enabled=${writeScope.size}")
+    }
+
+    private suspend fun delegateTeam(args: JsonObject, context: ToolContext): ToolResult {
         val objective = args.requireStr("objective")
         val includeExecutor = args.bool("include_executor") ?: true
+        val executorPaths = args.str("executor_write_paths").orEmpty()
+        if (!includeExecutor && executorPaths.isNotBlank()) return fail("executor_write_paths requires include_executor=true")
+        val executorScope = writeScope(executorPaths, if (includeExecutor) "executor" else "")
         val assignments = com.nexusai.app.SubagentOrchestrator.assignments(objective, includeExecutor)
+        val ownerToken = subagentOwner(context)
         val resolved = assignments.map { assignment ->
             val requested = args.str(assignment.role + "_model").orEmpty()
             val selected = if (requested.isBlank()) null else modelFactory?.invoke(requested.uppercase())
             if (requested.isNotBlank() && selected == null) return fail("model mode for ${assignment.role} is not configured or supported: $requested")
-            Triple(assignment, selected?.first ?: model, selected?.second ?: "supervising model")
+            val isWriteExecutor = assignment.role == "executor" && executorScope.isNotEmpty()
+            val effectiveAssignment = if (!isWriteExecutor) assignment else assignment.copy(
+                task = assignment.task + "\n\nScoped write access: you may modify only these exact files through subagent_write_file/subagent_edit_file:\n" + executorScope.joinToString("\n") { "- $it" },
+            )
+            ResolvedAgent(
+                assignment = effectiveAssignment,
+                model = selected?.first ?: model,
+                label = selected?.second ?: "supervising model",
+                tooling = if (isWriteExecutor) scopedWriteTooling(executorScope, ownerToken) else tooling,
+            )
         }
-        val summary = resolved.joinToString("; ") { "${it.first.role}=${it.third}" }
-        if (!gate.confirm(RiskCategory.MONEY, "Start ${resolved.size} supervised subagents ($summary)? This can consume tokens/quota from multiple configured providers.")) return ToolResult("DECLINED by user", null, null, null)
+        val summary = resolved.joinToString("; ") { "${it.assignment.role}=${it.label}" }
+        val writeNote = writeScopeNote(executorScope)
+        val category = if (executorScope.isEmpty()) RiskCategory.MONEY else RiskCategory.CHANGE
+        if (!gate.confirm(category, "Start ${resolved.size} supervised subagents ($summary)? This can consume tokens/quota from multiple configured providers.$writeNote")) return ToolResult("DECLINED by user", null, null, null)
         if (center.activeOrQueued() + resolved.size > com.nexusai.app.SubagentCenter.MAX_ACTIVE_TOTAL) {
             return fail("Not enough subagent slots: ${center.activeOrQueued()} active/queued, ${resolved.size} requested, maximum ${com.nexusai.app.SubagentCenter.MAX_ACTIVE_TOTAL}. Nothing was started.")
         }
         val started = mutableListOf<com.nexusai.app.SubagentRecord>()
         try {
-            resolved.forEach { (assignment, selectedModel, label) ->
-                started += center.start(selectedModel, assignment.role, assignment.task, tooling, label)
+            resolved.forEach { item ->
+                started += center.start(item.model, item.assignment.role, item.assignment.task, item.tooling, item.label)
             }
         } catch (e: Exception) {
             started.forEach { center.cancel(it.id) }
@@ -110,6 +140,80 @@ internal class SubagentModule(
         }
         return ok("delegated team: " + started.joinToString(", ") { "${it.role}=${it.id}(${it.status.name.lowercase()}, ${it.modelLabel})" } + "; use subagent_result for each id")
     }
+
+    private fun writeScope(raw: String, role: String): List<String> {
+        if (raw.isBlank()) return emptyList()
+        if (writeExecutor == null) throw IllegalArgumentException("scoped executor writes are not available in this runtime")
+        val normalizedRole = role.lowercase()
+        require(normalizedRole == "executor" || normalizedRole == "coder" || normalizedRole == "implementer") {
+            "write_paths may only be granted to executor/coder/implementer roles"
+        }
+        val parts = raw.split(',').map { it.trim() }.filter { it.isNotBlank() }
+        require(parts.isNotEmpty() && parts.size <= MAX_WRITE_SCOPE_FILES) { "write_paths must name 1-$MAX_WRITE_SCOPE_FILES exact files" }
+        val result = parts.map { part ->
+            require(part.length <= 500 && part.none { it == '*' || it == '?' || it == '[' || it == ']' || it == '\n' || it == '\r' }) { "write_paths entries must be literal file paths" }
+            val canonical = File(SemanticFileLockStore.externalPath(part)).canonicalFile.path
+            require(canonical.length > 2 && !File(canonical).isDirectory) { "write_paths entries must be exact files, not directories or broad roots: $part" }
+            require(writeExecutor.isPathAuthorized(canonical)) { "write path is outside authorized file roots: $part" }
+            canonical
+        }.distinct()
+        require(result.size == parts.size) { "write_paths contains duplicate files" }
+        return result
+    }
+
+    private fun scopedWriteTooling(scope: List<String>, ownerToken: String): SubagentTooling {
+        val executor = writeExecutor ?: throw IllegalStateException("scoped executor writes are unavailable")
+        val writeSpecs = listOf(
+            ToolSpec(
+                WRITE_FILE,
+                "Replace the complete text content of one exact approved file. Creates a backup. Maximum $MAX_SCOPE_WRITES writes total in this subagent; paths outside the approved scope are rejected.",
+                obj("path" to str("Exact approved file path."), "content" to str("Complete replacement file content."), required = listOf("path", "content")),
+            ),
+            ToolSpec(
+                EDIT_FILE,
+                "Replace one unique exact text fragment in one exact approved file. Creates a backup. Maximum $MAX_SCOPE_WRITES writes total in this subagent; paths outside the approved scope are rejected.",
+                obj("path" to str("Exact approved file path."), "oldText" to str("Unique existing text fragment."), "newText" to str("Replacement text."), required = listOf("path", "oldText", "newText")),
+            ),
+        )
+        var writeAttempts = 0
+        val base = tooling
+        return SubagentTooling(base?.specs.orEmpty() + writeSpecs) { name, args ->
+            when (name) {
+                WRITE_FILE, EDIT_FILE -> {
+                    if (writeAttempts >= MAX_SCOPE_WRITES) throw IllegalStateException("scoped write limit reached ($MAX_SCOPE_WRITES)")
+                    writeAttempts++
+                    val canonical = File(SemanticFileLockStore.externalPath(args.requireStr("path"))).canonicalFile.path
+                    if (canonical !in scope) throw IllegalArgumentException("path is outside the approved executor write scope")
+                    executor.execute(
+                        SubagentWriteRequest(
+                            ownerToken = ownerToken,
+                            operation = if (name == WRITE_FILE) "write" else "edit",
+                            path = canonical,
+                            content = args.str("content").orEmpty(),
+                            oldText = args.str("oldText").orEmpty(),
+                            newText = args.str("newText").orEmpty(),
+                        ),
+                    )
+                }
+                else -> base?.execute(name, args) ?: "ERROR: tool not available to this subagent"
+            }
+        }
+    }
+
+    private fun writeScopeNote(scope: List<String>): String = if (scope.isEmpty()) "" else buildString {
+        append("\nApproved write scope for executor file tools (exact files only):")
+        scope.forEach { append("\n- ").append(it) }
+        append("\nWrites are file-only, backed up, semantically locked, audited and limited to ").append(MAX_SCOPE_WRITES).append(" operations. No shell, secrets, messaging or device control is granted.")
+    }
+
+    private fun subagentOwner(context: ToolContext): String = context.ownerToken + ":subagent:" + UUID.randomUUID().toString().take(8)
+
+    private data class ResolvedAgent(
+        val assignment: com.nexusai.app.SubagentOrchestrator.Assignment,
+        val model: ModelClient,
+        val label: String,
+        val tooling: SubagentTooling?,
+    )
 
     private fun render(rec: com.nexusai.app.SubagentRecord): String = buildString {
         append("[${rec.id}] ${rec.status.name.lowercase()} role=${rec.role} tokens=${rec.inputTokens}/${rec.outputTokens}\n")
@@ -131,5 +235,9 @@ internal class SubagentModule(
         const val LIST = "subagent_list"
         const val RESULT = "subagent_result"
         const val CANCEL = "subagent_cancel"
+        const val WRITE_FILE = "subagent_write_file"
+        const val EDIT_FILE = "subagent_edit_file"
+        const val MAX_WRITE_SCOPE_FILES = 8
+        const val MAX_SCOPE_WRITES = 12
     }
 }
