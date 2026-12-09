@@ -2,6 +2,7 @@ package com.nexusai.remote
 
 import java.io.File
 import java.util.concurrent.TimeUnit
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -163,6 +164,36 @@ class RemoteSshSupportTest {
         assertTrue("workerOutputCommand failed: $output", outputRun.waitFor() == 0)
         assertTrue(output.contains("live-stdout-tail"))
         assertTrue(output.contains("live-stderr-tail"))
+    }
+
+    @Test fun workerInstallAndSubmitCommandsWriteExpectedFiles() {
+        val home = tmp.newFolder("worker-install-submit-home")
+        val install = ProcessBuilder("/bin/sh", "-c", RemoteSshSupport.workerInstallCommand()).apply {
+            environment()["HOME"] = home.absolutePath
+            redirectErrorStream(true)
+        }.start()
+        val installOutput = install.inputStream.readBytes().toString(Charsets.UTF_8)
+        assertTrue("workerInstallCommand failed: $installOutput", install.waitFor() == 0)
+        assertTrue(installOutput.contains("worker_installed"))
+        val root = File(home, ".opua-worker")
+        assertEquals(RemoteSshSupport.WORKER_SCRIPT, File(root, "worker.py").readText())
+
+        val submit = ProcessBuilder("/bin/sh", "-c", RemoteSshSupport.workerSubmitCommand("job_shellsubmit", "echo shell-submit")).apply {
+            environment()["HOME"] = home.absolutePath
+            redirectErrorStream(true)
+        }.start()
+        val submitOutput = submit.inputStream.readBytes().toString(Charsets.UTF_8)
+        assertTrue("workerSubmitCommand failed: $submitOutput", submit.waitFor() == 0)
+        assertTrue(submitOutput.contains("submitted:job_shellsubmit"))
+        assertTrue(File(root, "jobs/job_shellsubmit.sh").readText().contains("echo shell-submit"))
+
+        val duplicate = ProcessBuilder("/bin/sh", "-c", RemoteSshSupport.workerSubmitCommand("job_shellsubmit", "echo duplicate")).apply {
+            environment()["HOME"] = home.absolutePath
+            redirectErrorStream(true)
+        }.start()
+        val duplicateOutput = duplicate.inputStream.readBytes().toString(Charsets.UTF_8)
+        assertTrue("duplicate worker submission was accepted: $duplicateOutput", duplicate.waitFor() != 0)
+        assertTrue(duplicateOutput.contains("worker job already exists"))
     }
 
     @Test fun workerLifecycleCommandsStartVerifyAndStopRealWorker() {
