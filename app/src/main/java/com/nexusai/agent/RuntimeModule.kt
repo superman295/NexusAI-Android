@@ -15,14 +15,14 @@ internal class RuntimeModule(
     override val specs: List<ToolSpec> = listOf(
         ToolSpec(
             "runtime_list",
-            "List real execution environments (Android sandbox, Termux, configured SSH servers) with verified/available capabilities and limitations. Use before choosing where to run shell/build work.",
+            "List real execution environments (Android sandbox, Termux, configured SSH servers, GitHub Actions) with verified/available capabilities and limitations. Use before choosing where to run shell/build/workflow work.",
             schema(),
         ),
         ToolSpec(
             "runtime_exec",
-            "Execute a shell command in the best real runtime or an explicitly selected runtime. Heavy/long work prefers configured SSH; local work prefers Termux. Never reports success without the command result.",
+            "Execute a shell command in the best real runtime or an explicitly selected runtime. Heavy/long work prefers configured SSH; local work prefers Termux. With runtime_id=github-actions use official workflow operations: workflows|runs|trigger|jobs|logs|artifacts|cancel owner/repo ...; Actions is not an arbitrary shell. Never reports success without the operation result.",
             schema(required = listOf("command"), props = mapOf(
-                "command" to prop("string", "Shell command to execute."),
+                "command" to prop("string", "Shell command, or GitHub Actions operation when runtime_id=github-actions."),
                 "working_dir" to prop("string", "Optional working directory."),
                 "timeout_ms" to prop("integer", "Timeout in milliseconds, capped by the bridge."),
                 "runtime_id" to prop("string", "Optional exact runtime id or SSH server id."),
