@@ -25,6 +25,7 @@ internal class SubagentModule(
     private val modelFactory: (suspend (String) -> Pair<com.nexusai.model.ModelClient, String>?)? = null,
     private val writeExecutor: SubagentWriteExecutor? = null,
     private val isFeatureGroupDisabled: (String) -> Boolean = { false },
+    private val writeGate: UserGate = gate,
 ) : ToolModule {
     override val specs: List<ToolSpec> = listOf(
         ToolSpec(
@@ -91,8 +92,10 @@ internal class SubagentModule(
         val ownerToken = subagentOwner(context)
         val selectedTooling = if (writeScope.isEmpty()) tooling else scopedWriteTooling(writeScope, ownerToken)
         val writeNote = writeScopeNote(writeScope)
-        val category = if (writeScope.isEmpty()) RiskCategory.MONEY else RiskCategory.CHANGE
-        if (!gate.confirm(category, "Start a supervised headless subagent using $modelLabel? This consumes tokens/quota from the configured provider account.$writeNote")) {
+        val hasWriteScope = writeScope.isNotEmpty()
+        val category = if (hasWriteScope) RiskCategory.CHANGE else RiskCategory.MONEY
+        val confirmationGate = if (hasWriteScope) writeGate else gate
+        if (!confirmationGate.confirm(category, "Start a supervised headless subagent using $modelLabel? This consumes tokens/quota from the configured provider account.$writeNote")) {
             return ToolResult("DECLINED by user", null, null, null)
         }
         val effectiveTask = if (writeScope.isEmpty()) task else task + "\n\nScoped write access: you may modify only these exact files through subagent_write_file/subagent_edit_file:\n" + writeScope.joinToString("\n") { "- $it" } + WRITE_REPORT_REQUIREMENT
@@ -125,8 +128,10 @@ internal class SubagentModule(
         }
         val summary = resolved.joinToString("; ") { "${it.assignment.role}=${it.label}" }
         val writeNote = writeScopeNote(executorScope)
-        val category = if (executorScope.isEmpty()) RiskCategory.MONEY else RiskCategory.CHANGE
-        if (!gate.confirm(category, "Start ${resolved.size} supervised subagents ($summary)? This can consume tokens/quota from multiple configured providers.$writeNote")) return ToolResult("DECLINED by user", null, null, null)
+        val hasWriteScope = executorScope.isNotEmpty()
+        val category = if (hasWriteScope) RiskCategory.CHANGE else RiskCategory.MONEY
+        val confirmationGate = if (hasWriteScope) writeGate else gate
+        if (!confirmationGate.confirm(category, "Start ${resolved.size} supervised subagents ($summary)? This can consume tokens/quota from multiple configured providers.$writeNote")) return ToolResult("DECLINED by user", null, null, null)
         if (center.activeOrQueued() + resolved.size > com.nexusai.app.SubagentCenter.MAX_ACTIVE_TOTAL) {
             return fail("Not enough subagent slots: ${center.activeOrQueued()} active/queued, ${resolved.size} requested, maximum ${com.nexusai.app.SubagentCenter.MAX_ACTIVE_TOTAL}. Nothing was started.")
         }

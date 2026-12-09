@@ -156,6 +156,34 @@ class SubagentModuleWriteTest {
     }
 
     @Test
+    fun writeScopeUsesStrictApprovalGateEvenWhenNormalGateAutoApproves() = runTest {
+        val root = tmp.newFolder("strict-gate-project")
+        val target = File(root, "approved.txt")
+        val client = object : ModelClient {
+            override suspend fun next(instructions: String, input: List<InputItem>, tools: List<ToolSpec>, onTextDelta: (String) -> Unit) =
+                ModelTurn("never", emptyList(), Usage(1, 1))
+        }
+        val normalGate = FakeUserGate().apply { confirmResult = true }
+        val strictGate = FakeUserGate().apply { confirmResult = false }
+        val module = SubagentModule(
+            SubagentCenter(backgroundScope),
+            client,
+            normalGate,
+            writeExecutor = writeExecutor(root),
+            writeGate = strictGate,
+        )
+        val result = module.run(SubagentModule.START, buildJsonObject {
+            put("role", "executor")
+            put("task", "write")
+            put("write_paths", target.absolutePath)
+        }, context)
+        assertEquals("DECLINED by user", result.output)
+        assertTrue(normalGate.confirms.isEmpty())
+        assertEquals(com.nexusai.risk.RiskCategory.CHANGE, strictGate.confirms.single().first)
+        assertTrue(strictGate.confirms.single().second.contains(target.canonicalPath))
+    }
+
+    @Test
     fun writeScopeRespectsDisabledFileFeatureGroup() = runTest {
         val root = tmp.newFolder("disabled-project")
         val target = File(root, "a.txt")

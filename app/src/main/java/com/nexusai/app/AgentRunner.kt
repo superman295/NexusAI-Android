@@ -917,6 +917,7 @@ class AgentRunner(
                                 modelFactory = { modeName -> subagentModelFor(modeName) },
                                 writeExecutor = SubagentWriteExecutor(AppGraph.advancedFiles, AppGraph.semanticFileLocks, AppGraph.audit),
                                 isFeatureGroupDisabled = { group -> group in disabledFeatures },
+                                writeGate = deps.gate,
                             ),
                             com.nexusai.agent.ReasoningControlModule(settings, deps.confirming, AppGraph.audit),
                             com.nexusai.agent.ModelGatewayModule(settings, http, deps.confirming, AppGraph.audit),
