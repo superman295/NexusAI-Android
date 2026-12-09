@@ -873,9 +873,13 @@ private fun TermuxTab() {
     var tokenInput by remember { mutableStateOf("") }
     var command by remember { mutableStateOf("uname -a && python3 --version") }
     var output by remember { mutableStateOf("") }
+    var runtimeReport by remember { mutableStateOf("") }
     var running by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) { status = AppGraph.termuxBridge.status() }
+    LaunchedEffect(Unit) {
+        status = AppGraph.termuxBridge.status()
+        runtimeReport = AppGraph.runtimeCenter.renderCapabilities(AppGraph.runtimeCenter.list())
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(16.dp),
@@ -911,6 +915,18 @@ private fun TermuxTab() {
                             scope.launch { status = AppGraph.termuxBridge.status() }
                         }) { Text(hubTr("Refresh Status", "Atualizar status")) }
                     }
+                }
+            }
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Text(hubTr("Universal runtimes", "Runtimes universais"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        OutlinedButton(onClick = { scope.launch { runtimeReport = AppGraph.runtimeCenter.renderCapabilities(AppGraph.runtimeCenter.list()) } }) { Text(hubTr("Refresh", "Atualizar")) }
+                    }
+                    Text(hubTr("The agent chooses between these real environments for shell, builds and file transfer. Android itself is not treated as a fake shell.", "O agente escolhe entre estes ambientes reais para shell, builds e transferência de arquivos. O Android não é tratado como um shell fictício."), style = MaterialTheme.typography.bodySmall)
+                    if (runtimeReport.isNotBlank()) Text(runtimeReport, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
