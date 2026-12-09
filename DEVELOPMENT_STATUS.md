@@ -1,3 +1,11 @@
+## 2026-12-09 — NEXUS 6.0.0-alpha13 validation candidate
+
+- Implementada descobribilidade real de idioma e ferramentas: seletor `Automático`/`Português`/`English` direto na home, botão explícito `Abrir central de ferramentas` e entrada `Central de ferramentas` no menu lateral.
+- Corrigidos textos visíveis pt-BR da home/menu/sugestões para português brasileiro mais claro; toque em sugestão rápida foi validado preenchendo o composer em pt-BR.
+- Corrigido workflow manual `release.yml` para os flavors reais lite/full, com montagem separada, validação de assinatura/versão/zipalign dos dois APKs e quatro assets `apk`/`sha256`.
+- Validação final completa registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA13.md`: 1.580 testes/flavor, 0 falhas/erros, lint/build/assinatura/zipalign aprovados, workflow validado localmente e atualização alpha12→alpha13 preservada no emulador.
+- Estado: alpha13 validada localmente neste ambiente; não é a versão final completa da plataforma 6.0.
+
 ## 2026-12-09 — NEXUS 6.0.0-alpha12 validation candidate
 
 - Implementada recuperação/observabilidade real de jobs worker SSH: metadata PID/início, wrapper com `.exitcode`, recuperação após reinício com verificação `/proc`, finalização de jobs concluídos durante a lacuna e órfãos explícitos para jobs legados sem metadata.
