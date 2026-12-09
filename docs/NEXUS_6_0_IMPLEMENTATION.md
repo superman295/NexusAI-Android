@@ -29,7 +29,7 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - A Central NEXUS permite guardar o client ID público de um OAuth App do próprio usuário, iniciar login no navegador, receber o token e listar repositórios.
 - Limitação real: o GitHub exige um OAuth App com Device Flow habilitado; não é legítimo embutir ou tomar emprestado o client ID de outro aplicativo. PAT manual continua como fallback.
 - Nenhum cookie, senha ou client secret é capturado.
-- O fluxo de código remoto agora inclui seleção de repositório na Central, `github_list_files` pela Git Tree API, leitura de arquivos, criação de branch, `github_commit_files` atômico multiarquivo pela Git Data API, comparação e criação de PR; ações externas continuam atrás do risk gate.
+- O fluxo de código remoto agora inclui seleção de repositório na Central, `github_list_files` pela Git Tree API, leitura de arquivos, criação de branch, `github_commit_files` atômico multiarquivo pela Git Data API com preservação de modos `100755`/`120000` e fallback seguro para árvores grandes, comparação e criação de PR; ações externas continuam atrás do risk gate.
 
 ### NEXUS Doctor
 
@@ -73,7 +73,7 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 
 - Nova superfície `nexus_code_*` consolida abertura/análise de projeto, indexação seletiva, status, diff Git real, patches com backup, terminal do projeto, verificação build/test e gate de conclusão.
 - A superfície orquestra os sistemas reais existentes (`ProjectWorkspaceStore`, `AdvancedFileTools`, `CodeIndexStore`, Termux e `CodingSessionEngine`) em vez de simular uma IDE separada.
-- `nexus_code_git` cobre mutations explícitas de branch/commit/restore; commit/restore exigem caminhos relativos nomeados, rejeitam globbing/pathspec amplo e restore usa confirmação DELETE com locks semânticos.
+- `nexus_code_git` cobre mutações explícitas de branch/commit/restore; commit/restore exigem caminhos relativos nomeados, rejeitam globbing/pathspec amplo e restore usa confirmação DELETE com locks semânticos.
 - `nexus_code_shell`/comandos customizados aceitam `lock_paths` declarados para coordenação multiagente; a UI de confirmação deixa claro que esses caminhos coordenam agentes, mas não restringem o shell.
 - `nexus_code_verify` registra exit code/saída no loop guard; `nexus_code_finish` falha quando etapas ou evidências de verificação ainda não existem. Um patch posterior invalida evidências antigas sem apagar contadores de falhas repetidas, exigindo nova verificação sem reiniciar artificialmente a proteção contra loops.
 - Comandos são executados com `cd` explícito validado para a raiz do projeto, evitando evidência produzida no diretório errado; diffs combinam HEAD→índice/worktree em um único resultado dentro do limite solicitado, com fallback para staged antes do primeiro commit e aviso explícito quando o diff é truncado.
@@ -137,6 +137,7 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - OAuth simplificado de OpenAI/Anthropic/Gemini nem sempre existe para API; chaves continuam necessárias quando o provedor exige.
 - O Device Flow do GitHub não pode ser zero-config sem um OAuth App controlado pelo projeto/usuário.
 - GitHub Actions não virou runtime shell arbitrário: ele executa operações de workflows/runs/artifacts por API oficial, não comandos genéricos sem workflow configurado.
+- `github_commit_files` ainda não oferece escolha explícita de modo para arquivos novos nem conversão arquivo↔symlink; ele preserva modos existentes verificáveis e usa `100644` para arquivos novos.
 - A validação Bedrock padrão agora exige UUIDs válidos, versões de três inteiros e campos de módulo, mas ainda não substitui testes dentro do Minecraft/LeviLauncher.
 - Devin/cloud agents/containers externos não foram integrados porque não há API/credencial configurada no aplicativo.
 - Desktop/Windows/Linux não existe ainda; só há protocolo e separação inicial.
