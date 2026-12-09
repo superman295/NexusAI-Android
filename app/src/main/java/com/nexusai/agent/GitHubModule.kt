@@ -1,6 +1,7 @@
 package com.nexusai.agent
 
 import com.nexusai.github.GitHubClient
+import com.nexusai.github.GitHubActionsRunCoordinator
 import com.nexusai.model.ToolSpec
 import com.nexusai.risk.RiskCategory
 import kotlinx.serialization.json.Json
@@ -20,6 +21,7 @@ internal class GitHubModule(
     private val artifactsDir: File,
     private val gate: UserGate,
 ) : ToolModule {
+    private val runCoordinator = GitHubActionsRunCoordinator(client)
     override val specs: List<ToolSpec> get() = SPECS
 
     override suspend fun run(name: String, args: JsonObject, context: ToolContext): ToolResult {
@@ -218,6 +220,36 @@ internal class GitHubModule(
                     val inputNote = if (inputsJson.isBlank()) "" else "\ninputs: $inputsJson"
                     val summary = "Run GitHub Actions workflow\nrepo: $owner/$repo\nworkflow: $workflow\nref: $ref$inputNote"
                     if (!gate.confirm(RiskCategory.CHANGE, summary)) declined() else ok(client.triggerWorkflow(owner, repo, workflow, ref, inputs))
+                }
+                "github_actions_run" -> {
+                    val owner = args.requireStr("owner")
+                    val repo = args.requireStr("repo")
+                    val workflow = args.requireStr("workflow_file")
+                    val ref = args.str("ref") ?: defaultBranch(owner, repo)
+                    val waitSeconds = args.int("wait_seconds") ?: 600
+                    val inputsJson = args.str("inputs_json").orEmpty()
+                    val inputs = if (inputsJson.isBlank()) {
+                        null
+                    } else {
+                        Json.parseToJsonElement(inputsJson) as? JsonObject
+                            ?: return fail("inputs_json must be a JSON object")
+                    }
+                    val inputNote = if (inputsJson.isBlank()) "" else "\ninputs: $inputsJson"
+                    val summary = "Run and watch GitHub Actions workflow\nrepo: $owner/$repo\nworkflow: $workflow\nref: $ref\nwait: up to ${waitSeconds}s$inputNote\nThis consumes GitHub Actions runner time according to the repository/account plan."
+                    if (!gate.confirm(RiskCategory.CHANGE, summary)) declined() else {
+                        val observed = runCoordinator.dispatchAndWait(owner, repo, workflow, ref, inputs, waitSeconds)
+                        ok("workflow dispatch accepted; matched newest run for this workflow/branch created after dispatch\n" + observed.render())
+                    }
+                }
+                "github_actions_wait" -> {
+                    val runId = args.str("run_id")?.toLongOrNull() ?: return fail("numeric run_id is required")
+                    val observed = runCoordinator.waitForRun(
+                        args.requireStr("owner"),
+                        args.requireStr("repo"),
+                        runId,
+                        args.int("wait_seconds") ?: 600,
+                    )
+                    ok(observed.render())
                 }
                 "github_actions_logs" -> {
                     val owner = args.requireStr("owner")
@@ -451,6 +483,30 @@ internal class GitHubModule(
                     "ref" to str("Branch/tag to build (default: repository default branch)."),
                     "inputs_json" to str("Optional JSON object of workflow_dispatch inputs, for example {\"platform\":\"android\"}."),
                     required = listOf("owner", "repo", "workflow_file"),
+                ),
+            ),
+            ToolSpec(
+                "github_actions_run",
+                "Trigger a workflow_dispatch build, find the new run for that workflow/branch, wait for completion within a bounded timeout, then report status, jobs and artifacts. GitHub does not return a run id from dispatch, so simultaneous manual dispatches of the same workflow/branch can be ambiguous.",
+                obj(
+                    "owner" to str("Repo owner."),
+                    "repo" to str("Repo name."),
+                    "workflow_file" to str("Workflow filename, e.g. ci.yml."),
+                    "ref" to str("Branch/tag to build (default: repository default branch)."),
+                    "inputs_json" to str("Optional JSON object of scalar workflow_dispatch inputs."),
+                    "wait_seconds" to intProp("Maximum wait for completion, 5-1800 seconds (default 600). Timeout does not cancel the remote run."),
+                    required = listOf("owner", "repo", "workflow_file"),
+                ),
+            ),
+            ToolSpec(
+                "github_actions_wait",
+                "Wait for an existing GitHub Actions run_id to complete within a bounded timeout, then report status, jobs and artifacts. Does not cancel the run on timeout.",
+                obj(
+                    "owner" to str("Repo owner."),
+                    "repo" to str("Repo name."),
+                    "run_id" to str("Numeric workflow run id."),
+                    "wait_seconds" to intProp("Maximum wait, 5-1800 seconds (default 600)."),
+                    required = listOf("owner", "repo", "run_id"),
                 ),
             ),
             ToolSpec(

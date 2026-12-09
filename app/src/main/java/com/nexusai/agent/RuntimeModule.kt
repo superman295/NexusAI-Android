@@ -22,7 +22,7 @@ internal class RuntimeModule(
         ),
         ToolSpec(
             "runtime_exec",
-            "Execute a shell command in the best real runtime or an explicitly selected runtime. Heavy/long work prefers configured SSH; local work prefers Termux. With runtime_id=github-actions use official workflow operations: workflows|runs|trigger|jobs|logs|artifacts|cancel owner/repo ...; Actions is not an arbitrary shell. Never reports success without the operation result.",
+            "Execute a shell command in the best real runtime or an explicitly selected runtime. Heavy/long work prefers configured SSH; local work prefers Termux. With runtime_id=github-actions use official workflow operations: workflows|runs|trigger|run|wait|jobs|logs|artifacts|cancel owner/repo ...; Actions is not an arbitrary shell. Never reports success without the operation result.",
             schema(required = listOf("command"), props = mapOf(
                 "command" to prop("string", "Shell command, or GitHub Actions operation when runtime_id=github-actions."),
                 "working_dir" to prop("string", "Optional working directory."),

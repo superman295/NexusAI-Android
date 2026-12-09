@@ -57,6 +57,7 @@ data class GitHubWorkflowRun(
     val conclusion: String?,
     val branch: String,
     val htmlUrl: String,
+    val createdAt: String = "",
 )
 
 @Serializable
@@ -96,6 +97,9 @@ class GitHubApiException(val status: Int, message: String) : RuntimeException(me
 private fun encodeGitRefName(ref: String): String = ref.split('/').joinToString("/") { segment ->
     URLEncoder.encode(segment, Charsets.UTF_8.name()).replace("+", "%20")
 }
+
+private fun encodeUrlPathSegment(value: String): String =
+    URLEncoder.encode(value, Charsets.UTF_8.name()).replace("+", "%20")
 
 /**
  * Official GitHub REST API v3 client for autonomous coding, version control,
@@ -560,20 +564,34 @@ class GitHubClient(
         }
     }
 
+    private fun parseWorkflowRun(o: JsonObject): GitHubWorkflowRun = GitHubWorkflowRun(
+        id = o["id"]?.jsonPrimitive?.longOrNull ?: 0L,
+        name = o["name"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+        status = o["status"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+        conclusion = o["conclusion"]?.jsonPrimitive?.contentOrNull,
+        branch = o["head_branch"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+        htmlUrl = o["html_url"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+        createdAt = o["created_at"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+    )
+
     suspend fun listWorkflowRuns(owner: String, repo: String, perPage: Int = 10): List<GitHubWorkflowRun> {
         val (_, text) = request("GET", "/repos/$owner/$repo/actions/runs?per_page=${perPage.coerceIn(1, 50)}")
         val arr = json.parseToJsonElement(text).jsonObject["workflow_runs"]?.jsonArray ?: return emptyList()
-        return arr.map { el ->
-            val o = el.jsonObject
-            GitHubWorkflowRun(
-                id = o["id"]?.jsonPrimitive?.longOrNull ?: 0L,
-                name = o["name"]?.jsonPrimitive?.contentOrNull.orEmpty(),
-                status = o["status"]?.jsonPrimitive?.contentOrNull.orEmpty(),
-                conclusion = o["conclusion"]?.jsonPrimitive?.contentOrNull,
-                branch = o["head_branch"]?.jsonPrimitive?.contentOrNull.orEmpty(),
-                htmlUrl = o["html_url"]?.jsonPrimitive?.contentOrNull.orEmpty(),
-            )
-        }
+        return arr.map { parseWorkflowRun(it.jsonObject) }
+    }
+
+    /** Workflow-specific runs, optionally constrained to a branch. This is the official way to find the run created after workflow_dispatch. */
+    suspend fun listWorkflowRunsForWorkflow(owner: String, repo: String, workflowFile: String, branch: String? = null, perPage: Int = 10): List<GitHubWorkflowRun> {
+        val branchQuery = branch?.takeIf { it.isNotBlank() }?.let { "&branch=" + URLEncoder.encode(it, Charsets.UTF_8.name()).replace("+", "%20") }.orEmpty()
+        val (_, text) = request("GET", "/repos/$owner/$repo/actions/workflows/${encodeUrlPathSegment(workflowFile)}/runs?per_page=${perPage.coerceIn(1, 50)}$branchQuery")
+        val arr = json.parseToJsonElement(text).jsonObject["workflow_runs"]?.jsonArray ?: return emptyList()
+        return arr.map { parseWorkflowRun(it.jsonObject) }
+    }
+
+    suspend fun getWorkflowRun(owner: String, repo: String, runId: Long): GitHubWorkflowRun {
+        require(runId > 0) { "run id must be positive" }
+        val (_, text) = request("GET", "/repos/$owner/$repo/actions/runs/$runId")
+        return parseWorkflowRun(json.parseToJsonElement(text).jsonObject)
     }
 
     suspend fun triggerWorkflow(owner: String, repo: String, workflowFile: String, ref: String = "main", inputs: JsonObject? = null): String {
@@ -586,7 +604,7 @@ class GitHubClient(
             put("ref", JsonPrimitive(ref))
             inputs?.let { put("inputs", it) }
         }
-        request("POST", "/repos/$owner/$repo/actions/workflows/$workflowFile/dispatches", payload)
+        request("POST", "/repos/$owner/$repo/actions/workflows/${encodeUrlPathSegment(workflowFile)}/dispatches", payload)
         return "Triggered workflow '$workflowFile' on $owner/$repo@$ref"
     }
 

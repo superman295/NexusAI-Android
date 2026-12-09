@@ -473,4 +473,29 @@ class GitHubClientTest {
             server.shutdown()
         }
     }
+    @Test fun workflowSpecificRunsEncodeWorkflowAndBranch() = runBlocking {
+        val server = MockWebServer()
+        var hit = false
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                return if (request.path == "/repos/o/r/actions/workflows/android%20ci.yml/runs?per_page=5&branch=feature%2Fx%20y") {
+                    hit = true
+                    MockResponse().setBody("""{"workflow_runs":[{"id":42,"name":"Android CI","status":"completed","conclusion":"success","head_branch":"feature/x y","html_url":"https://example.test/run/42","created_at":"2026-12-09T06:00:00Z"}]}""")
+                } else MockResponse().setResponseCode(404)
+            }
+        }
+        server.start()
+        try {
+            val gh = GitHubClient(OkHttpClient(), tokenProvider = { "token" }, baseUrl = server.url("").toString())
+            val runs = gh.listWorkflowRunsForWorkflow("o", "r", "android ci.yml", "feature/x y", perPage = 5)
+            assertTrue(hit)
+            assertEquals(1, runs.size)
+            assertEquals(42L, runs[0].id)
+            assertEquals("2026-12-09T06:00:00Z", runs[0].createdAt)
+        } finally {
+            server.shutdown()
+        }
+    }
+
+
 }

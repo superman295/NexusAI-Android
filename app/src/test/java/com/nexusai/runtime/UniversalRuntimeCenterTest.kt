@@ -12,6 +12,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Instant
 
 class UniversalRuntimeCenterTest {
     private class FakeRuntime(private val caps: RuntimeCapabilities) : UniversalRuntime {
@@ -51,8 +52,16 @@ class UniversalRuntimeCenterTest {
             override fun dispatch(request: RecordedRequest): MockResponse = when {
                 request.path == "/repos/o/r" && request.method == "GET" ->
                     MockResponse().setBody("""{"full_name":"o/r","default_branch":"master","private":false,"html_url":"https://example.test/o/r"}""")
-                request.path?.startsWith("/repos/o/r/actions/workflows") == true && request.method == "GET" ->
+                (request.path == "/repos/o/r/actions/workflows" || request.path?.startsWith("/repos/o/r/actions/workflows?") == true) && request.method == "GET" ->
                     MockResponse().setBody("""{"workflows":[{"id":1,"name":"CI","path":".github/workflows/ci.yml","state":"active","html_url":"https://example.test/ci"}]}""")
+                request.path == "/repos/o/r/actions/workflows/ci.yml/runs?per_page=10&branch=master" && request.method == "GET" ->
+                    MockResponse().setBody("""{"workflow_runs":[{"id":42,"name":"CI","status":"queued","conclusion":null,"head_branch":"master","html_url":"https://example.test/run/42","created_at":"${Instant.now()}"}]}""")
+                request.path == "/repos/o/r/actions/runs/42" && request.method == "GET" ->
+                    MockResponse().setBody("""{"id":42,"name":"CI","status":"completed","conclusion":"success","head_branch":"master","html_url":"https://example.test/run/42","created_at":"${Instant.now()}"}""")
+                request.path == "/repos/o/r/actions/runs/42/jobs" && request.method == "GET" ->
+                    MockResponse().setBody("""{"jobs":[{"id":77,"name":"build","status":"completed","conclusion":"success"}]}""")
+                request.path == "/repos/o/r/actions/runs/42/artifacts" && request.method == "GET" ->
+                    MockResponse().setBody("""{"artifacts":[{"id":9,"name":"apk","size_in_bytes":123,"expired":false}]}""")
                 request.path == "/repos/o/r/actions/workflows/ci.yml/dispatches" && request.method == "POST" -> {
                     dispatchBody = request.body.readUtf8()
                     MockResponse().setResponseCode(204)
@@ -83,6 +92,13 @@ class UniversalRuntimeCenterTest {
             assertTrue(spacedInputs.success)
             assertTrue(dispatchBody.contains("\"ref\":\"master\""))
             assertTrue(dispatchBody.contains("\"message\":\"a  b\""))
+            val runObserved = runtime.execute(RuntimeExecutionRequest("run o/r ci.yml wait=30"))
+            assertTrue(runObserved.success)
+            assertTrue(runObserved.stdout.contains("run=42"))
+            assertTrue(runObserved.stdout.contains("artifact=9"))
+            val waited = runtime.execute(RuntimeExecutionRequest("wait o/r 42 30"))
+            assertTrue(waited.success)
+            assertTrue(waited.stdout.contains("run=42"))
             val cancelled = runtime.execute(RuntimeExecutionRequest("cancel o/r 44"))
             assertTrue(cancelled.success)
             assertTrue(cancelled.stdout.contains("44"))
@@ -109,6 +125,15 @@ class UniversalRuntimeCenterTest {
         assertEquals("{\"message\":\"a  b\"}", omittedRef.inputsJson)
         val quoted = parseGitHubActionsCommand("trigger owner/repo ci.yml release '{ \"message\":\"a  b\" }'")!!
         assertEquals("{ \"message\":\"a  b\" }", quoted.inputsJson)
+        val coordinated = parseGitHubActionsCommand("run owner/repo ci.yml release { \"message\":\"a  b\" } wait=120")!!
+        assertEquals("run", coordinated.operation)
+        assertEquals("release", coordinated.ref)
+        assertEquals("{ \"message\":\"a  b\" }", coordinated.inputsJson)
+        assertEquals(120, coordinated.waitSeconds)
+        val waitOnly = parseGitHubActionsCommand("run owner/repo ci.yml wait=45")!!
+        assertEquals("", waitOnly.ref)
+        assertEquals("", waitOnly.inputsJson)
+        assertEquals(45, waitOnly.waitSeconds)
     }
 
     @Test

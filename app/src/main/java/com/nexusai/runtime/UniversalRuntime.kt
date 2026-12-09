@@ -6,6 +6,7 @@ import com.nexusai.remote.RemoteSshSupport
 import com.nexusai.termux.TermuxCommandBridge
 import com.nexusai.termux.TermuxCommandRequest
 import com.nexusai.github.GitHubClient
+import com.nexusai.github.GitHubActionsRunCoordinator
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 
@@ -157,7 +158,7 @@ class SshRuntime(private val profile: RemoteServerProfile, private val termux: T
 }
 
 
-internal data class GitHubActionsCommand(val operation: String, val repo: String, val argument: String = "", val ref: String = "", val limit: Int = 10, val inputsJson: String = "")
+internal data class GitHubActionsCommand(val operation: String, val repo: String, val argument: String = "", val ref: String = "", val limit: Int = 10, val inputsJson: String = "", val waitSeconds: Int = 600)
 
 private fun normalizeWorkflowInputs(raw: String): String {
     val trimmed = raw.trim()
@@ -184,10 +185,16 @@ internal fun parseGitHubActionsCommand(command: String): GitHubActionsCommand? {
     val op = t[0].lowercase()
     val repo = t[1]
     if (!repo.matches(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"))) return null
-    if (op == "trigger") {
-        val match = Regex("^trigger\\s+(\\S+)\\s+(\\S+)(?:\\s+([\\s\\S]+))?$", RegexOption.IGNORE_CASE).find(trimmedCommand) ?: return null
+    if (op == "trigger" || op == "run") {
+        val match = Regex("^(?:trigger|run)\\s+(\\S+)\\s+(\\S+)(?:\\s+([\\s\\S]+))?$", RegexOption.IGNORE_CASE).find(trimmedCommand) ?: return null
         val workflow = match.groupValues[2]
-        val rest = match.groupValues.getOrNull(3).orEmpty().trim()
+        var rest = match.groupValues.getOrNull(3).orEmpty().trim()
+        var waitSeconds = 600
+        val waitMatch = Regex("(?:^|\\s+)wait=(\\d+)$", RegexOption.IGNORE_CASE).find(rest)
+        if (waitMatch != null) {
+            waitSeconds = waitMatch.groupValues[1].toIntOrNull() ?: 600
+            rest = rest.substring(0, waitMatch.range.first).trimEnd()
+        }
         var ref = ""
         var inputs = ""
         if (rest.isNotBlank()) {
@@ -209,10 +216,11 @@ internal fun parseGitHubActionsCommand(command: String): GitHubActionsCommand? {
             argument = workflow,
             ref = ref,
             inputsJson = normalizeWorkflowInputs(inputs),
+            waitSeconds = waitSeconds,
         )
     }
     return when (op) {
-        "workflows", "runs", "jobs", "logs", "artifacts", "cancel" -> GitHubActionsCommand(
+        "workflows", "runs", "jobs", "logs", "artifacts", "cancel", "wait" -> GitHubActionsCommand(
             operation = op,
             repo = repo,
             argument = t.getOrNull(2).orEmpty(),
@@ -228,6 +236,7 @@ class GitHubActionsRuntime(
     private val client: GitHubClient,
     private val hasToken: suspend () -> Boolean,
 ) : UniversalRuntime {
+    private val runCoordinator = GitHubActionsRunCoordinator(client)
     override suspend fun capabilities(): RuntimeCapabilities {
         val token = runCatching { hasToken() }.getOrDefault(false)
         return RuntimeCapabilities(
@@ -241,13 +250,13 @@ class GitHubActionsRuntime(
             canCancel = token,
             canPersistAfterPhoneSleeps = true,
             resourceClass = "GitHub-hosted or self-hosted CI runners selected by the repository workflow",
-            limitations = "Official workflow API only; no arbitrary shell or file transfer. Commands use: workflows|runs|trigger|jobs|logs|artifacts|cancel owner/repo ...; trigger accepts optional compact/quoted inputs-json after ref",
+            limitations = "Official workflow API only; no arbitrary shell or file transfer. Commands use: workflows|runs|trigger|run|wait|jobs|logs|artifacts|cancel owner/repo ...; trigger/run accept optional compact/quoted inputs-json after ref; run accepts trailing wait=seconds and matches the newest workflow/branch run after dispatch",
         )
     }
 
     override suspend fun execute(request: RuntimeExecutionRequest): RuntimeExecutionResult {
         val parsed = parseGitHubActionsCommand(request.command)
-            ?: return RuntimeExecutionResult("github-actions", request.command, -1, "", "Use one of: workflows owner/repo; runs owner/repo [limit]; trigger owner/repo workflow.yml [ref] [inputs-json]; jobs owner/repo runId; logs owner/repo jobId; artifacts owner/repo runId; cancel owner/repo runId.", "github-actions-api")
+            ?: return RuntimeExecutionResult("github-actions", request.command, -1, "", "Use one of: workflows owner/repo; runs owner/repo [limit]; trigger owner/repo workflow.yml [ref] [inputs-json]; run owner/repo workflow.yml [ref] [inputs-json] [wait=seconds]; wait owner/repo runId [seconds]; jobs owner/repo runId; logs owner/repo jobId; artifacts owner/repo runId; cancel owner/repo runId.", "github-actions-api")
         val (owner, repo) = parsed.repo.split('/', limit = 2)
         return try {
             val output = when (parsed.operation) {
@@ -263,6 +272,22 @@ class GitHubActionsRuntime(
                     }
                     val ref = parsed.ref.ifBlank { client.getRepo(owner, repo).defaultBranch.ifBlank { "main" } }
                     client.triggerWorkflow(owner, repo, workflow, ref, inputs)
+                }
+                "run" -> {
+                    val workflow = parsed.argument.ifBlank { return RuntimeExecutionResult("github-actions", request.command, -1, "", "workflow file is required", "github-actions-api") }
+                    val inputs = if (parsed.inputsJson.isBlank()) {
+                        null
+                    } else {
+                        runCatching { Json.parseToJsonElement(parsed.inputsJson) as? JsonObject }.getOrNull()
+                            ?: return RuntimeExecutionResult("github-actions", request.command, -1, "", "inputs-json must be a JSON object", "github-actions-api")
+                    }
+                    val ref = parsed.ref.ifBlank { client.getRepo(owner, repo).defaultBranch.ifBlank { "main" } }
+                    "workflow dispatch accepted; matched newest workflow/branch run created after dispatch\n" +
+                        runCoordinator.dispatchAndWait(owner, repo, workflow, ref, inputs, parsed.waitSeconds).render()
+                }
+                "wait" -> {
+                    val runId = parsed.argument.toLongOrNull() ?: return RuntimeExecutionResult("github-actions", request.command, -1, "", "numeric run id is required", "github-actions-api")
+                    runCoordinator.waitForRun(owner, repo, runId, parsed.ref.toIntOrNull() ?: 600).render()
                 }
                 "jobs" -> {
                     val runId = parsed.argument.toLongOrNull() ?: return RuntimeExecutionResult("github-actions", request.command, -1, "", "numeric run id is required", "github-actions-api")
