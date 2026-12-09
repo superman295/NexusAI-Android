@@ -272,7 +272,11 @@ internal object SshRemoteProcessSupport {
 
     fun terminateCommand(pid: Int): String {
         require(pid in 2..4_194_304) { "remote pid out of supported range" }
-        return "if ! kill -TERM $pid 2>/dev/null; then echo 'ERROR: unable to signal remote:$pid (not found or not permitted)' >&2; exit 1; fi; sleep 1; if kill -0 $pid 2>/dev/null; then echo 'remote:$pid termination requested; process still exists and may be ignoring SIGTERM or finishing cleanup'; else echo 'remote:$pid terminated or no longer exists after SIGTERM'; fi"
+        return "owner=\"${'$'}(stat -c '%u' /proc/$pid 2>/dev/null)\"; " +
+            "current=\"${'$'}(id -u 2>/dev/null)\"; " +
+            "if [ -z \"${'$'}owner\" ] || [ -z \"${'$'}current\" ]; then echo 'ERROR: remote:$pid not found or process owner cannot be verified' >&2; exit 1; fi; " +
+            "if [ \"${'$'}owner\" != \"${'$'}current\" ]; then echo 'ERROR: refusing to signal remote:$pid because it is not owned by the authenticated SSH user' >&2; exit 1; fi; " +
+            "if ! kill -TERM $pid 2>/dev/null; then echo 'ERROR: unable to signal remote:$pid (not found or not permitted)' >&2; exit 1; fi; sleep 1; if kill -0 $pid 2>/dev/null; then echo 'remote:$pid termination requested; process still exists and may be ignoring SIGTERM or finishing cleanup'; else echo 'remote:$pid terminated or no longer exists after SIGTERM'; fi"
     }
 }
 
