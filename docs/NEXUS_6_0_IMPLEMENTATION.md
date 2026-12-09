@@ -140,7 +140,7 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 ## Próximas etapas recomendadas
 
 1. Validar no Galaxy A54 com credenciais reais: GitHub Device Flow, dois provedores para troca de modelo, Termux, MCP e SSH.
-2. Criar UX de NEXUS Code com terminal, diff e testes em uma única superfície de projeto.
-3. Adicionar runtime GitHub Actions orientado a workflows reais e artifacts, sem fingir shell arbitrário.
-4. Implementar locks semânticos de arquivos antes de permitir subagentes executor/auditor com writes.
-5. Continuar revisão editorial pt-BR e dividir arquivos Compose grandes somente com testes de regressão de UI.
+2. Validar no aparelho a superfície integrada NEXUS Code com um projeto real, diff Git e comandos de teste no Termux.
+3. Validar GitHub Actions com um repositório real contendo `workflow_dispatch`, artifact e cancelamento de run.
+4. Ampliar locks semânticos para alvos estruturais de comandos shell quando esses alvos forem explicitamente declarados.
+5. Continuar revisão editorial pt-BR dos textos técnicos restantes e dividir arquivos Compose grandes somente com testes de regressão de UI.
