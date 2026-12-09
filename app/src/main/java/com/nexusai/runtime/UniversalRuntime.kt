@@ -170,7 +170,7 @@ internal fun parseGitHubActionsCommand(command: String): GitHubActionsCommand? {
             operation = op,
             repo = repo,
             argument = t.getOrNull(2).orEmpty(),
-            ref = t.getOrNull(3) ?: "main",
+            ref = t.getOrNull(3).orEmpty(),
             limit = t.getOrNull(2)?.toIntOrNull() ?: 10,
             inputsJson = if (op == "trigger") t.drop(4).joinToString(" ") else "",
         )
@@ -216,7 +216,8 @@ class GitHubActionsRuntime(
                         runCatching { Json.parseToJsonElement(parsed.inputsJson) as? JsonObject }.getOrNull()
                             ?: return RuntimeExecutionResult("github-actions", request.command, -1, "", "inputs-json must be a JSON object", "github-actions-api")
                     }
-                    client.triggerWorkflow(owner, repo, workflow, parsed.ref, inputs)
+                    val ref = parsed.ref.ifBlank { client.getRepo(owner, repo).defaultBranch.ifBlank { "main" } }
+                    client.triggerWorkflow(owner, repo, workflow, ref, inputs)
                 }
                 "jobs" -> {
                     val runId = parsed.argument.toLongOrNull() ?: return RuntimeExecutionResult("github-actions", request.command, -1, "", "numeric run id is required", "github-actions-api")

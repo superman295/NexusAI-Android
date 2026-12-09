@@ -49,6 +49,8 @@ class UniversalRuntimeCenterTest {
         var dispatchBody = ""
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse = when {
+                request.path == "/repos/o/r" && request.method == "GET" ->
+                    MockResponse().setBody("""{"full_name":"o/r","default_branch":"master","private":false,"html_url":"https://example.test/o/r"}""")
                 request.path?.startsWith("/repos/o/r/actions/workflows") == true && request.method == "GET" ->
                     MockResponse().setBody("""{"workflows":[{"id":1,"name":"CI","path":".github/workflows/ci.yml","state":"active","html_url":"https://example.test/ci"}]}""")
                 request.path == "/repos/o/r/actions/workflows/ci.yml/dispatches" && request.method == "POST" -> {
@@ -74,6 +76,9 @@ class UniversalRuntimeCenterTest {
             assertTrue(triggered.success)
             assertTrue(triggered.stdout.contains("ci.yml"))
             assertTrue(dispatchBody.contains("\"platform\":\"android\""))
+            val defaultTriggered = runtime.execute(RuntimeExecutionRequest("trigger o/r ci.yml"))
+            assertTrue(defaultTriggered.success)
+            assertTrue(dispatchBody.contains("\"ref\":\"master\""))
             val cancelled = runtime.execute(RuntimeExecutionRequest("cancel o/r 44"))
             assertTrue(cancelled.success)
             assertTrue(cancelled.stdout.contains("44"))
