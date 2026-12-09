@@ -2,8 +2,8 @@
 
 - Implementada multi edição transacional para executor/coder supervisionado, limitada aos arquivos exatos aprovados e com rollback completo quando qualquer edição é inválida/falha.
 - Locks semânticos multiarquivo são adquiridos em ordem estável e liberados mesmo em falha; auditoria registra metadados sem conteúdo dos arquivos.
-- Endurecimento pós-revisão validado: substituições whitespace-only, rollback somente após escrita real e limite preventivo de expansão de edições exatas.
-- Validação final completa registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA7.md`: 1.553 testes/flavor, 0 falhas/erros, lint/build/assinatura/zipalign aprovados e atualização in-place no emulador.
+- Endurecimento pós-revisão validado: substituições whitespace-only, rollback somente após escrita real, limite preventivo de expansão e rejeição honesta de UTF-8 inválido antes de edições exatas.
+- Validação final completa registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA7.md`: 1.554 testes/flavor, 0 falhas/erros, lint/build/assinatura/zipalign aprovados e atualização in-place no emulador.
 - Estado: alpha7 validada localmente neste ambiente; não é a versão final completa da plataforma 6.0.
 
 ## 2026-12-09 — NEXUS 6.0.0-alpha6 validation candidate

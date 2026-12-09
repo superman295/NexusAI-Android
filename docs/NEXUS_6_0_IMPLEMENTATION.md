@@ -64,7 +64,7 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - `SubagentOrchestrator` cria papéis distintos planner/executor/auditor com escopo não sobreposto, agora com limite real de até 3 subagentes ativos/paralelos e instruções de papel injetadas no prompt.
 - Tarefas ativas duplicadas são rejeitadas.
 - Ferramenta `subagent_delegate_team` cria equipe supervisionada com confirmação de custo.
-- Executor/coder pode receber `write_paths`/`executor_write_paths` com no máximo 8 arquivos exatos aprovados pelo usuário; esse escopo usa sempre o gate estrito de aprovação, mesmo quando confirmações configuráveis estão desligadas. Planner/auditor continuam somente leitura. As escritas do executor são exclusivamente de arquivos, limitadas a 12 operações, confinadas às raízes autorizadas, com backup, locks semânticos e auditoria; `subagent_multi_edit` aplica múltiplas substituições exatas transacionalmente com rollback e locks multiarquivo, rejeitando expansão excessiva antes da alocação; argumentos obrigatórios omitidos são rejeitados sem alterar o arquivo; shell, segredos, mensagens e controle do dispositivo continuam indisponíveis; desativar Arquivos avançados no painel de recursos também bloqueia esse escopo.
+- Executor/coder pode receber `write_paths`/`executor_write_paths` com no máximo 8 arquivos exatos aprovados pelo usuário; esse escopo usa sempre o gate estrito de aprovação, mesmo quando confirmações configuráveis estão desligadas. Planner/auditor continuam somente leitura. As escritas do executor são exclusivamente de arquivos, limitadas a 12 operações, confinadas às raízes autorizadas, com backup, locks semânticos e auditoria; `subagent_multi_edit` aplica múltiplas substituições exatas transacionalmente com rollback e locks multiarquivo, rejeitando expansão excessiva antes da alocação e UTF-8 inválido antes da reescrita; argumentos obrigatórios omitidos são rejeitados sem alterar o arquivo; shell, segredos, mensagens e controle do dispositivo continuam indisponíveis; desativar Arquivos avançados no painel de recursos também bloqueia esse escopo.
 - Limite honesto: o executor não executa shell/builds nem recebe escopo amplo de diretórios; o agente principal continua responsável por verificação, comandos e efeitos externos mais sensíveis.
 - O painel de recursos do chat possui o grupo Colaboração multiagente, que desativa centralmente ferramentas `subagent_*` quando o usuário não quer delegação.
 
@@ -125,7 +125,7 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - `RuntimeProcessModuleTest`
 - `DoctorFixPlannerTest`
 - `SubagentWriteExecutorTest` ampliado para multi edição transacional/rollback/locks e substituição whitespace-only
-- `AdvancedFileToolsTest` ampliado para não reescrita indevida em validação rejeitada e limite preventivo de expansão
+- `AdvancedFileToolsTest` ampliado para não reescrita indevida em validação rejeitada, limite preventivo de expansão e rejeição de UTF-8 inválido sem corrupção
 - `SubagentModuleWriteTest` ampliado para escopo exato e uso de `subagent_multi_edit`
 - `GitHubClientTest` ampliado para commits atômicos com remoção, modos explícitos, branches idempotentes/exclusão, PRs e check-runs
 - `GitHubModuleTest` para branch padrão real do repositório e confirmações DELETE/SEND antes de remoções/atualizações de PR

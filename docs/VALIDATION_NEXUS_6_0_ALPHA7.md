@@ -1,13 +1,13 @@
 # Validação NEXUS 6.0.0-alpha7
 
-Data: 2026-12-09. Branch: `devin/1765261000-nexus-60-universal-agent`. Commit de código/documentação de release validado: `a6475884c261f7de6bed44ae1e6b19b0904bffc0`.
+Data: 2026-12-09. Branch: `devin/1765261000-nexus-60-universal-agent`. Commit de código/documentação de release validado: `2124a70a8bfb745ab5aba76b59c506cbcfe1f212`.
 
 ## Validação executada neste ambiente
 
 | Verificação | Resultado |
 |---|---|
-| `testFullDebugUnitTest` | **1.553 testes, 0 falhas, 0 erros, 1 skipped** |
-| `testLiteDebugUnitTest` | **1.553 testes, 0 falhas, 0 erros, 1 skipped** |
+| `testFullDebugUnitTest` | **1.554 testes, 0 falhas, 0 erros, 1 skipped** |
+| `testLiteDebugUnitTest` | **1.554 testes, 0 falhas, 0 erros, 1 skipped** |
 | `lintLiteRelease` | aprovado |
 | `lintFullRelease` | aprovado |
 | `assembleLiteRelease` | aprovado |
@@ -15,15 +15,15 @@ Data: 2026-12-09. Branch: `devin/1765261000-nexus-60-universal-agent`. Commit de
 | Assinatura release | certificado SHA-256 `a4a61ec5a3e000c8a1abc722cb34c3b904ba7e7fb43fc5c96dc48dc10c379a4a` nos dois APKs |
 | Alinhamento ZIP | `zipalign -c -p 4` aprovado nos dois APKs assinados |
 | Versão dos APKs | `applicationId=com.nexusai.android`, `versionCode=27`, `versionName=6.0.0-alpha7` |
-| Atualização in-place no emulador API 30 | 6.0.0-alpha6 (`versionCode=26`) → 6.0.0-alpha7 (`versionCode=27`), `firstInstallTime` preservado em `2026-12-03 01:46:26` e `lastUpdateTime` atualizado em `2026-12-09 10:49:06` |
+| Atualização in-place no emulador API 30 | 6.0.0-alpha6 (`versionCode=26`) → 6.0.0-alpha7 (`versionCode=27`), `firstInstallTime` preservado em `2026-12-03 01:46:26` e `lastUpdateTime` atualizado em `2026-12-09 11:10:09` |
 | Interface no emulador | app abriu sem crash fatal; processo ficou ativo e a tela inicial permaneceu em português |
 
 ## APKs gerados
 
 | Arquivo | SHA-256 | Tamanho |
 |---|---|---:|
-| `NexusAI-6.0.0-alpha7.apk` | `55dc2fd6aa400f62901d1a8a7b970714c45e87299364ffe460db7af4809bc341` | 6.648.515 bytes |
-| `NexusAI-6.0.0-alpha7-full.apk` | `79be42126982569dc5429210c4e731687d746d5b65393515db05b7daefbfae76` | 19.095.916 bytes |
+| `NexusAI-6.0.0-alpha7.apk` | `b046afa85940d760849ed19f623a71827098f43a11ec57c4a63a3d78a708e711` | 6.648.515 bytes |
+| `NexusAI-6.0.0-alpha7-full.apk` | `a199c45fd03674a68e3e20c95772edf8145970748792332bd16ada5e6caebb90` | 19.095.916 bytes |
 
 ## Cobertura funcional adicional desta etapa
 
@@ -33,7 +33,7 @@ Data: 2026-12-09. Branch: `devin/1765261000-nexus-60-universal-agent`. Commit de
 - Locks semânticos são adquiridos em ordem estável para todos os arquivos da transação e liberados em ordem reversa mesmo em erro.
 - A auditoria registra proprietário, quantidade de arquivos/operações e resultado truncado, sem incluir conteúdo antigo/novo dos arquivos.
 - Executor/coder continua sem shell, segredos, rede direta, mensagens ou controle do dispositivo; escritas continuam limitadas a 12 operações e exigem aprovação estrita do escopo exato.
-- Endurecimento pós-revisão validado por testes: trechos whitespace-only podem ser substituídos; falha de validação não regrava arquivos antes de qualquer escrita; expansão excessiva é rejeitada antes de alocar o texto final; `oldText` vazio não trava a contagem de ocorrências.
+- Endurecimento pós-revisão validado por testes: trechos whitespace-only podem ser substituídos; falha de validação não regrava arquivos antes de qualquer escrita; expansão excessiva é rejeitada antes de alocar o texto final; `oldText` vazio não trava a contagem de ocorrências; arquivos com UTF-8 inválido são rejeitados sem reescrita lossy.
 
 ## Não validado por limitação de ambiente/credenciais
 
