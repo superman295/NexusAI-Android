@@ -8,7 +8,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /** Structured Plan-Execute-Review controls available to every connected model; state is deterministic and user-visible. */
-internal class AgenticCognitionModule(private val center: AgenticCenter) : ToolModule {
+internal class AgenticCognitionModule(private val center: AgenticCenter, private val ownerToken: String = "") : ToolModule {
     override val specs: List<ToolSpec> = listOf(
         ToolSpec(
             PLAN,
@@ -63,7 +63,7 @@ internal class AgenticCognitionModule(private val center: AgenticCenter) : ToolM
                 val objective = args.requireStr("objective")
                 val criteria = strings(args["success_criteria"])
                 val steps = strings(args["steps"])
-                val p = center.begin(objective, criteria, steps, strings(args["step_dependencies"]), strings(args["step_parents"]))
+                val p = center.begin(objective, criteria, steps, strings(args["step_dependencies"]), strings(args["step_parents"]), ownerToken)
                 ok("agentic plan created\n" + render(p))
             }
             STEP -> {
@@ -87,7 +87,7 @@ internal class AgenticCognitionModule(private val center: AgenticCenter) : ToolM
                 }
                 ok("operational memory recorded\n" + render(p))
             }
-            HANDOFF -> ok(center.handoff())
+            HANDOFF -> ok(center.handoff(ownerToken).ifBlank { "no active structured agentic plan for this run" })
             STATUS -> ok((center.plan.value?.let(::render) ?: "no active structured agentic plan") + "\n" + com.nexusai.model.ModelRoutingCenter.render())
             else -> ToolResult("ERROR: unknown tool $name", null, null, null)
         }

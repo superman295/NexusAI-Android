@@ -104,7 +104,7 @@ class TermuxRuntime(private val bridge: TermuxCommandBridge) : UniversalRuntime 
     }
 
     override suspend fun execute(request: RuntimeExecutionRequest): RuntimeExecutionResult {
-        val res = bridge.executeTracked(
+        val res = bridge.execute(
             TermuxCommandRequest(
                 command = request.command,
                 workingDir = request.workingDir,
@@ -123,7 +123,9 @@ class TermuxRuntime(private val bridge: TermuxCommandBridge) : UniversalRuntime 
 
 /** SSH runtime executed through the validated local Termux OpenSSH client; passwords are unsupported by design. */
 class SshRuntime(private val profile: RemoteServerProfile, private val termux: TermuxCommandBridge) : UniversalRuntime {
-    override suspend fun capabilities() = RuntimeCapabilities(
+    override suspend fun capabilities(): RuntimeCapabilities {
+        val termuxStatus = runCatching { termux.status() }.getOrNull()
+        return RuntimeCapabilities(
         id = "ssh:${profile.id}",
         type = RuntimeType.SSH_REMOTE,
         label = "SSH ${profile.name} (${profile.username}@${profile.host})",
@@ -131,21 +133,22 @@ class SshRuntime(private val profile: RemoteServerProfile, private val termux: T
         verified = false,
         canShell = true,
         canTransferFiles = true,
-        canCancel = true,
+        canCancel = termuxStatus?.httpBridgeReachable == true,
         canPersistAfterPhoneSleeps = true,
         resourceClass = "remote Linux server (unknown CPU/memory until probed)",
-        limitations = "Configured but not probed; requires network, trusted host key and key/agent auth. Cancellation kills the local ssh client; exact remote process cleanup depends on the remote shell.",
-    )
+        limitations = "Configured but not probed; requires network, trusted host key and key/agent auth. Cancellation needs the authenticated localhost Termux bridge; exact remote process cleanup depends on the remote shell.",
+        )
+    }
 
     override suspend fun execute(request: RuntimeExecutionRequest): RuntimeExecutionResult {
         val ssh = RemoteSshSupport.sshCommand(profile, request.command, request.workingDir)
-        val res = termux.executeTracked(TermuxCommandRequest(ssh, timeoutMs = request.timeoutMs.coerceIn(1_000, TermuxCommandRequest.MAX_TIMEOUT_MS)))
+        val res = termux.execute(TermuxCommandRequest(ssh, timeoutMs = request.timeoutMs.coerceIn(1_000, TermuxCommandRequest.MAX_TIMEOUT_MS)))
         return RuntimeExecutionResult("ssh:${profile.id}", request.command, res.exitCode, res.stdout, res.stderr, "termux-openssh")
     }
 
     override suspend fun transfer(localPath: String, remotePath: String, upload: Boolean, timeoutMs: Long): RuntimeExecutionResult {
         val scp = RemoteSshSupport.scpCommand(profile, localPath, remotePath, upload)
-        val res = termux.executeTracked(TermuxCommandRequest(scp, timeoutMs = timeoutMs.coerceIn(1_000, TermuxCommandRequest.MAX_TIMEOUT_MS)))
+        val res = termux.execute(TermuxCommandRequest(scp, timeoutMs = timeoutMs.coerceIn(1_000, TermuxCommandRequest.MAX_TIMEOUT_MS)))
         return RuntimeExecutionResult("ssh:${profile.id}", "scp", res.exitCode, res.stdout, res.stderr, "termux-scp")
     }
 }

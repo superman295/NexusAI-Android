@@ -85,7 +85,8 @@ internal class RuntimeModule(
         val local = args.requireStr("local_path")
         val remote = args.requireStr("remote_path")
         val upload = args.bool("upload") ?: return fail("upload must be true or false")
-        if (!gate.confirm(RiskCategory.CHANGE, "${if (upload) "Upload" else "Download"} file through ${selected.second.label}?\n$local -> $remote")) return declined()
+        val shownDirection = if (upload) "$local -> $remote" else "$remote -> $local"
+        if (!gate.confirm(RiskCategory.CHANGE, "${if (upload) "Upload" else "Download"} file through ${selected.second.label}?\n$shownDirection")) return declined()
         val result = selected.first.transfer(local, remote, upload, (args.int("timeout_ms") ?: 60000).toLong())
         return ok(result.render())
     }

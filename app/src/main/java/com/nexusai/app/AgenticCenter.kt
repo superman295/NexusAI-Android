@@ -44,6 +44,8 @@ data class AgenticRunPlan(
     val errors: List<String> = emptyList(),
     val modelTransitions: List<String> = emptyList(),
     val revision: Int = 1,
+    /** Owning conversation/run token; empty for legacy state. Cross-owner handoff is never injected into another provider. */
+    val ownerToken: String = "",
     val createdAtMs: Long,
     val updatedAtMs: Long,
 ) {
@@ -70,6 +72,7 @@ class AgenticCenter(private val file: File, private val now: () -> Long = System
         steps: List<String>,
         stepDependencies: List<String> = emptyList(),
         stepParents: List<String> = emptyList(),
+        ownerToken: String = "",
     ): AgenticRunPlan = mutex.withLock {
         val t = now()
         fun mapping(entries: List<String>): Map<String, List<String>> = entries.mapNotNull { entry ->
@@ -102,6 +105,7 @@ class AgenticCenter(private val file: File, private val now: () -> Long = System
             successCriteria = successCriteria.map { it.trim().take(220) }.filter { it.isNotBlank() }.take(8),
             steps = cleanSteps,
             phase = AgenticPhase.EXECUTING,
+            ownerToken = ownerToken.take(160),
             createdAtMs = t,
             updatedAtMs = t,
         )
@@ -192,8 +196,9 @@ class AgenticCenter(private val file: File, private val now: () -> Long = System
     }
 
     /** Compact provider-neutral continuation state; this is the shared agent memory a replacement model can safely use. */
-    suspend fun handoff(): String = mutex.withLock {
+    suspend fun handoff(ownerToken: String? = null): String = mutex.withLock {
         val p = _plan.value ?: return@withLock "no active structured agentic plan"
+        if (ownerToken != null && p.ownerToken != ownerToken) return@withLock ""
         buildString {
             append("NEXUS provider-neutral task handoff revision=").append(p.revision).append('\n')
             append("objective: ").append(p.objective).append('\n')

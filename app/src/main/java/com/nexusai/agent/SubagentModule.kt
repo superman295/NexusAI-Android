@@ -96,8 +96,17 @@ internal class SubagentModule(
         }
         val summary = resolved.joinToString("; ") { "${it.first.role}=${it.third}" }
         if (!gate.confirm(RiskCategory.MONEY, "Start ${resolved.size} supervised subagents ($summary)? This can consume tokens/quota from multiple configured providers.")) return ToolResult("DECLINED by user", null, null, null)
-        val started = resolved.map { (assignment, selectedModel, label) ->
-            center.start(selectedModel, assignment.role, assignment.task, tooling, label)
+        if (center.activeOrQueued() + resolved.size > com.nexusai.app.SubagentCenter.MAX_ACTIVE_TOTAL) {
+            return fail("Not enough subagent slots: ${center.activeOrQueued()} active/queued, ${resolved.size} requested, maximum ${com.nexusai.app.SubagentCenter.MAX_ACTIVE_TOTAL}. Nothing was started.")
+        }
+        val started = mutableListOf<com.nexusai.app.SubagentRecord>()
+        try {
+            resolved.forEach { (assignment, selectedModel, label) ->
+                started += center.start(selectedModel, assignment.role, assignment.task, tooling, label)
+            }
+        } catch (e: Exception) {
+            started.forEach { center.cancel(it.id) }
+            return fail("delegation rolled back after partial start failure: ${e.message}; started ids cancelled=${started.joinToString(",") { it.id }.ifBlank { "none" }}")
         }
         return ok("delegated team: " + started.joinToString(", ") { "${it.role}=${it.id}(${it.status.name.lowercase()}, ${it.modelLabel})" } + "; use subagent_result for each id")
     }

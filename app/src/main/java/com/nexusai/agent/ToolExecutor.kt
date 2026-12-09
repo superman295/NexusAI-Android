@@ -461,12 +461,18 @@ class ToolExecutor(
     private suspend fun dispatch(call: InputItem.FunctionCall, args: JsonObject, current: CompressedScreen?): ToolResult {
         val module = modules.firstOrNull { it.handles(call.name) } ?: return error("unknown tool ${call.name}")
         val descriptor = specs.firstOrNull { it.name == call.name }?.let(UniversalToolCatalog::descriptor)
+        val timeoutMs = descriptor?.timeoutMs ?: 60_000L
+        val enforceCentralTimeout = descriptor?.risk == UniversalToolRisk.READ_ONLY && call.name !in USER_WAIT_TOOLS
         return try {
-            withTimeout(descriptor?.timeoutMs ?: 60_000L) {
+            if (enforceCentralTimeout) {
+                withTimeout(timeoutMs) {
+                    module.run(call.name, args, CallContext(current))
+                }
+            } else {
                 module.run(call.name, args, CallContext(current))
             }
         } catch (e: TimeoutCancellationException) {
-            error("tool timed out after ${descriptor?.timeoutMs ?: 60_000L} ms; cancellation was requested and no result is claimed")
+            error("tool timed out after ${timeoutMs} ms; cancellation was requested and no result is claimed")
         }
     }
 
@@ -1278,6 +1284,8 @@ class ToolExecutor(
     data class ToolDiagnostics(val registered: Int, val selected: Int, val cap: Int)
 
     companion object {
+        private val USER_WAIT_TOOLS = setOf("ask_user", "hand_to_user")
+
         /** Last model-call tool telemetry, exposed read-only in diagnostics; contains counts only, no prompts. */
         val diagnostics = MutableStateFlow(ToolDiagnostics(0, 0, 128))
 

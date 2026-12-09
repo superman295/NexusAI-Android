@@ -40,8 +40,8 @@ object UniversalToolCatalog {
     )
 
     private val curated = mapOf(
-        "termux_exec" to Curated(UniversalToolEnvironment.TERMUX, UniversalToolRisk.LOCAL_CHANGE, listOf("Termux RUN_COMMAND"), listOf("termux", "termux_bridge"), 180_000),
-        "termux_run" to Curated(UniversalToolEnvironment.TERMUX, UniversalToolRisk.LOCAL_CHANGE, listOf("Termux RUN_COMMAND"), listOf("termux", "termux_bridge"), 180_000),
+        "termux_exec" to Curated(UniversalToolEnvironment.TERMUX, UniversalToolRisk.LOCAL_CHANGE, listOf("Termux RUN_COMMAND"), listOf("termux", "termux_bridge"), 600_000),
+        "termux_run" to Curated(UniversalToolEnvironment.TERMUX, UniversalToolRisk.LOCAL_CHANGE, listOf("Termux RUN_COMMAND"), listOf("termux", "termux_bridge"), 600_000),
         "github_repo_list" to Curated(UniversalToolEnvironment.NETWORK_API, UniversalToolRisk.READ_ONLY, listOf("GitHub credential"), listOf("internet", "github_token"), 30_000),
         "github_create_pr" to Curated(UniversalToolEnvironment.NETWORK_API, UniversalToolRisk.EXTERNAL_WRITE, listOf("GitHub repository write"), listOf("internet", "github_token"), 45_000),
         "nexus_doctor" to Curated(UniversalToolEnvironment.INTERNAL, UniversalToolRisk.READ_ONLY, emptyList(), listOf("internet for deep checks"), 120_000),
@@ -142,7 +142,7 @@ object UniversalToolCatalog {
 
     private fun defaultTimeout(name: String, env: UniversalToolEnvironment, risk: UniversalToolRisk): Long = when {
         env == UniversalToolEnvironment.STUDIO -> 600_000
-        env == UniversalToolEnvironment.TERMUX -> 180_000
+        env == UniversalToolEnvironment.TERMUX -> 600_000
         env == UniversalToolEnvironment.WORKFLOW -> 30_000
         env == UniversalToolEnvironment.INTERNAL -> 20_000
         risk == UniversalToolRisk.EXTERNAL_WRITE -> 90_000

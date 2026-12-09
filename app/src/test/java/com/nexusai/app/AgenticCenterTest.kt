@@ -87,6 +87,15 @@ class AgenticCenterContinuityTest {
         assertTrue(handoff.contains("GEMINI/gemini -> CLAUDE/claude"))
     }
 
+
+    @Test
+    fun ownerScopedHandoffDoesNotLeakAcrossConversations() = runTest {
+        val center = AgenticCenter(File(folder.root, "agentic.json"))
+        center.begin("segredo da conversa A", listOf("critério"), listOf("executar"), ownerToken = "conversation:1")
+        assertTrue(center.handoff("conversation:1").contains("segredo da conversa A"))
+        assertTrue(center.handoff("conversation:2").isBlank())
+    }
+
     @Test
     fun failedStepDoesNotLoopPastRetryLimit() = runTest {
         val center = AgenticCenter(File(folder.root, "agentic.json"))

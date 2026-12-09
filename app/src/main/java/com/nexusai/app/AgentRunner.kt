@@ -632,7 +632,11 @@ class AgentRunner(
             suspend fun buildConfiguredModel(): com.nexusai.model.DynamicModelClient.Resolved {
                 val currentBackend = settings.chosenBackend(planAuth)
                     ?: throw com.nexusai.model.ModelException(null, "No configured model provider is currently available", retryable = false)
-                val currentModel = settings.modelFor(currentBackend.mode).first().ifBlank { options.model }
+                val currentModel = if (source == Source.ROUTINE) {
+                    settings.routineModel.first().ifBlank { settings.modelFor(currentBackend.mode).first() }
+                } else {
+                    settings.modelFor(currentBackend.mode).first()
+                }.ifBlank { options.model }
                 val currentEndpoint = if (currentBackend.mode == AuthMode.COMPATIBLE) settings.compatibleBaseUrl.first() else ""
                 val currentCapability = ReasoningIntelligence.capability(currentBackend.mode, currentModel, currentEndpoint)
                 val currentConfigured = runCatching { settings.reasoningEffortFor(currentBackend.mode, currentModel).first() }.getOrNull()
@@ -676,7 +680,31 @@ class AgentRunner(
                         runCatching { AppGraph.agenticCenter.recordModelTransition(fromProvider, toProvider, reason.take(180)) }
                     }
                 }
-                return com.nexusai.model.DynamicModelClient.Resolved(client, label)
+                fun fingerprint(value: String): String {
+                    if (value.isBlank()) return "none"
+                    val digest = java.security.MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
+                    return digest.joinToString("") { "%02x".format(it) }.take(16)
+                }
+                val activeKeyFingerprint = fingerprint(settings.providerKey(currentBackend.mode).first())
+                val fallbackParts = mutableListOf<String>()
+                for (mode in com.nexusai.app.AuthMode.entries) {
+                    val endpointPart = if (mode == AuthMode.COMPATIBLE) settings.compatibleBaseUrl.first() else ""
+                    val modelPart = runCatching { settings.modelFor(mode).first() }.getOrDefault("")
+                    fallbackParts += mode.name + ":" + modelPart + ":" + endpointPart + ":" + fingerprint(settings.providerKey(mode).first())
+                }
+                val fallbackConfig = fallbackParts.joinToString("|")
+                val cacheKey = listOf(
+                    currentBackend.mode.name,
+                    currentModel,
+                    currentEndpoint,
+                    currentReasoning.providerValue.orEmpty(),
+                    effectiveFast.toString(),
+                    effectiveWebSearch.toString(),
+                    settings.modelFallback.first().toString(),
+                    activeKeyFingerprint,
+                    fallbackConfig,
+                ).joinToString("/")
+                return com.nexusai.model.DynamicModelClient.Resolved(client, label, cacheKey)
             }
             val model = com.nexusai.model.DynamicModelClient(
                 ::buildConfiguredModel,
@@ -684,7 +712,7 @@ class AgentRunner(
                     runCatching { AppGraph.agenticCenter.recordModelTransition(fromProvider, toProvider, "user/provider configuration changed during task") }
                 },
                 continuityState = { _, _ ->
-                    runCatching { AppGraph.agenticCenter.handoff() }.getOrElse { "" }
+                    runCatching { AppGraph.agenticCenter.handoff("conversation:$id") }.getOrElse { "" }
                 },
             )
             suspend fun subagentModelFor(modeName: String): Pair<com.nexusai.model.ModelClient, String>? {
@@ -864,10 +892,11 @@ class AgentRunner(
                             com.nexusai.agent.AgentSkillModule(AppGraph.agentSkills, AppGraph.advancedFiles, AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
                             com.nexusai.agent.ScopedMemoryModule(AppGraph.scopedMemory, deps.gate),
                             com.nexusai.agent.SelfAwarenessModule(AppGraph.selfAwareness, deps.confirming),
-                            com.nexusai.agent.AgenticCognitionModule(AppGraph.agenticCenter),
+                            com.nexusai.agent.AgenticCognitionModule(AppGraph.agenticCenter, "conversation:$id"),
                             com.nexusai.agent.SubagentModule(AppGraph.subagents, model, deps.confirming, subagentTooling) { modeName -> subagentModelFor(modeName) },
                             com.nexusai.agent.ReasoningControlModule(settings, deps.confirming, AppGraph.audit),
                             com.nexusai.agent.ModelGatewayModule(settings, http, deps.confirming, AppGraph.audit),
+                            com.nexusai.agent.DoctorModule(AppGraph.doctor),
                             com.nexusai.agent.RuntimeModule(AppGraph.runtimeCenter, deps.confirming),
                             com.nexusai.agent.SelfEvolutionModule(AppGraph.selfEvolution, deps.confirming),
                             com.nexusai.agent.AutonomyControlModule(AppGraph.autonomy, deps.confirming),

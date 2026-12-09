@@ -36,6 +36,22 @@ class DynamicModelClientTest {
         assertTrue(seenContinuity)
     }
 
+
+    @Test
+    fun cacheKeyChangeCreatesFreshDelegateEvenWhenLabelIsUnchanged() = runTest {
+        var cacheKey = "endpoint-a/key-a"
+        var builds = 0
+        val dynamic = DynamicModelClient({
+            builds++
+            DynamicModelClient.Resolved(NamedClient("build$builds"), "COMPATIBLE/same-model", cacheKey)
+        })
+        assertEquals("build1", dynamic.next("i", emptyList(), emptyList()).text)
+        assertEquals("build1", dynamic.next("i", emptyList(), emptyList()).text)
+        cacheKey = "endpoint-b/key-a"
+        assertEquals("build3", dynamic.next("i", emptyList(), emptyList()).text)
+        assertEquals(3, builds)
+    }
+
     @Test
     fun unchangedProviderDoesNotCreateTransitionNoise() = runTest {
         val transitions = mutableListOf<Pair<String, String>>()

@@ -987,6 +987,7 @@ private fun CompatibleServerFields(settings: SettingsStore, account: AccountInfo
     LaunchedEffect(Unit) {
         urlText = settings.compatibleBaseUrl.first()
         keyText = settings.providerKey(AuthMode.COMPATIBLE).first()
+        saved = true
     }
     val preset = com.nexusai.app.CompatibleEndpoints.PRESETS.firstOrNull { it.baseUrl == urlText.trim() }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1064,7 +1065,9 @@ private fun CompatibleServerFields(settings: SettingsStore, account: AccountInfo
                 testResult = try {
                     val parsed = com.nexusai.app.CompatibleEndpoints.parse(urlText)
                     val base = (parsed as? com.nexusai.app.CompatibleEndpoints.Parsed.Ok)?.baseUrl ?: error("invalid endpoint")
-                    if (keyText.isBlank() && com.nexusai.app.CompatibleEndpoints.PRESETS.firstOrNull { it.baseUrl == base }?.needsKey != false) {
+                    if (!saved) {
+                        tr("Save the endpoint and key before validating, so a saved key is never sent to an unsaved server", "저장되지 않은 서버로 저장된 키가 가지 않게 먼저 주소와 키를 저장해 주세요", "Salve o endpoint e a chave antes de validar, para que uma chave salva nunca seja enviada a um servidor ainda não salvo")
+                    } else if (keyText.isBlank() && com.nexusai.app.CompatibleEndpoints.PRESETS.firstOrNull { it.baseUrl == base }?.needsKey != false) {
                         tr("Paste the API key first", "먼저 API 키를 넣어 주세요", "Cole a chave da API primeiro")
                     } else {
                         val models = com.nexusai.app.ModelProviders.listModels(com.nexusai.app.AuthMode.COMPATIBLE, keyText, com.nexusai.app.AppGraph.http, base)

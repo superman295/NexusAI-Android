@@ -9,7 +9,7 @@ class DynamicModelClient(
     /** Provider-neutral NEXUS memory injected once when the reasoning engine changes. */
     private val continuityState: suspend (fromLabel: String, toLabel: String) -> String = { _, _ -> "" },
 ) : ModelClient {
-    data class Resolved(val client: ModelClient, val label: String)
+    data class Resolved(val client: ModelClient, val label: String, val cacheKey: String = label)
 
     @Volatile var currentLabel: String = "unresolved"
         private set
@@ -18,7 +18,7 @@ class DynamicModelClient(
 
     private suspend fun current(): Triple<ModelClient, String, String> {
         val r = resolve()
-        val cached = cache.getOrPut(r.label) { r.client }
+        val cached = cache.getOrPut(r.cacheKey) { r.client }
         val previous = currentLabel
         var handoff = ""
         if (previous != "unresolved" && previous != r.label) {
