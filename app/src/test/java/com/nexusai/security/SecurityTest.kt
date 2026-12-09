@@ -31,6 +31,10 @@ class SecurityTest {
         val header = SecretRedactor.redactProcessCommand("curl -H Authorization: Bearer bearersecretvalue123 https://example.test")
         assertTrue(header.contains("Authorization: Bearer [REDACTED]"))
         assertFalse(header.contains("bearersecretvalue123"))
+        val schemeAsOptionValue = SecretRedactor.redactProcessCommand("agent --auth Bearer shortlivedsecret456 --verbose")
+        assertTrue(schemeAsOptionValue.contains("--auth Bearer [REDACTED]"))
+        assertFalse(schemeAsOptionValue.contains("shortlivedsecret456"))
+        assertTrue(schemeAsOptionValue.contains("--verbose"))
     }
 
     @Test fun promptInjectionGuardFlagsMaliciousPayload() {

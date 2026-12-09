@@ -38,6 +38,11 @@ object SecretRedactor {
      * shell quoting, so this intentionally redacts the next whitespace-separated argument after known
      * sensitive long options without claiming that every possible custom CLI convention is covered.
      */
+    private fun isAuthorizationScheme(piece: String): Boolean =
+        piece.equals("Bearer", ignoreCase = true) ||
+            piece.equals("Basic", ignoreCase = true) ||
+            piece.equals("Token", ignoreCase = true)
+
     fun redactProcessCommand(input: String): String {
         var redactNext = false
         var authorizationSchemeNext = false
@@ -46,8 +51,13 @@ object SecretRedactor {
             .joinToString(" ") { piece ->
                 when {
                     redactNext -> {
-                        redactNext = false
-                        "[REDACTED]"
+                        if (isAuthorizationScheme(piece)) {
+                            redactNext = true
+                            piece
+                        } else {
+                            redactNext = false
+                            "[REDACTED]"
+                        }
                     }
                     authorizationSchemeNext -> {
                         authorizationSchemeNext = false
