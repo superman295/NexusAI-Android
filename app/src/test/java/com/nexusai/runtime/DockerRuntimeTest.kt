@@ -177,7 +177,10 @@ class DockerRuntimeTest {
         val result = failing.transfer("/phone/file.txt", "container://nexus-job/tmp/file.txt", upload = true, timeoutMs = 10_000)
         assertFalse(result.success)
         assertTrue(result.stderr.contains("SCP staging"))
-        assertTrue(remoteCalls.isEmpty())
+        assertEquals(1, remoteCalls.size)
+        assertTrue(remoteCalls.single().startsWith("rm -rf --"))
+        assertFalse(remoteCalls.single().contains("docker cp"))
+        remoteCalls.clear()
 
         transfers.clear()
         val invalid = runtime(remoteCalls, transferCalls = transfers).transfer(

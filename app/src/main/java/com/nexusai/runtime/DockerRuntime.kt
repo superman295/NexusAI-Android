@@ -257,15 +257,34 @@ class DockerRuntime(
         backend: suspend (String, String, Boolean, Long) -> RuntimeExecutionResult,
         timeoutMs: Long,
     ): RuntimeExecutionResult {
-        val staged = backend(localPath, stage, true, timeoutMs)
-        if (!staged.success) {
+        val staged = try {
+            backend(localPath, stage, true, timeoutMs)
+        } catch (e: Exception) {
+            val cleanupNote = attemptStageCleanup(stage)
             return RuntimeExecutionResult(
-                id, "upload $localPath -> container://${target.name}${target.path}", staged.exitCode, staged.stdout,
-                "SCP staging to the trusted SSH host failed before docker cp: ${staged.stderr.ifBlank { "unknown scp error" }}",
+                id, "upload $localPath -> container://${target.name}${target.path}", -1, "",
+                "SCP staging raised before docker cp: ${SecretRedactor.redact(e.message ?: "unknown scp exception")}; $cleanupNote",
                 "termux-scp+ssh-docker",
             )
         }
-        val copied = remoteExecute(DockerCommandSupport.copyToContainerCommand(target, stage), timeoutMs)
+        if (!staged.success) {
+            val cleanupNote = attemptStageCleanup(stage)
+            return RuntimeExecutionResult(
+                id, "upload $localPath -> container://${target.name}${target.path}", staged.exitCode, staged.stdout,
+                "SCP staging to the trusted SSH host failed before docker cp: ${staged.stderr.ifBlank { "unknown scp error" }}; $cleanupNote",
+                "termux-scp+ssh-docker",
+            )
+        }
+        val copied = try {
+            remoteExecute(DockerCommandSupport.copyToContainerCommand(target, stage), timeoutMs)
+        } catch (e: Exception) {
+            val cleanupNote = attemptStageCleanup(stage)
+            return RuntimeExecutionResult(
+                id, "upload $localPath -> container://${target.name}${target.path}", -1, staged.stdout,
+                "SSH/docker cp transport raised after SCP staging: ${SecretRedactor.redact(e.message ?: "unknown ssh exception")}; $cleanupNote",
+                "termux-scp+ssh-docker",
+            )
+        }
         return RuntimeExecutionResult(
             id, "upload $localPath -> container://${target.name}${target.path}", copied.exitCode,
             combineOutput(staged.stdout, copied.stdout), combineOutput(staged.stderr, copied.stderr), "termux-scp+ssh-docker",
@@ -279,22 +298,55 @@ class DockerRuntime(
         backend: suspend (String, String, Boolean, Long) -> RuntimeExecutionResult,
         timeoutMs: Long,
     ): RuntimeExecutionResult {
-        val copied = remoteExecute(DockerCommandSupport.copyFromContainerCommand(target, stage), timeoutMs)
-        if (!copied.success) {
-            val cleanup = runCatching { remoteExecute(DockerCommandSupport.cleanupStageCommand(stage), 10_000) }.getOrNull()
-            val cleanupNote = if (cleanup?.success == false) "\nRemote staging cleanup also failed: ${cleanup.stderr.ifBlank { "unknown cleanup error" }}" else ""
+        val copied = try {
+            remoteExecute(DockerCommandSupport.copyFromContainerCommand(target, stage), timeoutMs)
+        } catch (e: Exception) {
+            val cleanupNote = attemptStageCleanup(stage)
             return RuntimeExecutionResult(
-                id, "download container://${target.name}${target.path} -> $localPath", copied.exitCode, copied.stdout,
-                copied.stderr + cleanupNote, "ssh-docker",
+                id, "download container://${target.name}${target.path} -> $localPath", -1, "",
+                "SSH/docker cp transport raised before download: ${SecretRedactor.redact(e.message ?: "unknown ssh exception")}; $cleanupNote",
+                "ssh-docker",
             )
         }
-        val downloaded = backend(stage, localPath, false, timeoutMs)
-        val cleanup = runCatching { remoteExecute(DockerCommandSupport.cleanupStageCommand(stage), 10_000) }.getOrNull()
-        val cleanupNote = if (cleanup?.success == false) "\nRemote staging cleanup failed after transfer: ${cleanup.stderr.ifBlank { "unknown cleanup error" }}" else ""
+        if (!copied.success) {
+            val cleanupNote = attemptStageCleanup(stage)
+            return RuntimeExecutionResult(
+                id, "download container://${target.name}${target.path} -> $localPath", copied.exitCode, copied.stdout,
+                copied.stderr + "\n" + cleanupNote, "ssh-docker",
+            )
+        }
+        val downloaded = try {
+            backend(stage, localPath, false, timeoutMs)
+        } catch (e: Exception) {
+            val cleanupNote = attemptStageCleanup(stage)
+            return RuntimeExecutionResult(
+                id, "download container://${target.name}${target.path} -> $localPath", -1, copied.stdout,
+                "SCP download raised after docker cp staging: ${SecretRedactor.redact(e.message ?: "unknown scp exception")}; $cleanupNote",
+                "ssh-docker+termux-scp",
+            )
+        }
+        val cleanupNote = attemptStageCleanup(stage)
+        val cleanupWarning = if (cleanupNote.startsWith("remote staging cleanup succeeded")) "" else "\n$cleanupNote"
         return RuntimeExecutionResult(
             id, "download container://${target.name}${target.path} -> $localPath", downloaded.exitCode,
-            combineOutput(copied.stdout, downloaded.stdout), combineOutput(copied.stderr, downloaded.stderr) + cleanupNote,
+            combineOutput(copied.stdout, downloaded.stdout), combineOutput(copied.stderr, downloaded.stderr) + cleanupWarning,
             "ssh-docker+termux-scp",
+        )
+    }
+
+    private suspend fun attemptStageCleanup(stage: String): String {
+        val cleanup = runCatching { remoteExecute(DockerCommandSupport.cleanupStageCommand(stage), 10_000) }
+        return cleanup.fold(
+            onSuccess = { result ->
+                if (result.success) {
+                    "remote staging cleanup succeeded"
+                } else {
+                    "remote staging cleanup failed: ${SecretRedactor.redact(result.stderr.ifBlank { result.stdout }.ifBlank { "unknown cleanup error" }).take(300)}"
+                }
+            },
+            onFailure = { e ->
+                "remote staging cleanup could not be attempted: ${SecretRedactor.redact(e.message ?: "unknown cleanup exception").take(300)}"
+            },
         )
     }
 
