@@ -241,7 +241,11 @@ internal object SshTransportProcessMatcher {
 internal object SshRemoteProcessSupport {
     data class RemoteProcess(val pid: Int, val ppid: Int, val state: String, val elapsed: String, val command: String)
 
-    const val LIST_USER_PROCESSES_COMMAND = "ps -u \"${'$'}(id -u)\" -o pid=,ppid=,stat=,etime=,args= 2>/dev/null | head -80"
+    const val LIST_USER_PROCESSES_COMMAND =
+        "tmp=\"${'$'}(mktemp 2>/dev/null)\" || { echo 'ERROR: mktemp failed' >&2; exit 1; }; " +
+        "trap 'rm -f \"${'$'}tmp\"' EXIT; " +
+        "if ! ps -u \"${'$'}(id -u)\" -o pid=,ppid=,stat=,etime=,args= >\"${'$'}tmp\" 2>&1; then echo 'ERROR: remote ps command failed' >&2; cat \"${'$'}tmp\" >&2; exit 1; fi; " +
+        "head -80 \"${'$'}tmp\""
 
     fun parseProcessTable(output: String, limit: Int = 40): List<RemoteProcess> = output.lineSequence()
         .map { it.trim() }
