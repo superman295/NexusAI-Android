@@ -66,6 +66,8 @@ import com.nexusai.github.GitHubApiException
 import com.nexusai.github.GitHubClient
 import com.nexusai.github.GitHubDeviceAuth
 import com.nexusai.github.GitHubRepoInfo
+import com.nexusai.doctor.AndroidDoctorFixer
+import com.nexusai.doctor.DoctorReport
 import com.nexusai.memory.MemoryScope
 import com.nexusai.service.NexusAIAccessibilityService
 import com.nexusai.remote.RemoteServerProfile
@@ -2392,7 +2394,10 @@ private fun IdeTab() {
 @Composable
 private fun DoctorTab() {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var report by remember { mutableStateOf<DoctorReport?>(null) }
     var reportText by remember { mutableStateOf("") }
+    var fixStatus by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var deep by rememberSaveable { mutableStateOf(false) }
 
@@ -2403,10 +2408,13 @@ private fun DoctorTab() {
         reportText = hubTr("Running NEXUS Doctor…", "Executando NEXUS Doctor…")
         scope.launch {
             reportText = try {
-                AppGraph.doctor.run(deep = runDeep).render()
+                val result = AppGraph.doctor.run(deep = runDeep)
+                report = result
+                result.render()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                report = null
                 hubTr("Doctor failed before completing all checks: ", "O Doctor falhou antes de concluir todas as verificações: ") + (e.message ?: e.javaClass.simpleName).take(240)
             }
             busy = false
@@ -2433,6 +2441,31 @@ private fun DoctorTab() {
                         }
                     }
                     if (busy) Text(hubTr("Checking…", "Verificando…"), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        val currentReport = report
+        val fixes = currentReport?.let { AndroidDoctorFixer(context).available(it) }.orEmpty()
+        if (fixes.isNotEmpty()) {
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(hubTr("Guided fixes", "Correções guiadas"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(hubTr("These buttons only open the official Android/Termux screen or page. They never grant permissions, install apps or change security settings silently.", "Estes botões apenas abrem a tela ou página oficial do Android/Termux. Eles nunca concedem permissões, instalam apps ou alteram segurança silenciosamente."), style = MaterialTheme.typography.bodySmall)
+                        fixes.forEach { plan ->
+                            OutlinedButton(onClick = {
+                                fixStatus = try {
+                                    AndroidDoctorFixer(context).apply(plan)
+                                } catch (e: Exception) {
+                                    hubTr("Could not open guided fix: ", "Não foi possível abrir a correção guiada: ") + (e.message ?: e.javaClass.simpleName).take(180)
+                                }
+                            }, modifier = Modifier.fillMaxWidth()) {
+                                Text(plan.title)
+                            }
+                            Text(plan.summary, style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (fixStatus.isNotBlank()) Text(fixStatus, style = MaterialTheme.typography.bodySmall)
+                    }
                 }
             }
         }

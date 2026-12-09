@@ -11,7 +11,7 @@ object FeatureToggles {
     )
 
     val groups = listOf(
-        Group("device", "Phone control", "Controle do celular", listOf(), setOf("tap", "long_press", "type_text", "scroll", "swipe", "pinch", "rotate", "two_finger_swipe", "press_key", "open_app", "open_route", "open_uri", "batch", "get_screen", "screenshot", "wait", "list_apps", "flashlight", "set_volume", "set_wallpaper", "media_control", "battery_status", "device_status")),
+        Group("device", "Phone control", "Controle do celular", listOf(), setOf("tap", "long_press", "type_text", "scroll", "swipe", "pinch", "rotate", "two_finger_swipe", "press_key", "open_app", "open_route", "open_uri", "batch", "get_screen", "screenshot", "wait", "list_apps", "flashlight", "set_volume", "set_wallpaper", "media_control", "battery_status", "device_status", "nexus_doctor_fix")),
         Group("communication", "Calls, SMS and notifications", "Chamadas, SMS e notificações", listOf(), setOf("call", "send_sms", "sms_search", "find_contact", "notifications_recent", "dismiss_notifications")),
         Group("productivity", "Calendar, alarms and routines", "Calendário, alarmes e rotinas", listOf(), setOf("calendar_add", "calendar_list", "remind_at", "make_routine", "set_alarm", "set_timer", "next_alarm")),
         Group("media_location", "Photos and location", "Fotos e localização", listOf("photos_"), setOf("geocode", "get_location")),

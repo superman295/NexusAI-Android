@@ -45,6 +45,7 @@ object UniversalToolCatalog {
         "github_repo_list" to Curated(UniversalToolEnvironment.NETWORK_API, UniversalToolRisk.READ_ONLY, listOf("GitHub credential"), listOf("internet", "github_token"), 30_000),
         "github_create_pr" to Curated(UniversalToolEnvironment.NETWORK_API, UniversalToolRisk.EXTERNAL_WRITE, listOf("GitHub repository write"), listOf("internet", "github_token"), 45_000),
         "nexus_doctor" to Curated(UniversalToolEnvironment.INTERNAL, UniversalToolRisk.READ_ONLY, emptyList(), listOf("internet for deep checks"), 120_000),
+        "nexus_doctor_fix" to Curated(UniversalToolEnvironment.ANDROID_UI, UniversalToolRisk.LOCAL_CHANGE, listOf("explicit user confirmation"), listOf("android settings or installed termux"), 15_000),
         "model_gateway_validate" to Curated(UniversalToolEnvironment.MODEL_PROVIDER, UniversalToolRisk.READ_ONLY, listOf("provider API credential"), listOf("internet"), 45_000),
         "model_gateway_configure_preset" to Curated(UniversalToolEnvironment.MODEL_PROVIDER, UniversalToolRisk.LOCAL_CHANGE, listOf("settings write"), emptyList(), 20_000),
         "agent_plan" to Curated(UniversalToolEnvironment.INTERNAL, UniversalToolRisk.READ_ONLY, emptyList(), emptyList(), 5_000),

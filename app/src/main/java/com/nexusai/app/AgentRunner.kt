@@ -797,7 +797,7 @@ class AgentRunner(
                             com.nexusai.agent.AdvancedFileModule(AppGraph.advancedFiles),
                             com.nexusai.agent.ScopedMemoryModule(AppGraph.scopedMemory, deps.gate),
                             com.nexusai.agent.SelfAwarenessModule(AppGraph.selfAwareness, deps.confirming),
-                            com.nexusai.agent.DoctorModule(AppGraph.doctor),
+                            com.nexusai.agent.DoctorModule(AppGraph.doctor, deps.confirming, com.nexusai.doctor.AndroidDoctorFixer(deps.context)),
                             com.nexusai.agent.CodeIndexModule(AppGraph.advancedFiles, AppGraph.codeIndex, deps.confirming, AppGraph.audit),
                         )
                         val subagentReadOnlyTools = setOf(
@@ -920,7 +920,7 @@ class AgentRunner(
                             ),
                             com.nexusai.agent.ReasoningControlModule(settings, deps.confirming, AppGraph.audit),
                             com.nexusai.agent.ModelGatewayModule(settings, http, deps.confirming, AppGraph.audit),
-                            com.nexusai.agent.DoctorModule(AppGraph.doctor),
+                            com.nexusai.agent.DoctorModule(AppGraph.doctor, deps.confirming, com.nexusai.doctor.AndroidDoctorFixer(deps.context)),
                             com.nexusai.agent.RuntimeModule(AppGraph.runtimeCenter, deps.confirming) { group -> group in disabledFeatures },
                             com.nexusai.agent.SelfEvolutionModule(AppGraph.selfEvolution, deps.confirming),
                             com.nexusai.agent.AutonomyControlModule(AppGraph.autonomy, deps.confirming),
