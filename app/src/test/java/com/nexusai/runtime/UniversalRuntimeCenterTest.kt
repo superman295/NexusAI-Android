@@ -141,4 +141,14 @@ class UniversalRuntimeCenterTest {
         val center = UniversalRuntimeCenter(listOf(AndroidLocalRuntime(), FakeRuntime(caps("termux", RuntimeType.TERMUX_LOCAL, available = false))))
         assertNull(center.select(RuntimeExecutionRequest("ls")))
     }
+
+    @Test
+    fun sshProcessMatchingIncludesConfiguredPort() {
+        val target = "user@example.com"
+        assertTrue(SshTransportProcessMatcher.matches("ssh -p 2222 -o BatchMode=yes 'user@example.com' 'sleep 100'", target, 2222))
+        assertTrue(SshTransportProcessMatcher.matches("scp -P 2222 'local.txt' 'user@example.com:remote.txt'", target, 2222))
+        assertFalse(SshTransportProcessMatcher.matches("ssh -p 22 -o BatchMode=yes 'user@example.com' 'sleep 100'", target, 2222))
+        assertFalse(SshTransportProcessMatcher.matches("scp -P 22 'local.txt' 'user@example.com:remote.txt'", target, 2222))
+        assertFalse(SshTransportProcessMatcher.matches("ssh -o BatchMode=yes 'user@example.com' 'sleep 100'", target, 2222))
+    }
 }

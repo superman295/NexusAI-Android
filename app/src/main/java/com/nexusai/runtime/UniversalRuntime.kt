@@ -147,6 +147,11 @@ class TermuxRuntime(private val bridge: TermuxCommandBridge) : UniversalRuntime 
     override suspend fun cancelProcess(processId: String): String = bridge.cancelProcess(processId)
 }
 
+internal object SshTransportProcessMatcher {
+    fun matches(command: String, target: String, port: Int): Boolean =
+        (command.startsWith("ssh -p $port ") || command.startsWith("scp -P $port ")) && target in command
+}
+
 /** SSH runtime executed through the validated local Termux OpenSSH client; passwords are unsupported by design. */
 class SshRuntime(private val profile: RemoteServerProfile, private val termux: TermuxCommandBridge) : UniversalRuntime {
     override suspend fun capabilities(): RuntimeCapabilities {
@@ -178,10 +183,8 @@ class SshRuntime(private val profile: RemoteServerProfile, private val termux: T
         return RuntimeExecutionResult("ssh:${profile.id}", "scp", res.exitCode, res.stdout, res.stderr, "termux-scp")
     }
 
-    private fun isProfileTransportCommand(command: String): Boolean {
-        val target = RemoteServerStore.target(profile)
-        return (command.startsWith("ssh ") || command.startsWith("scp ")) && target in command
-    }
+    private fun isProfileTransportCommand(command: String): Boolean =
+        SshTransportProcessMatcher.matches(command, RemoteServerStore.target(profile), profile.port)
 
     private suspend fun profileProcess(processId: String) = termux.listProcesses().firstOrNull { p ->
         p.id == processId && isProfileTransportCommand(p.command)
