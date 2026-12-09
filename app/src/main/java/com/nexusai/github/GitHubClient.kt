@@ -265,6 +265,7 @@ class GitHubClient(
         message: String,
         files: List<Pair<String, String>>,
         deletePaths: List<String> = emptyList(),
+        fileModes: Map<String, String> = emptyMap(),
     ): String {
         require(files.isNotEmpty() || deletePaths.isNotEmpty()) { "at least one file write or deletion is required" }
         fun cleanRepoPath(path: String): String {
@@ -282,6 +283,10 @@ class GitHubClient(
         require(cleanFiles.map { it.first }.none { it in cleanDeletes }) { "the same path cannot be written and deleted in one atomic commit" }
         require(cleanFiles.size + cleanDeletes.size <= 100) { "at most 100 file operations per atomic commit" }
         require(cleanFiles.sumOf { it.second.length } <= 500_000) { "atomic commit content is limited to 500000 characters" }
+        val cleanModes = fileModes.mapKeys { (path, _) -> cleanRepoPath(path) }
+        require(cleanModes.size == fileModes.size) { "duplicate mode paths are not allowed in one atomic commit" }
+        require(cleanModes.keys.all { key -> cleanFiles.any { it.first == key } }) { "fileModes entries must correspond to written file paths" }
+        require(cleanModes.values.all { it in setOf("100644", "100755", "120000") }) { "file mode must be 100644, 100755 or 120000" }
         val (_, refText) = request("GET", "/repos/$owner/$repo/git/ref/heads/$branch")
         val baseCommitSha = json.parseToJsonElement(refText).jsonObject["object"]?.jsonObject?.get("sha")?.jsonPrimitive?.contentOrNull
             ?: throw GitHubApiException(500, "Could not resolve commit SHA for branch $branch")
@@ -377,7 +382,7 @@ class GitHubClient(
                 blobs.forEach { (path, sha) ->
                     add(buildJsonObject {
                         put("path", JsonPrimitive(path))
-                        put("mode", JsonPrimitive(existingModes[path] ?: "100644"))
+                        put("mode", JsonPrimitive(cleanModes[path] ?: existingModes[path] ?: "100644"))
                         put("type", JsonPrimitive("blob"))
                         put("sha", JsonPrimitive(sha))
                     })

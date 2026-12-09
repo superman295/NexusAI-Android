@@ -110,13 +110,19 @@ internal class GitHubModule(
                             ?: throw IllegalArgumentException("each file object must include string content")
                         path to content
                     }.orEmpty()
+                    val fileModes = args["files"]?.jsonArray?.mapNotNull { el ->
+                        val o = el.jsonObject
+                        val path = (o["path"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+                        val mode = (o["mode"] as? JsonPrimitive)?.contentOrNull
+                        if (path.isBlank() || mode.isNullOrBlank()) null else path.trim().trimStart('/') to mode
+                    }?.toMap().orEmpty()
                     val deletePaths = args["delete_paths"]?.jsonArray?.map { (it as? JsonPrimitive)?.content.orEmpty() }.orEmpty()
                     if (files.isEmpty() && deletePaths.isEmpty()) return fail("files or delete_paths must contain at least one repository-relative path")
                     val summary = "Commit ${files.size} write(s) and ${deletePaths.size} deletion(s) atomically to GitHub\nrepo: $owner/$repo\nbranch: $branch\ncommit: $message\nfiles:\n" +
                         files.take(30).joinToString("\n") { "- ${it.first} (${it.second.length} chars)" } +
                         if (deletePaths.isEmpty()) "" else "\ndelete:\n" + deletePaths.take(30).joinToString("\n") { "- $it" }
                     val category = if (deletePaths.isEmpty()) RiskCategory.CHANGE else RiskCategory.DELETE
-                    if (!gate.confirm(category, summary)) declined() else ok(client.commitFiles(owner, repo, branch, message, files, deletePaths))
+                    if (!gate.confirm(category, summary)) declined() else ok(client.commitFiles(owner, repo, branch, message, files, deletePaths, fileModes))
                 }
                 "github_compare" -> ok(
                     client.compareRefs(
