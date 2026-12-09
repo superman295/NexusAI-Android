@@ -15,6 +15,7 @@ import com.nexusai.github.GitHubClient
 import com.nexusai.memory.ScopedMemoryStore
 import com.nexusai.projects.CodingSessionEngine
 import com.nexusai.projects.ProjectWorkspaceStore
+import com.nexusai.projects.SemanticFileLockStore
 import com.nexusai.plugins.PluginStore
 import com.nexusai.remote.RemoteServerStore
 import com.nexusai.webhooks.OutboundWebhookStore
@@ -109,6 +110,10 @@ object AppGraph {
 
     /** Autonomous coding plan, loop guard, and Bedrock .mcaddon engine. */
     lateinit var codingEngine: CodingSessionEngine
+        private set
+
+    /** Durable semantic write leases coordinating overlapping file edits across concurrent agent runs. */
+    lateinit var semanticFileLocks: SemanticFileLockStore
         private set
 
     /** Official GitHub REST API v3 & Actions client. */
@@ -299,6 +304,7 @@ object AppGraph {
         )
         projects = ProjectWorkspaceStore(File(advDir, "projects.json"), advancedFiles)
         codingEngine = CodingSessionEngine(projects, advancedFiles, stateFile = File(advDir, "coding_sessions.json"))
+        semanticFileLocks = SemanticFileLockStore(File(advDir, "semantic_file_locks.json"))
         github = GitHubClient(
             http = http,
             tokenProvider = { settings.readSecret(GitHubClient.SECRET_NAME) },

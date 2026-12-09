@@ -821,6 +821,7 @@ class AgentRunner(
                             com.nexusai.agent.TermuxModule(AppGraph.termuxBridge, deps.confirming),
                             com.nexusai.agent.OfficialCliModule(AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
                             com.nexusai.agent.AdvancedFileModule(AppGraph.advancedFiles),
+                            com.nexusai.agent.FileLockModule(AppGraph.semanticFileLocks, deps.confirming),
                             com.nexusai.agent.CodingModule(AppGraph.projects, AppGraph.codingEngine, AppGraph.termuxBridge),
                             com.nexusai.agent.NexusCodeModule(AppGraph.projects, AppGraph.advancedFiles, AppGraph.codeIndex, AppGraph.codingEngine, deps.confirming) { cmd, wd, timeout ->
                                 AppGraph.termuxBridge.execute(com.nexusai.termux.TermuxCommandRequest(cmd, workingDir = wd.absolutePath, timeoutMs = timeout))
@@ -911,6 +912,8 @@ class AgentRunner(
                     },
                     maxOfferedTools = configuredToolLimit,
                     disabledFeatureGroups = disabledFeatures,
+                    runOwner = "conversation:" + id,
+                    semanticFileLocks = AppGraph.semanticFileLocks,
                 ).also {
                     // A suggestion's prompt came from screen text, so the run is third-party from its first step;
                     // so is a run with MCP tools, whose descriptions the server wrote (and may change any time).

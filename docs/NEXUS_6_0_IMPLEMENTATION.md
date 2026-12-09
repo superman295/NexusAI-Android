@@ -75,6 +75,14 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - `nexus_code_verify` registra exit code/saída no loop guard; `nexus_code_finish` falha quando etapas ou evidências de verificação ainda não existem.
 - Patches ficam confinados ao projeto gerenciado, exigem confirmação e são registrados no histórico de modificações.
 
+
+### Locks semânticos multiagente
+
+- Novo `SemanticFileLockStore` persistente mantém concessões com expiração por dono (`conversation:<id>`), impedindo que execuções concorrentes editem arquivos/diretórios sobrepostos.
+- O executor central cria automaticamente travas curtas ao redor de ferramentas reais de escrita (`write_file`, `edit_file`, `multi_edit`, `apply_patch`, arquivamento, extração, movimentação e exclusão), liberando-as mesmo em falha/cancelamento.
+- Ferramentas explícitas `file_lock_list/check/acquire/release` permitem coordenação mais longa entre agentes; liberação forçada de trava de outro dono exige confirmação de segurança.
+- Conflitos são avaliados por caminho exato e hierarquia de diretório; comandos shell arbitrários continuam fora dessa garantia porque seus alvos não são estruturalmente conhecidos.
+
 ## Testes adicionados/alterados nesta etapa
 
 - `AgenticCenterContinuityTest`
@@ -90,6 +98,8 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - `SubagentCenterTest`
 - `DeviceBridgeProtocolTest`
 - `NexusCodeModuleTest`
+- `SemanticFileLockStoreTest`
+- `SemanticFileLockExecutorTest`
 
 ## Cenários de aceitação: estado honesto
 
