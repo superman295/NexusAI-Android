@@ -226,7 +226,13 @@ internal class NexusCodeModule(
         val (passed, message) = engine.checkCompletionGate(projectId)
         val git = runReadOnlyGit(p, "", 4_000)
         val diffSummary = git.stdout.lineSequence().filter { it.length > 3 && it.substring(0, 2).isNotBlank() && !it.startsWith("##") }.take(20).joinToString("\n")
-        val text = message + if (diffSummary.isNotBlank()) "\nchanged files:\n$diffSummary" else "\nno git working-tree changes detected (or not a git repository)"
+        val gitState = when {
+            diffSummary.isNotBlank() -> "\nchanged files:\n$diffSummary"
+            git.transport == "feature-disabled" -> "\nGit status/diff unavailable: Termux execution is disabled in the chat feature panel. The working tree was not inspected."
+            git.exitCode != 0 && git.stderr.isNotBlank() -> "\nGit status/diff unavailable: " + SecretRedactor.redact(git.stderr.take(400))
+            else -> "\nno git working-tree changes detected (or not a git repository)"
+        }
+        val text = message + gitState
         store.appendLog(p.id, "completion gate checked: passed=$passed")
         return if (passed) ok(text) else fail(text)
     }
@@ -238,13 +244,19 @@ internal class NexusCodeModule(
             return TermuxCommandResult("git", "git", p.localDir, -1, "", "Termux execution is disabled in the chat feature panel; enable Termux and SSH before reading project diffs through the coding terminal.", transport = "feature-disabled")
         }
         val pathSpec = if (path.isBlank()) "" else " -- " + RemoteServerStore.shellQuote(path)
-        val halfMax = (maxChars / 2).coerceAtLeast(500)
         val command = "if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then " +
             "printf '%s\n' '## git status'; git status --short; " +
-            "printf '%s\n' '## unstaged diff stat'; git diff --stat$pathSpec; " +
-            "printf '%s\n' '## unstaged diff'; git diff$pathSpec | head -c $halfMax; " +
-            "printf '\n%s\n' '## staged diff stat'; git diff --cached --stat$pathSpec; " +
-            "printf '%s\n' '## staged diff'; git diff --cached$pathSpec | head -c $halfMax; " +
+            "tmp=${'$'}(mktemp) || exit 1; " +
+            "if git rev-parse --verify HEAD >/dev/null 2>&1; then " +
+            "printf '%s\n' '## combined diff stat (HEAD to index+worktree)'; git diff --stat HEAD$pathSpec; " +
+            "printf '%s\n' '## combined diff (HEAD to index+worktree)'; git diff HEAD$pathSpec > \"${'$'}tmp\"; " +
+            "else " +
+            "printf '%s\n' '## staged diff stat (no HEAD commit)'; git diff --cached --stat$pathSpec; " +
+            "printf '%s\n' '## staged diff (no HEAD commit)'; git diff --cached$pathSpec > \"${'$'}tmp\"; " +
+            "fi; " +
+            "bytes=${'$'}(wc -c < \"${'$'}tmp\"); head -c $maxChars \"${'$'}tmp\"; " +
+            "if [ \"${'$'}bytes\" -gt $maxChars ]; then printf '\n[diff truncated: showing %s of %s bytes]\n' $maxChars \"${'$'}bytes\"; fi; " +
+            "rm -f \"${'$'}tmp\"; " +
             "else printf '%s\n' 'not a git repository'; fi"
         return commandRunner(projectShellCommand(command, root), root, 30_000)
     }

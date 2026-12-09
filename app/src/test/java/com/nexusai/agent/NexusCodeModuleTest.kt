@@ -141,6 +141,42 @@ class NexusCodeModuleTest {
         assertTrue(escaped.output.contains("inside the managed project"))
     }
 
+
+    @Test
+    fun gitDiffUsesFullBudgetAndIncludesStagedPlusUnstaged() = runTest {
+        val root = folder.newFolder("realgit")
+        val projectDir = File(root, "demo").apply { mkdirs() }
+        fun sh(command: String) {
+            val process = ProcessBuilder("/bin/sh", "-c", command).directory(projectDir).start()
+            val err = process.errorStream.bufferedReader().readText()
+            if (process.waitFor() != 0) error("failed $command: $err")
+        }
+        File(projectDir, "a.txt").writeText("base\n")
+        sh("git init -q && git config user.email test@example.com && git config user.name test && git add a.txt && git commit -qm initial")
+        File(projectDir, "a.txt").writeText("base\nworktree\n")
+        File(projectDir, "b.txt").writeText("staged\n")
+        sh("git add b.txt")
+
+        val files = AdvancedFileTools(root)
+        val store = ProjectWorkspaceStore(File(root, "projects.json"), files)
+        val engine = CodingSessionEngine(store, files, stateFile = File(root, "coding.json"))
+        val module = NexusCodeModule(store, files, CodeIndexStore(File(root, "code_index")), engine, FakeUserGate(), { cmd, wd, _ ->
+            val process = ProcessBuilder("/bin/sh", "-c", cmd).directory(wd).start()
+            val stdout = process.inputStream.bufferedReader().readText()
+            val stderr = process.errorStream.bufferedReader().readText()
+            TermuxCommandResult("real", cmd, wd.absolutePath, process.waitFor(), stdout, stderr, transport = "real")
+        }, SemanticFileLockStore(File(root, "locks.json")))
+        val project = kotlinx.coroutines.runBlocking { store.createOrImport("demo", projectDir.absolutePath) }
+        val result = module.run("nexus_code_diff", buildJsonObject {
+            put("project_id", project.id)
+            put("max_chars", 2_000)
+        }, context)
+        assertFalse(result.output, result.output.startsWith("ERROR"))
+        assertTrue(result.output, result.output.contains("combined diff"))
+        assertTrue(result.output, result.output.contains("worktree"))
+        assertTrue(result.output, result.output.contains("staged"))
+    }
+
     @Test
     fun patchHonorsAnotherOwnersSemanticFileLock() = runTest {
         val h = harness()
