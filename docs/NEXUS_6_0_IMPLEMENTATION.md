@@ -62,6 +62,7 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 
 - Subagentes agora podem usar um modo de provedor configurado diferente do modelo supervisor (`model_mode`), sem copiar credenciais.
 - `SubagentOrchestrator` cria papéis distintos planner/executor/auditor com escopo não sobreposto, agora com limite real de até 3 subagentes ativos/paralelos e instruções de papel injetadas no prompt.
+- Por padrão `subagent_delegate_team` executa pipeline estruturado planner→executor→auditor: registros carregam `teamId`/`dependsOn`, dependentes aguardam relatórios terminados e recebem esses relatórios como dados/evidência explicitamente não instrutivos. Dependência ausente/cancelada/falha interrompe o dependente sem consumir tokens; `pipeline=false` preserva modo paralelo independente quando solicitado.
 - Tarefas ativas duplicadas são rejeitadas.
 - Ferramenta `subagent_delegate_team` cria equipe supervisionada com confirmação de custo.
 - Executor/coder pode receber `write_paths`/`executor_write_paths` com no máximo 8 arquivos exatos aprovados pelo usuário; esse escopo usa sempre o gate estrito de aprovação, mesmo quando confirmações configuráveis estão desligadas. Planner/auditor continuam somente leitura. As escritas do executor são exclusivamente de arquivos, limitadas a 12 operações, confinadas às raízes autorizadas, com backup, locks semânticos e auditoria; `subagent_multi_edit` aplica múltiplas substituições exatas transacionalmente com rollback e locks multiarquivo, rejeitando expansão excessiva antes da alocação e UTF-8 inválido antes da reescrita mutável, sem bloquear inspeção somente leitura; argumentos obrigatórios omitidos são rejeitados sem alterar o arquivo; shell, segredos, mensagens e controle do dispositivo continuam indisponíveis; desativar Arquivos avançados no painel de recursos também bloqueia esse escopo.
@@ -99,7 +100,7 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - A Central NEXUS agora abre com ações guiadas (“comece por aqui”) que explicam o resultado de cada área: diagnóstico, conexões, projeto de código, equipe de agentes e automação.
 - A seleção de idioma ficou visível na página inicial da Central, além das Configurações, e aplica Português imediatamente.
 - As seções foram reorganizadas para áreas compreensíveis: começar/diagnosticar, conexões, agentes/voz, projetos/arquivos, terminal/execução, tarefas/automação, ferramentas/criação e memória/segurança.
-- Nova área “Agentes” mostra status real dos subagentes, tokens, erros, cancelamento e delegação planner/executor/auditor com escopo explícito de escrita quando aprovado.
+- Nova área “Agentes” mostra status real dos subagentes, tokens, erros, cancelamento, equipe/dependências do pipeline e delegação planner/executor/auditor com escopo explícito de escrita quando aprovado.
 - O catálogo offline pt-BR foi ampliado e dezenas de textos dinâmicos legados receberam tradução explícita no chat, cartões, memória, rotinas, conectores, configurações, permissões e fluxos de confirmação. Nomes próprios, IDs de modelos, endereços, comandos e mensagens técnicas retornadas por provedores permanecem no formato original por segurança/precisão.
 
 ## Testes adicionados/alterados nesta etapa

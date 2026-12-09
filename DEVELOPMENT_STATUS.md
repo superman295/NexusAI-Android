@@ -1,3 +1,11 @@
+## 2026-12-09 — NEXUS 6.0.0-alpha8 validation candidate
+
+- Implementado pipeline estruturado de equipe multiagente planner→executor→auditor, com relatórios de dependência tratados como dados/evidência e não como instruções.
+- Registros de subagentes agora carregam `teamId`/`dependsOn`; a aba Agentes mostra equipe e dependências, e `pipeline=false` permite o modo paralelo independente quando explicitamente escolhido.
+- Dependência ausente, cancelada ou falha marca o dependente como falho antes de gastar tokens; instrução contraditória de executor com escopo de escrita foi corrigida.
+- Testes focados passaram; validação completa será registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA8.md`.
+- Estado: alpha8 em validação local; não é a versão final completa da plataforma 6.0.
+
 ## 2026-12-09 — NEXUS 6.0.0-alpha7 validation candidate
 
 - Implementada multi edição transacional para executor/coder supervisionado, limitada aos arquivos exatos aprovados e com rollback completo quando qualquer edição é inválida/falha.

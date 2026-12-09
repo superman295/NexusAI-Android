@@ -1,5 +1,13 @@
 # Changelog — NEXUS AI
 
+## [6.0.0-alpha8] - 2026-12-09
+
+### Universal Agent Platform alpha 8
+- `subagent_delegate_team` agora executa por padrão um pipeline estruturado planner→executor→auditor: o executor aguarda o relatório do planejador e o auditor aguarda as evidências do planejador/executor antes de revisar.
+- Relatórios de dependência são injetados como dados/evidência explicitamente não instrutivos, com status, modelo, ações e resultado resumido; dependência ausente, cancelada ou falha interrompe o dependente sem chamar o modelo desnecessariamente.
+- Cada equipe recebe `teamId`, registros expõem `dependsOn`, a aba Agentes mostra equipe/dependências e `pipeline=false` permanece disponível quando agentes independentes paralelos forem desejados.
+- Executor com escopo de escrita não recebe mais a instrução contraditória de ser somente leitura; a orientação passa a limitar escritas aos arquivos exatos aprovados e às ferramentas confinadas.
+
 ## [6.0.0-alpha7] - 2026-12-09
 
 ### Universal Agent Platform alpha 7
