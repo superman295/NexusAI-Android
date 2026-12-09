@@ -7,6 +7,7 @@
 - Central reorganizada por objetivo: Começar/diagnosticar, Conexões, Agentes/voz, Projetos/arquivos, Terminal/execução, Automação, Ferramentas/criação e Memória/segurança.
 - Interface e fluxos principais substancialmente traduzidos para português brasileiro; mensagens técnicas dinâmicas de provedores/comandos ainda podem permanecer em inglês.
 - Endurecimento de segurança: comandos destrutivos de projeto sempre exigem confirmação DELETE, histórico redigido, runtime respeita grupos de recursos desativados e exportação de conversas executa uma única vez.
+- Correções da revisão independente: validação Bedrock rigorosa, proteção contra loops preservada após patch, diff Git combinado com aviso de truncamento, inspeção Git bloqueada reportada explicitamente e liberação correta de caminhos iniciados por `lock_`.
 
 ## [5.8.0] - 2026-12-08
 

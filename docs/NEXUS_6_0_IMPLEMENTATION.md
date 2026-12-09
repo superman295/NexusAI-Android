@@ -72,8 +72,9 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 
 - Nova superfície `nexus_code_*` consolida abertura/análise de projeto, indexação seletiva, status, diff Git real, patches com backup, terminal do projeto, verificação build/test e gate de conclusão.
 - A superfície orquestra os sistemas reais existentes (`ProjectWorkspaceStore`, `AdvancedFileTools`, `CodeIndexStore`, Termux e `CodingSessionEngine`) em vez de simular uma IDE separada.
-- `nexus_code_verify` registra exit code/saída no loop guard; `nexus_code_finish` falha quando etapas ou evidências de verificação ainda não existem. Um patch posterior invalida evidências antigas, exigindo nova verificação.
-- Comandos são executados com `cd` explícito validado para a raiz do projeto, evitando evidência produzida no diretório errado; diffs incluem alterações preparadas (`staged`) e não preparadas.
+- `nexus_code_verify` registra exit code/saída no loop guard; `nexus_code_finish` falha quando etapas ou evidências de verificação ainda não existem. Um patch posterior invalida evidências antigas sem apagar contadores de falhas repetidas, exigindo nova verificação sem reiniciar artificialmente a proteção contra loops.
+- Comandos são executados com `cd` explícito validado para a raiz do projeto, evitando evidência produzida no diretório errado; diffs combinam HEAD→índice/worktree em um único resultado dentro do limite solicitado, com fallback para staged antes do primeiro commit e aviso explícito quando o diff é truncado.
+- Se a inspeção Git for bloqueada pelo painel de recursos ou falhar, `nexus_code_finish` declara que a árvore não foi inspecionada em vez de afirmar falsamente que não há mudanças.
 - Patches ficam confinados ao projeto gerenciado, exigem confirmação, respeitam locks semânticos e são registrados no histórico de modificações com redaction de segredos.
 
 
@@ -81,7 +82,7 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 
 - Novo `SemanticFileLockStore` persistente mantém concessões com expiração por dono (`conversation:<id>`), impedindo que execuções concorrentes editem arquivos/diretórios sobrepostos.
 - O executor central cria automaticamente travas curtas ao redor de ferramentas reais de escrita (`write_file`, `edit_file`, `multi_edit`, `apply_patch`, arquivamento, extração, movimentação e exclusão), liberando-as mesmo em falha/cancelamento.
-- Ferramentas explícitas `file_lock_list/check/acquire/release` permitem coordenação mais longa entre agentes; liberação forçada de trava de outro dono exige confirmação de segurança.
+- Ferramentas explícitas `file_lock_list/check/acquire/release` permitem coordenação mais longa entre agentes; liberação forçada de trava de outro dono exige confirmação de segurança. IDs gerados são distinguidos por formato para que caminhos relativos começando com `lock_` continuam a ser tratados como arquivos.
 - Conflitos são avaliados por caminho exato e hierarquia de diretório; caminhos relativos usam a mesma base de armazenamento compartilhado das ferramentas de escrita. Uma trava explícita de longa duração do mesmo dono não é encerrada pela proteção automática curta. Comandos shell arbitrários continuam fora dessa garantia porque seus alvos não são estruturalmente conhecidos.
 
 
@@ -133,6 +134,7 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - OAuth simplificado de OpenAI/Anthropic/Gemini nem sempre existe para API; chaves continuam necessárias quando o provedor exige.
 - O Device Flow do GitHub não pode ser zero-config sem um OAuth App controlado pelo projeto/usuário.
 - GitHub Actions não virou runtime shell arbitrário: ele executa operações de workflows/runs/artifacts por API oficial, não comandos genéricos sem workflow configurado.
+- A validação Bedrock padrão agora exige UUIDs válidos, versões de três inteiros e campos de módulo, mas ainda não substitui testes dentro do Minecraft/LeviLauncher.
 - Devin/cloud agents/containers externos não foram integrados porque não há API/credencial configurada no aplicativo.
 - Desktop/Windows/Linux não existe ainda; só há protocolo e separação inicial.
 - Subagentes executor/auditor não executam writes independentes; isso evita efeitos externos não supervisionados e conflitos de arquivos.
