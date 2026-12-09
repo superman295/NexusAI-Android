@@ -198,6 +198,24 @@ class UniversalRuntimeCenterTest {
         assertTrue(SshRemoteProcessSupport.LIST_USER_PROCESSES_COMMAND.contains("ps -u"))
         assertTrue(SshRemoteProcessSupport.LIST_USER_PROCESSES_COMMAND.contains("id -u"))
         assertTrue(SshRemoteProcessSupport.LIST_USER_PROCESSES_COMMAND.contains("head -80"))
+        assertTrue(SshRemoteProcessSupport.LIST_USER_PROCESSES_COMMAND.contains("__NEXUS_BUSYBOX_PS__"))
+        assertTrue(SshRemoteProcessSupport.LIST_USER_PROCESSES_COMMAND.contains("awk"))
+    }
+
+    @Test
+    fun sshBusyBoxProcessTableParsesCompatibilityOutput() {
+        val parsed = SshRemoteProcessSupport.parseProcessTable("""
+            __NEXUS_BUSYBOX_PS__
+            PID USER TIME COMMAND
+            812 user 00:12 python3 worker.py --token secretvalue
+            914 user 00:01 /bin/sh worker.sh
+        """.trimIndent())
+        assertEquals(2, parsed.size)
+        assertEquals(812, parsed[0].pid)
+        assertEquals(-1, parsed[0].ppid)
+        assertEquals("-", parsed[0].state)
+        assertEquals("00:12", parsed[0].elapsed)
+        assertTrue(parsed[0].command.contains("worker.py"))
     }
 
     @Test
