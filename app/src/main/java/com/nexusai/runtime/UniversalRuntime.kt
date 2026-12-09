@@ -149,12 +149,91 @@ class TermuxRuntime(private val bridge: TermuxCommandBridge) : UniversalRuntime 
 
 internal object SshTransportProcessMatcher {
     fun matches(command: String, target: String, port: Int): Boolean {
-        val portText = Regex.escape(port.toString())
-        val sshPort = Regex("""(?:^|\s)-p\s+$portText(?=\s|$)""")
-        val scpPort = Regex("""(?:^|\s)-P\s+$portText(?=\s|$)""")
-        return ((command.startsWith("ssh ") && sshPort.containsMatchIn(command)) ||
-            (command.startsWith("scp ") && scpPort.containsMatchIn(command))) && target in command
+        val tokens = shellTokens(command)
+        val executable = tokens.firstOrNull() ?: return false
+        val isSsh = executable == "ssh"
+        val isScp = executable == "scp"
+        if (!isSsh && !isScp) return false
+        val portFlag = if (isSsh) "-p" else "-P"
+        val valueOptions = if (isSsh) SSH_VALUE_OPTIONS else SCP_VALUE_OPTIONS
+        val noArgOptions = if (isSsh) SSH_NO_ARG_OPTIONS else SCP_NO_ARG_OPTIONS
+        val positional = mutableListOf<String>()
+        var correctPort = false
+        var index = 1
+        while (index < tokens.size) {
+            val token = tokens[index]
+            when {
+                token == portFlag -> {
+                    correctPort = tokens.getOrNull(index + 1)?.toIntOrNull() == port
+                    index += 2
+                }
+                token.startsWith(portFlag) && token.length > portFlag.length -> {
+                    correctPort = token.removePrefix(portFlag).toIntOrNull() == port
+                    index++
+                }
+                token in valueOptions -> index += 2
+                token in noArgOptions -> index++
+                token.startsWith("-") -> return false
+                else -> {
+                    positional += token
+                    index++
+                }
+            }
+        }
+        return correctPort && if (isSsh) {
+            positional.firstOrNull() == target
+        } else {
+            positional.any { it.startsWith("$target:") }
+        }
     }
+
+    private fun shellTokens(input: String): List<String> {
+        val tokens = mutableListOf<String>()
+        val current = StringBuilder()
+        var quote: Char? = null
+        var escaping = false
+        var hasToken = false
+        input.forEach { c ->
+            when {
+                escaping -> {
+                    current.append(c)
+                    escaping = false
+                    hasToken = true
+                }
+                c == '\\' && quote != '\'' -> {
+                    escaping = true
+                    hasToken = true
+                }
+                quote != null -> {
+                    if (c == quote) quote = null else current.append(c)
+                    hasToken = true
+                }
+                c == '\'' || c == '"' -> {
+                    quote = c
+                    hasToken = true
+                }
+                c.isWhitespace() -> {
+                    if (hasToken) {
+                        tokens += current.toString()
+                        current.clear()
+                        hasToken = false
+                    }
+                }
+                else -> {
+                    current.append(c)
+                    hasToken = true
+                }
+            }
+        }
+        if (escaping) current.append('\\')
+        if (hasToken) tokens += current.toString()
+        return tokens
+    }
+
+    private val SSH_VALUE_OPTIONS = setOf("-b", "-c", "-D", "-E", "-e", "-F", "-I", "-i", "-J", "-L", "-l", "-m", "-O", "-o", "-p", "-R", "-S", "-W", "-w")
+    private val SCP_VALUE_OPTIONS = setOf("-c", "-D", "-F", "-i", "-J", "-l", "-o", "-P", "-S", "-X")
+    private val SSH_NO_ARG_OPTIONS = setOf("-4", "-6", "-A", "-a", "-C", "-f", "-g", "-K", "-k", "-M", "-N", "-n", "-q", "-T", "-t", "-V", "-v", "-x", "-y")
+    private val SCP_NO_ARG_OPTIONS = setOf("-3", "-4", "-6", "-A", "-B", "-p", "-q", "-r", "-v")
 }
 
 /** SSH runtime executed through the validated local Termux OpenSSH client; passwords are unsupported by design. */

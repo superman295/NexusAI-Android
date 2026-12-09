@@ -152,5 +152,7 @@ class UniversalRuntimeCenterTest {
         assertFalse(SshTransportProcessMatcher.matches("ssh -p 22 -o BatchMode=yes 'user@example.com' 'sleep 100'", target, 2222))
         assertFalse(SshTransportProcessMatcher.matches("scp -P 22 'local.txt' 'user@example.com:remote.txt'", target, 2222))
         assertFalse(SshTransportProcessMatcher.matches("ssh -o BatchMode=yes 'user@example.com' 'sleep 100'", target, 2222))
+        assertFalse(SshTransportProcessMatcher.matches("ssh -o BatchMode=yes 'user@example.com' 'echo -p 2222'", target, 2222))
+        assertFalse(SshTransportProcessMatcher.matches("scp -o 'user@example.com' -P 2222 'local.txt' 'other@example.com:remote.txt'", target, 2222))
     }
 }
