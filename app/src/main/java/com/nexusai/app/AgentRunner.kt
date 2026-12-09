@@ -657,7 +657,9 @@ class AgentRunner(
                     primaryModel,
                     fallbackPairs.map { it.second },
                     listOf(backend.mode.name + "/" + options.model) + fallbackPairs.map { it.first },
-                )
+                ) { fromProvider, toProvider, reason ->
+                    runCatching { AppGraph.agenticCenter.recordModelTransition(fromProvider, toProvider, reason.take(180)) }
+                }
             }
             // Single-model harness: no helper/delegate model; every decision and execution stays in the selected model.
             val helperModel: com.nexusai.model.ModelClient? = null
