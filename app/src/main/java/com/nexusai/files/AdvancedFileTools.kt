@@ -164,6 +164,7 @@ class AdvancedFileTools(
         for (f in targetFiles) snapshots[f] = readBoundedText(f)
         val working = LinkedHashMap(snapshots)
         val summary = ArrayList<String>()
+        var writesStarted = false
         try {
             for ((idx, op) in ops.withIndex()) {
                 val f = resolveExistingFile(op.path)
@@ -177,12 +178,15 @@ class AdvancedFileTools(
                 summary += "${display(f)} (${if (op.replaceAll) count else 1}x)"
             }
             val backupId = if (createBackup) backupResolved(targetFiles, "multi-edit") else null
+            writesStarted = true
             for ((f, text) in working) f.writeText(text, StandardCharsets.UTF_8)
             return "applied ${ops.size} edit(s) across ${targetFiles.size} file(s): ${summary.joinToString(", ")}" +
                 (backupId?.let { " (backup: $it)" } ?: "")
         } catch (e: Exception) {
-            for ((f, text) in snapshots) {
-                runCatching { f.writeText(text, StandardCharsets.UTF_8) }
+            if (writesStarted) {
+                for ((f, text) in snapshots) {
+                    runCatching { f.writeText(text, StandardCharsets.UTF_8) }
+                }
             }
             throw if (e is FileToolException) e else FileToolException("multi-edit failed: ${e.message}")
         }

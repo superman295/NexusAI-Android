@@ -1,6 +1,8 @@
 package com.nexusai.files
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -41,6 +43,20 @@ class AdvancedFileToolsTest {
         )
         assertTrue(multi.contains("applied 2 edit(s)"))
         assertTrue(File(root, "src/Other.kt").readText().contains("val x = 2"))
+    }
+
+    @Test
+    fun rejectedMultiEditDoesNotRewriteNonUtf8Files() {
+        val root = temp.newFolder("encoding_workspace")
+        val tools = AdvancedFileTools(root)
+        val target = File(root, "data.txt")
+        val originalBytes = byteArrayOf(0x61, 0xC3.toByte(), 0x28, 0x62)
+        target.writeBytes(originalBytes)
+
+        assertThrows(FileToolException::class.java) {
+            tools.multiEdit(listOf(FileEditOp("data.txt", "missing", "replacement")))
+        }
+        assertArrayEquals(originalBytes, target.readBytes())
     }
 
     @Test
