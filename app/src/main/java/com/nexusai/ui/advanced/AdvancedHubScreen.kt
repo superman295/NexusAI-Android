@@ -264,7 +264,7 @@ fun AdvancedHubScreen(
                         HubTab.BACKGROUND -> BackgroundTab()
                         HubTab.WORKFLOWS -> WorkflowCenterScreen()
                         HubTab.PERSISTENT -> PersistentAgentTab()
-                        HubTab.GITHUB -> GitHubTab()
+                        HubTab.GITHUB -> GitHubTab(onRunPromptInChat)
                         HubTab.PLUGINS -> PluginsTab()
                         HubTab.SOCIAL -> SocialApiTab()
                         HubTab.API -> LocalApiTab()
@@ -1179,7 +1179,7 @@ private fun BackgroundTab() {
 }
 
 @Composable
-private fun GitHubTab() {
+private fun GitHubTab(onRunPromptInChat: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     var pat by remember { mutableStateOf("") }
     var repos by remember { mutableStateOf<List<GitHubRepoInfo>>(emptyList()) }
@@ -1377,6 +1377,17 @@ private fun GitHubTab() {
                     Text(r.fullName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Text(hubTr("${if (r.isPrivate) "Private" else "Public"} · Default branch: ${r.defaultBranch}", "${if (r.isPrivate) "Privado" else "Público"} · Branch padrão: ${r.defaultBranch}"), style = MaterialTheme.typography.bodySmall)
                     if (r.description.isNotBlank()) Text(r.description, style = MaterialTheme.typography.bodySmall)
+                    Button(
+                        onClick = {
+                            onRunPromptInChat(
+                                hubTr(
+                                    "I want to work on the GitHub repository `${r.fullName}` (default branch `${r.defaultBranch}`). Use only official GitHub tools. First inspect the repository structure and relevant files, summarize what you find, then ask which change I want. Do not create branches, commits or pull requests before I describe the objective and approve the plan.",
+                                    "Quero trabalhar no repositório GitHub `${r.fullName}` (branch padrão `${r.defaultBranch}`). Use apenas ferramentas oficiais do GitHub. Primeiro inspecione a estrutura e os arquivos relevantes, resuma o que encontrar e pergunte qual alteração eu quero. Não crie branches, commits nem pull requests antes de eu descrever o objetivo e aprovar o plano.",
+                                ),
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(hubTr("Start agent on this repository", "Iniciar agente neste repositório")) }
                 }
             }
         }
