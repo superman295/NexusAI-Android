@@ -58,6 +58,7 @@ jobs:
           echo "VERSION=$version" >> "$GITHUB_ENV"
           echo "TAG=$tag" >> "$GITHUB_ENV"
           echo "APK_ASSET=NexusAI-$version.apk" >> "$GITHUB_ENV"
+          echo "FULL_APK_ASSET=NexusAI-$version-full.apk" >> "$GITHUB_ENV"
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -90,24 +91,33 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/release.jks"
 
-      - name: Check the signature and version
+      - name: Check the signatures and versions
         run: |
-          apk=app/build/outputs/apk/release/app-release.apk
+          lite_apk=app/build/outputs/apk/lite/release/app-lite-release.apk
+          full_apk=app/build/outputs/apk/full/release/app-full-release.apk
           tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
-          "$tools/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/certs.txt" 2>&1
-          cat "$RUNNER_TEMP/certs.txt"
-          cert="$(grep -m1 -oE 'certificate SHA-256 digest: [0-9a-f]{64}' "$RUNNER_TEMP/certs.txt" | grep -oE '[0-9a-f]{64}' || true)"
-          echo "certificate: $cert"
-          test "$cert" = "$EXPECTED_CERT"
-          built="$("$tools/aapt2" dump badging "$apk" | sed -n "s/^package: .* versionName='\([^']*\)'.*/\1/p")"
-          test "$built" = "$VERSION"
-          cp "$apk" "$APK_ASSET"
-          sha256sum "$APK_ASSET" > "$APK_ASSET.sha256"
+          check_apk() {
+            apk="$1"
+            asset="$2"
+            test -f "$apk"
+            "$tools/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/certs.txt" 2>&1
+            cat "$RUNNER_TEMP/certs.txt"
+            cert="$(grep -m1 -oE 'certificate SHA-256 digest: [0-9a-f]{64}' "$RUNNER_TEMP/certs.txt" | grep -oE '[0-9a-f]{64}' || true)"
+            echo "certificate: $cert"
+            test "$cert" = "$EXPECTED_CERT"
+            built="$("$tools/aapt2" dump badging "$apk" | sed -n "s/^package: .* versionName='\([^']*\)'.*/\1/p")"
+            test "$built" = "$VERSION"
+            cp "$apk" "$asset"
+            "$tools/zipalign" -c -p 4 "$asset"
+            sha256sum "$asset" > "$asset.sha256"
+          }
+          check_apk "$lite_apk" "$APK_ASSET"
+          check_apk "$full_apk" "$FULL_APK_ASSET"
 
       - name: Draft the release
         if: inputs.check_only != true
         run: |
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
             --title "NEXUS AI $TAG" --notes-file "$RUNNER_TEMP/notes.md" \
-            "$APK_ASSET" "$APK_ASSET.sha256"
+            "$APK_ASSET" "$APK_ASSET.sha256" "$FULL_APK_ASSET" "$FULL_APK_ASSET.sha256"
           echo "Draft $TAG created. Read it on the Releases page, then publish it." >> "$GITHUB_STEP_SUMMARY"
