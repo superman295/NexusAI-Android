@@ -1,5 +1,13 @@
 # Changelog — NEXUS AI
 
+## [6.0.0-alpha18] - 2026-12-09
+
+### Universal Agent Platform alpha 18
+- Textos dinâmicos/interpolados das superfícies legadas agora recebem tradução portuguesa explícita em vez de depender do catálogo exato, cobrindo rotinas, briefing, widgets, cartões, permissões, erros operacionais, memória, notificações e conectores.
+- Placeholders/valores dinâmicos são preservados; campos técnicos JSON, nomes de provedores, comandos e identificadores continuam sem tradução forçada.
+- Briefing/clima agora usam prompts e rótulos em português quando esse idioma está ativo, incluindo datas, plural de duração e contagem de encomendas/respostas.
+- A busca da Central NEXUS foi movida para o topo, antes das ações rápidas, tornando a descoberta de ferramentas coerente com a instrução exibida.
+
 ## [6.0.0-alpha17] - 2026-12-09
 
 ### Universal Agent Platform alpha 17

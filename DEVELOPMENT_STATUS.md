@@ -1,3 +1,12 @@
+## 2026-12-09 — NEXUS 6.0.0-alpha18 validation candidate
+
+- Completada tradução portuguesa explícita dos textos dinâmicos simples detectados em chamadas legadas `tr(en, ko)`, preservando placeholders e mantendo campos técnicos/provedores sem tradução forçada.
+- Corrigidos prompts de briefing/clima, plural de durações e condicionais de encomendas/respostas em português; adicionada regressão `PortugueseDynamicTextTest`.
+- Busca da Central movida para antes das ações rápidas, alinhando interface e instrução visível.
+- Auditoria lexical local: após a mudança, chamadas dinâmicas simples restantes sem terceiro argumento são apenas números puros; estáticos sem fallback são pontuação/nomes próprios invariantes.
+- Validação final completa será registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA18.md` após build/instalação.
+- Estado: alpha18 em validação local neste ambiente; não é a versão final completa da plataforma 6.0.
+
 ## 2026-12-09 — NEXUS 6.0.0-alpha17 validation candidate
 
 - Implementada transferência real de arquivos individuais entre telefone e containers Docker gerenciáveis: destino `container://nexus-nome/caminho/absoluto`, staging SCP em `/tmp` no servidor confiável e `docker cp` verificado por label.
