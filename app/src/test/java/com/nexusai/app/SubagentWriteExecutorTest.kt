@@ -58,6 +58,9 @@ class SubagentWriteExecutorTest {
         val (executor, _) = executor(root)
         executor.execute(SubagentWriteRequest("owner", "edit", target.absolutePath, oldText = "world", newText = "NEXUS"))
         assertEquals("hello NEXUS", target.readText())
+        val whitespace = File(root, "whitespace.txt").apply { writeText("a\tb") }
+        executor.execute(SubagentWriteRequest("owner", "edit", whitespace.absolutePath, oldText = "\t", newText = "    "))
+        assertEquals("a    b", whitespace.readText())
         assertThrows(IllegalArgumentException::class.java) {
             kotlinx.coroutines.runBlocking {
                 executor.execute(SubagentWriteRequest("owner", "write", root.absolutePath, content = "x"))

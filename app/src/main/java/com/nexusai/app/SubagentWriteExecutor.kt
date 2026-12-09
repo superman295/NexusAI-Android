@@ -43,7 +43,7 @@ class SubagentWriteExecutor(
         when (request.operation) {
             "write" -> require(request.content.length <= MAX_CONTENT_CHARS) { "content exceeds $MAX_CONTENT_CHARS characters" }
             "edit" -> {
-                require(request.oldText.isNotBlank()) { "oldText is required" }
+                require(request.oldText.isNotEmpty()) { "oldText is required" }
                 require(request.oldText.length <= MAX_CONTENT_CHARS && request.newText.length <= MAX_CONTENT_CHARS) { "edit text exceeds $MAX_CONTENT_CHARS characters" }
             }
             else -> throw IllegalArgumentException("unsupported subagent write operation")
@@ -79,7 +79,7 @@ class SubagentWriteExecutor(
             val canonical = File(op.path).canonicalFile.path
             require(canonical.length > 2) { "edit #${index + 1}: write path is too broad" }
             require(!File(canonical).isDirectory) { "edit #${index + 1}: write path must be an exact file, not a directory" }
-            require(op.oldText.isNotBlank()) { "edit #${index + 1}: oldText is required" }
+            require(op.oldText.isNotEmpty()) { "edit #${index + 1}: oldText is required" }
             require(op.oldText != op.newText) { "edit #${index + 1}: oldText and newText are identical" }
             require(op.oldText.length <= MAX_CONTENT_CHARS && op.newText.length <= MAX_CONTENT_CHARS) { "edit #${index + 1}: edit text exceeds $MAX_CONTENT_CHARS characters" }
             canonical to op
