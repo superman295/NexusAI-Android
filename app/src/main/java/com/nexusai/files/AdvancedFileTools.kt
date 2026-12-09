@@ -149,10 +149,11 @@ class AdvancedFileTools(
         if (!replaceAll && occurrences > 1) {
             throw FileToolException("oldText appears $occurrences times in ${display(f)}; provide more context or set replaceAll=true")
         }
+        val replacedCount = if (replaceAll) occurrences else 1
+        requireEditResultWithinLimit(original.length, oldText.length, newText.length, replacedCount, display(f))
         val updated = if (replaceAll) original.replace(oldText, newText) else original.replaceFirst(oldText, newText)
         val backupId = if (createBackup) backupSingle(f, "edit") else null
         f.writeText(updated, StandardCharsets.UTF_8)
-        val replacedCount = if (replaceAll) occurrences else 1
         return "edited ${display(f)}: replaced $replacedCount occurrence(s)" + (backupId?.let { " (backup: $it)" } ?: "")
     }
 
@@ -167,6 +168,7 @@ class AdvancedFileTools(
         var writesStarted = false
         try {
             for ((idx, op) in ops.withIndex()) {
+                if (op.oldText.isEmpty()) throw FileToolException("edit #${idx + 1}: oldText must not be empty")
                 val f = resolveExistingFile(op.path)
                 val current = working[f]!!
                 val count = countOccurrences(current, op.oldText)
@@ -174,8 +176,10 @@ class AdvancedFileTools(
                 if (!op.replaceAll && count > 1) {
                     throw FileToolException("edit #${idx + 1}: oldText matched $count times in ${display(f)}")
                 }
+                val replacementCount = if (op.replaceAll) count else 1
+                requireEditResultWithinLimit(current.length, op.oldText.length, op.newText.length, replacementCount, display(f))
                 working[f] = if (op.replaceAll) current.replace(op.oldText, op.newText) else current.replaceFirst(op.oldText, op.newText)
-                summary += "${display(f)} (${if (op.replaceAll) count else 1}x)"
+                summary += "${display(f)} (${replacementCount}x)"
             }
             val backupId = if (createBackup) backupResolved(targetFiles, "multi-edit") else null
             writesStarted = true
@@ -585,6 +589,14 @@ class AdvancedFileTools(
         }
     }
 
+    /** Rejects edit plans whose expanded in-memory result would exceed the exact-edit text budget before allocating it. */
+    private fun requireEditResultWithinLimit(currentLength: Int, oldLength: Int, newLength: Int, replacements: Int, label: String) {
+        val resultLength = currentLength.toLong() - replacements.toLong() * oldLength + replacements.toLong() * newLength
+        if (resultLength > MAX_EDIT_RESULT_CHARS) {
+            throw FileToolException("edit in $label would expand text to $resultLength characters (limit $MAX_EDIT_RESULT_CHARS); use smaller targeted edits")
+        }
+    }
+
     private fun addZipEntry(zos: ZipOutputStream, file: File, entryName: String) {
         if (!insideRoots(file)) throw FileToolException("blocked archive entry outside authorized roots: ${file.path}")
         zos.putNextEntry(ZipEntry(entryName))
@@ -762,6 +774,7 @@ class AdvancedFileTools(
     companion object {
         private const val MAX_GREP_FILE_BYTES = 2 * 1024 * 1024L
         private const val MAX_EDIT_FILE_BYTES = 2 * 1024 * 1024L
+        private const val MAX_EDIT_RESULT_CHARS = 2 * 1024 * 1024L
         private val IGNORED_DIRS = setOf(".git", ".gradle", "build", "node_modules", "__pycache__", ".venv", "venv", ".idea", "dist", ".NexusAITrash", ".NexusAIBackups")
         private val CODE_EXTENSIONS = setOf("kt", "kts", "java", "py", "js", "mjs", "cjs", "ts", "tsx", "jsx", "c", "h", "cpp", "hpp", "cc", "rs", "go", "sh")
         private val SYMBOL_REGEX = Regex(

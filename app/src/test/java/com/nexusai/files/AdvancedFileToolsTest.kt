@@ -60,6 +60,24 @@ class AdvancedFileToolsTest {
     }
 
     @Test
+    fun multiEditRejectsExcessiveExpansionBeforeAllocatingResult() {
+        val root = temp.newFolder("expansion_workspace")
+        val tools = AdvancedFileTools(root)
+        val target = File(root, "repeat.txt").apply { writeText("a".repeat(100)) }
+        val largeReplacement = "x".repeat(300_000)
+
+        val error = assertThrows(FileToolException::class.java) {
+            tools.multiEdit(listOf(FileEditOp("repeat.txt", "a", largeReplacement, replaceAll = true)))
+        }
+        assertTrue(error.message!!.contains("would expand text"))
+        assertEquals("a".repeat(100), target.readText())
+
+        assertThrows(FileToolException::class.java) {
+            tools.multiEdit(listOf(FileEditOp("repeat.txt", "", "x")))
+        }
+    }
+
+    @Test
     fun grepSymbolsDiffPatchZipAnalyzeAndValidateSyntax() {
         val root = temp.newFolder("bedrock_proj")
         val tools = AdvancedFileTools(root)
