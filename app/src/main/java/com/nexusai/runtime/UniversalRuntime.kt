@@ -242,53 +242,41 @@ internal object SshTransportProcessMatcher {
 internal object SshRemoteProcessSupport {
     data class RemoteProcess(val pid: Int, val ppid: Int, val state: String, val elapsed: String, val command: String)
 
-    const val BUSYBOX_MARKER = "__NEXUS_BUSYBOX_PS__"
     const val LIST_USER_PROCESSES_COMMAND =
         "tmp=\"${'$'}(mktemp 2>/dev/null)\" || { echo 'ERROR: mktemp failed' >&2; exit 1; }; " +
         "trap 'rm -f \"${'$'}tmp\"' EXIT; " +
-        "user=\"${'$'}(id -un 2>/dev/null || id -u 2>/dev/null)\"; " +
-        "if ps -u \"${'$'}(id -u)\" -o pid=,ppid=,stat=,etime=,args= >\"${'$'}tmp\" 2>&1; then head -80 \"${'$'}tmp\"; exit 0; fi; " +
-        "if [ -n \"${'$'}user\" ] && ps >\"${'$'}tmp\" 2>&1; then echo '$BUSYBOX_MARKER'; { head -1 \"${'$'}tmp\"; awk -v u=\"${'$'}user\" 'NR>1 && ${'$'}2==u' \"${'$'}tmp\"; } | head -80; exit 0; fi; " +
-        "echo 'ERROR: remote ps command failed or unsupported' >&2; cat \"${'$'}tmp\" >&2; exit 1"
+        "uid=\"${'$'}(id -u 2>/dev/null)\"; " +
+        "if ps -u \"${'$'}uid\" -o pid=,ppid=,stat=,etime=,args= >\"${'$'}tmp\" 2>&1; then head -80 \"${'$'}tmp\"; exit 0; fi; " +
+        "if [ -n \"${'$'}uid\" ]; then " +
+        ": >\"${'$'}tmp\"; " +
+        "for proc in /proc/[0-9]*; do " +
+        "pid=\"${'$'}{proc##*/}\"; " +
+        "owner=\"${'$'}(stat -c '%u' \"${'$'}proc\" 2>/dev/null)\"; " +
+        "[ \"${'$'}owner\" = \"${'$'}uid\" ] || continue; " +
+        "ppid=\"${'$'}(awk '/^PPid:/ { print ${'$'}2 }' \"${'$'}proc/status\" 2>/dev/null)\"; " +
+        "state=\"${'$'}(awk '/^State:/ { print ${'$'}2 }' \"${'$'}proc/status\" 2>/dev/null)\"; " +
+        "cmd=\"${'$'}(tr '\\000' ' ' < \"${'$'}proc/cmdline\" 2>/dev/null | tr '\\n' ' ')\"; " +
+        "if [ -z \"${'$'}cmd\" ]; then cmd=\"[${'$'}(cat \"${'$'}proc/comm\" 2>/dev/null)]\"; fi; " +
+        "[ -n \"${'$'}ppid\" ] || ppid=\"-\"; " +
+        "[ -n \"${'$'}state\" ] || state=\"-\"; " +
+        "echo \"${'$'}pid ${'$'}ppid ${'$'}state - ${'$'}cmd\" >>\"${'$'}tmp\"; " +
+        "done; " +
+        "if [ -s \"${'$'}tmp\" ]; then head -80 \"${'$'}tmp\"; exit 0; fi; " +
+        "fi; " +
+        "echo 'ERROR: remote ps command failed or unsupported' >&2; exit 1"
 
-    fun parseProcessTable(output: String, limit: Int = 40): List<RemoteProcess> {
-        val lines = output.lineSequence().map { it.trim() }.filter { it.isNotBlank() }.toList()
-        if (lines.firstOrNull() == BUSYBOX_MARKER) return parseBusyBoxProcessTable(lines.drop(1), limit)
-        return lines.mapNotNull { line ->
+    fun parseProcessTable(output: String, limit: Int = 40): List<RemoteProcess> = output.lineSequence()
+        .map { it.trim() }
+        .filter { it.isNotBlank() }
+        .mapNotNull { line ->
             val parts = line.split(Regex("\\s+"), limit = 5)
             if (parts.size < 5) return@mapNotNull null
             val pid = parts[0].toIntOrNull() ?: return@mapNotNull null
             val ppid = parts[1].toIntOrNull() ?: return@mapNotNull null
             RemoteProcess(pid, ppid, parts[2], parts[3], parts[4])
         }
-            .take(limit)
-            .toList()
-    }
-
-    /** Parses the common BusyBox `ps` compatibility table. Missing ppid is represented as -1 and missing state/elapsed as -. */
-    fun parseBusyBoxProcessTable(lines: List<String>, limit: Int = 40): List<RemoteProcess> {
-        val header = lines.firstOrNull()?.split(Regex("\\s+"))?.filter { it.isNotBlank() } ?: return emptyList()
-        val pidIndex = header.indexOf("PID")
-        val userIndex = header.indexOf("USER")
-        val commandIndex = header.indexOfFirst { it == "COMMAND" || it == "CMD" }
-        if (pidIndex != 0 || userIndex != 1 || commandIndex <= userIndex) return emptyList()
-        val timeIndex = header.indexOf("TIME")
-        val statIndex = header.indexOf("STAT")
-        return lines.drop(1).mapNotNull { line ->
-            val parts = line.trim().split(Regex("\\s+"), limit = commandIndex + 1)
-            if (parts.size <= commandIndex) return@mapNotNull null
-            val pid = parts[pidIndex].toIntOrNull() ?: return@mapNotNull null
-            RemoteProcess(
-                pid = pid,
-                ppid = -1,
-                state = if (statIndex in 0 until commandIndex) parts[statIndex] else "-",
-                elapsed = if (timeIndex in 0 until commandIndex) parts[timeIndex] else "-",
-                command = parts[commandIndex],
-            )
-        }
-            .take(limit)
-            .toList()
-    }
+        .take(limit)
+        .toList()
 
     /** Requires the explicit remote: prefix so a numeric remote pid can never be confused with a local bridge handle. */
     fun remotePid(processId: String): Int? {
@@ -367,10 +355,8 @@ class SshRuntime(
         val probe = execute(RuntimeExecutionRequest(SshRemoteProcessSupport.LIST_USER_PROCESSES_COMMAND, workingDir = ".", timeoutMs = 25_000))
         if (probe.success) {
             val remote = SshRemoteProcessSupport.parseProcessTable(probe.stdout)
-            sections += if (remote.isEmpty() && probe.stdout.lineSequence().firstOrNull()?.trim() == SshRemoteProcessSupport.BUSYBOX_MARKER) {
-                "Remote ps fallback on $target returned output in an unsupported or unparseable BusyBox format; no remote process will be invented."
-            } else if (remote.isEmpty()) {
-                "No remote processes owned by ${profile.username} were reported by ps on $target."
+            sections += if (remote.isEmpty()) {
+                "Remote process probe on $target returned no parseable rows owned by the SSH user; no remote process will be invented."
             } else {
                 "Remote processes owned by ${profile.username} on $target (bounded ps sample; up to 40 shown; use exact remote:<pid> for cancellation after confirmation):\n" +
                     remote.joinToString("\n") { p ->
