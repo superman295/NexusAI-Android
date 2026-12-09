@@ -24,6 +24,7 @@ internal class SubagentModule(
     private val tooling: SubagentTooling? = null,
     private val modelFactory: (suspend (String) -> Pair<com.nexusai.model.ModelClient, String>?)? = null,
     private val writeExecutor: SubagentWriteExecutor? = null,
+    private val isFeatureGroupDisabled: (String) -> Boolean = { false },
 ) : ToolModule {
     override val specs: List<ToolSpec> = listOf(
         ToolSpec(
@@ -94,7 +95,7 @@ internal class SubagentModule(
         if (!gate.confirm(category, "Start a supervised headless subagent using $modelLabel? This consumes tokens/quota from the configured provider account.$writeNote")) {
             return ToolResult("DECLINED by user", null, null, null)
         }
-        val effectiveTask = if (writeScope.isEmpty()) task else task + "\n\nScoped write access: you may modify only these exact files through subagent_write_file/subagent_edit_file:\n" + writeScope.joinToString("\n") { "- $it" }
+        val effectiveTask = if (writeScope.isEmpty()) task else task + "\n\nScoped write access: you may modify only these exact files through subagent_write_file/subagent_edit_file:\n" + writeScope.joinToString("\n") { "- $it" } + WRITE_REPORT_REQUIREMENT
         val rec = center.start(selectedModel, role, effectiveTask, selectedTooling, modelLabel)
         return ok("subagent ${rec.id} ${rec.status.name.lowercase()} (${rec.role}, model=$modelLabel); max ${SubagentCenter.MAX_ACTIVE_TOTAL} active/queued, ${center.activeOrQueued()} now" + if (writeScope.isEmpty()) "" else "; scoped file writes enabled=${writeScope.size}")
     }
@@ -113,7 +114,7 @@ internal class SubagentModule(
             if (requested.isNotBlank() && selected == null) return fail("model mode for ${assignment.role} is not configured or supported: $requested")
             val isWriteExecutor = assignment.role == "executor" && executorScope.isNotEmpty()
             val effectiveAssignment = if (!isWriteExecutor) assignment else assignment.copy(
-                task = assignment.task + "\n\nScoped write access: you may modify only these exact files through subagent_write_file/subagent_edit_file:\n" + executorScope.joinToString("\n") { "- $it" },
+                task = assignment.task + "\n\nScoped write access: you may modify only these exact files through subagent_write_file/subagent_edit_file:\n" + executorScope.joinToString("\n") { "- $it" } + WRITE_REPORT_REQUIREMENT,
             )
             ResolvedAgent(
                 assignment = effectiveAssignment,
@@ -144,6 +145,7 @@ internal class SubagentModule(
     private fun writeScope(raw: String, role: String): List<String> {
         if (raw.isBlank()) return emptyList()
         if (writeExecutor == null) throw IllegalArgumentException("scoped executor writes are not available in this runtime")
+        require(!isFeatureGroupDisabled("files")) { "advanced file tools are disabled in the chat feature panel" }
         val normalizedRole = role.lowercase()
         require(normalizedRole == "executor" || normalizedRole == "coder" || normalizedRole == "implementer") {
             "write_paths may only be granted to executor/coder/implementer roles"
@@ -239,5 +241,6 @@ internal class SubagentModule(
         const val EDIT_FILE = "subagent_edit_file"
         const val MAX_WRITE_SCOPE_FILES = 8
         const val MAX_SCOPE_WRITES = 12
+        private const val WRITE_REPORT_REQUIREMENT = "\n\nAfter any write, report exactly which files changed and what verification the supervising agent must run. Never claim build/test verification you did not perform."
     }
 }

@@ -155,4 +155,29 @@ class SubagentModuleWriteTest {
         assertTrue(center.list().single { it.role == "executor" }.task.contains("Scoped write access"))
     }
 
+    @Test
+    fun writeScopeRespectsDisabledFileFeatureGroup() = runTest {
+        val root = tmp.newFolder("disabled-project")
+        val target = File(root, "a.txt")
+        val client = object : ModelClient {
+            override suspend fun next(instructions: String, input: List<InputItem>, tools: List<ToolSpec>, onTextDelta: (String) -> Unit) =
+                ModelTurn("never", emptyList(), Usage(1, 1))
+        }
+        val gate = FakeUserGate()
+        val module = SubagentModule(
+            SubagentCenter(backgroundScope),
+            client,
+            gate,
+            writeExecutor = writeExecutor(root),
+            isFeatureGroupDisabled = { it == "files" },
+        )
+        val result = module.run(SubagentModule.START, buildJsonObject {
+            put("role", "executor")
+            put("task", "write")
+            put("write_paths", target.absolutePath)
+        }, context)
+        assertTrue(result.output.contains("advanced file tools are disabled"))
+        assertTrue(gate.confirms.isEmpty())
+    }
+
 }

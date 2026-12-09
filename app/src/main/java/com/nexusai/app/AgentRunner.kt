@@ -807,7 +807,10 @@ class AgentRunner(
                             "nexus_self_inspect", "nexus_self_diagnose",
                             "code_index_search", "code_index_stats",
                         )
-                        val subagentSpecs = subagentSourceModules.flatMap { it.specs }.filter { it.name in subagentReadOnlyTools }.distinctBy { it.name }
+                        val subagentSpecs = subagentSourceModules.flatMap { it.specs }
+                            .filter { it.name in subagentReadOnlyTools }
+                            .filterNot { com.nexusai.agent.FeatureToggles.isDisabled(it.name, disabledFeatures) }
+                            .distinctBy { it.name }
                         val subagentToolContext = object : com.nexusai.agent.ToolContext {
                             override val screen = null
                             override suspend fun settled(head: String, afterTool: String?, launched: String?) =
@@ -815,7 +818,7 @@ class AgentRunner(
                         }
                         val subagentTooling = com.nexusai.app.SubagentTooling(subagentSpecs) { name, args ->
                             val module = subagentSourceModules.firstOrNull { it.handles(name) }
-                            if (module == null) "ERROR: tool not available" else module.run(name, args, subagentToolContext).output
+                            if (module == null || com.nexusai.agent.FeatureToggles.isDisabled(name, disabledFeatures)) "ERROR: tool not available" else module.run(name, args, subagentToolContext).output
                         }
                         com.nexusai.agent.ToolRegistry.modules(deps) + listOf(
                             com.nexusai.agent.TermuxModule(AppGraph.termuxBridge, deps.confirming),
@@ -913,6 +916,7 @@ class AgentRunner(
                                 subagentTooling,
                                 modelFactory = { modeName -> subagentModelFor(modeName) },
                                 writeExecutor = SubagentWriteExecutor(AppGraph.advancedFiles, AppGraph.semanticFileLocks, AppGraph.audit),
+                                isFeatureGroupDisabled = { group -> group in disabledFeatures },
                             ),
                             com.nexusai.agent.ReasoningControlModule(settings, deps.confirming, AppGraph.audit),
                             com.nexusai.agent.ModelGatewayModule(settings, http, deps.confirming, AppGraph.audit),
