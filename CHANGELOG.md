@@ -1,5 +1,14 @@
 # Changelog — NEXUS AI
 
+## [6.0.0-alpha11] - 2026-12-09
+
+### Universal Agent Platform alpha 11
+- O worker persistente SSH ganhou ciclo de vida real de jobs: `ssh_worker_jobs` lista jobs enfileirados/em execução/pedidos de cancelamento e `ssh_worker_cancel` registra cancelamento confirmado para um job específico.
+- Jobs enfileirados são removidos antes de executar quando cancelados; jobs em execução são sinalizados no grupo de processo com SIGTERM, com SIGKILL somente após período de graça, sem prometer limpeza de descendentes fora desse grupo.
+- A submissão de jobs agora é atômica via arquivo temporário + rename e rejeita IDs já existentes em fila/execução/resultado, evitando sobrescrita silenciosa.
+- Captura de stdout/stderr passou a ser limitada: jobs que inundam saída são encerrados em vez de encher disco, arquivos brutos são truncados e o JSON final preserva somente cauda limitada.
+- `ssh_worker_stop` documenta que parar o worker não garante limpeza de um job já em execução; `ssh_worker_cancel` deve ser usado primeiro quando o próprio job precisa parar.
+
 ## [6.0.0-alpha10] - 2026-12-09
 
 ### Universal Agent Platform alpha 10
