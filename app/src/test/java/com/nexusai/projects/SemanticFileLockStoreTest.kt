@@ -59,4 +59,15 @@ class SemanticFileLockStoreTest {
         assertEquals("/storage/emulated/0/Documents/a.txt", SemanticFileLockStore.externalPath("Documents/a.txt"))
         assertEquals("/storage/emulated/0/Documents/a.txt", SemanticFileLockStore.externalPath("/storage/emulated/0/Documents/a.txt"))
     }
+
+    @Test
+    fun lockPrefixedRelativePathIsStoredAsAPathNotAnId() = runBlocking {
+        val dir = Files.createTempDirectory("locks").toFile()
+        val store = SemanticFileLockStore(File(dir, "locks.json"))
+        val relative = SemanticFileLockStore.externalPath("lock_notes.txt")
+        val (lock, _) = store.acquire("owner-a", relative)
+        assertNotNull(lock)
+        val (released, message) = store.release("owner-a", relative)
+        assertTrue(message, released)
+    }
 }

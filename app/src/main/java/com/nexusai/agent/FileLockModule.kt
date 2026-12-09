@@ -55,7 +55,8 @@ internal class FileLockModule(
                 ok(results.joinToString("\n"))
             }
             "file_lock_release" -> {
-                val idOrPath = args.requireStr("id_or_path").let { if (it.startsWith("lock_")) it else SemanticFileLockStore.externalPath(it) }
+                val rawTarget = args.requireStr("id_or_path")
+                val idOrPath = if (rawTarget.matches(Regex("lock_[0-9a-fA-F-]{6,}"))) rawTarget else SemanticFileLockStore.externalPath(rawTarget)
                 val force = args.bool("force") == true
                 if (force && !gate.confirm(RiskCategory.SECURITY, "Force-release semantic file lock $idOrPath belonging to another owner? Only do this when that owner is stuck or finished.")) {
                     return ToolResult("DECLINED by user", null, null, null)
