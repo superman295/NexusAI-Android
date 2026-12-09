@@ -166,12 +166,28 @@ class GitHubClient(
         val (_, refText) = request("GET", "/repos/$owner/$repo/git/ref/heads/$fromBranch")
         val sha = json.parseToJsonElement(refText).jsonObject["object"]?.jsonObject?.get("sha")?.jsonPrimitive?.contentOrNull
             ?: throw GitHubApiException(500, "Could not resolve SHA for branch $fromBranch")
+        val existingSha = try {
+            val (_, existingText) = request("GET", "/repos/$owner/$repo/git/ref/heads/$newBranch")
+            json.parseToJsonElement(existingText).jsonObject["object"]?.jsonObject?.get("sha")?.jsonPrimitive?.contentOrNull
+        } catch (e: GitHubApiException) {
+            if (e.status == 404) null else throw e
+        }
+        if (existingSha != null) {
+            if (existingSha == sha) return "Branch $newBranch already exists at the requested base $fromBranch ($sha)"
+            throw IllegalStateException("Branch $newBranch already exists at a different commit; choose another name or inspect it before reusing")
+        }
         val payload = buildJsonObject {
             put("ref", JsonPrimitive("refs/heads/$newBranch"))
             put("sha", JsonPrimitive(sha))
         }
         request("POST", "/repos/$owner/$repo/git/refs", payload)
         return "Created branch $newBranch from $fromBranch ($sha)"
+    }
+
+    suspend fun deleteBranch(owner: String, repo: String, branch: String): String {
+        require(branch.isNotBlank()) { "branch is required" }
+        request("DELETE", "/repos/$owner/$repo/git/refs/heads/$branch")
+        return "Deleted branch $branch from $owner/$repo"
     }
 
     suspend fun getFile(owner: String, repo: String, path: String, ref: String? = null): Pair<String, String> {

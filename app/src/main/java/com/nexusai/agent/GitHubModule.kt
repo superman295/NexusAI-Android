@@ -48,6 +48,13 @@ internal class GitHubModule(
                     val summary = "Create GitHub branch\nrepo: $owner/$repo\nbranch: $branch\nfrom: $from"
                     if (!gate.confirm(RiskCategory.CHANGE, summary)) declined() else ok(client.createBranch(owner, repo, branch, from))
                 }
+                "github_delete_branch" -> {
+                    val owner = args.requireStr("owner")
+                    val repo = args.requireStr("repo")
+                    val branch = args.requireStr("branch")
+                    val summary = "Delete GitHub branch\nrepo: $owner/$repo\nbranch: $branch\nThis cannot affect the default branch unless GitHub permits it; recovery may require the previous commit SHA."
+                    if (!gate.confirm(RiskCategory.DELETE, summary)) declined() else ok(client.deleteBranch(owner, repo, branch))
+                }
                 "github_list_files" -> {
                     val prefix = args.str("path_prefix").orEmpty().trim().trim('/')
                     val (files, truncated) = client.listFiles(
@@ -278,6 +285,16 @@ internal class GitHubModule(
                     "repo" to str("Repo name."),
                     "branch" to str("New branch name."),
                     "from_branch" to str("Base branch (default main)."),
+                    required = listOf("owner", "repo", "branch"),
+                ),
+            ),
+            ToolSpec(
+                "github_delete_branch",
+                "Delete a GitHub branch after explicit DELETE confirmation. Does not delete commits unreachable only because of this branch.",
+                obj(
+                    "owner" to str("Repo owner."),
+                    "repo" to str("Repo name."),
+                    "branch" to str("Branch to delete."),
                     required = listOf("owner", "repo", "branch"),
                 ),
             ),

@@ -182,6 +182,55 @@ class GitHubClientTest {
 
 
 
+
+    @Test fun branchCreateIsIdempotentAtSameBaseAndDeleteUsesGitRefs() = runBlocking {
+        val server = MockWebServer()
+        var featureCreated = false
+        var featureSha = "base123"
+        var postCount = 0
+        var deleteCount = 0
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path.orEmpty()
+                return when {
+                    path == "/repos/o/r/git/ref/heads/main" && request.method == "GET" ->
+                        MockResponse().setBody("""{"object":{"sha":"base123"}}""")
+                    path == "/repos/o/r/git/ref/heads/feature" && request.method == "GET" ->
+                        if (featureCreated) MockResponse().setBody("""{"object":{"sha":"$featureSha"}}""") else MockResponse().setResponseCode(404).setBody("not found")
+                    path == "/repos/o/r/git/refs" && request.method == "POST" -> {
+                        postCount += 1
+                        featureCreated = true
+                        MockResponse().setBody("""{"ref":"refs/heads/feature"}""")
+                    }
+                    path == "/repos/o/r/git/refs/heads/feature" && request.method == "DELETE" -> {
+                        deleteCount += 1
+                        MockResponse().setResponseCode(204)
+                    }
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+        server.start()
+        try {
+            val gh = GitHubClient(OkHttpClient(), tokenProvider = { "token" }, baseUrl = server.url("").toString())
+            assertTrue(gh.createBranch("o", "r", "feature", "main").startsWith("Created branch"))
+            assertTrue(gh.createBranch("o", "r", "feature", "main").contains("already exists"))
+            assertEquals(1, postCount)
+            featureSha = "other999"
+            val failed = try {
+                gh.createBranch("o", "r", "feature", "main")
+                false
+            } catch (e: IllegalStateException) {
+                e.message.orEmpty().contains("different commit")
+            }
+            assertTrue(failed)
+            assertTrue(gh.deleteBranch("o", "r", "feature").contains("Deleted branch"))
+            assertEquals(1, deleteCount)
+        } finally {
+            server.shutdown()
+        }
+    }
+
     @Test fun commitFilesCanDeletePathsAtomicallyWithoutCreatingBlobsForThem() = runBlocking {
         val server = MockWebServer()
         val bodies = java.util.Collections.synchronizedMap(mutableMapOf<String, String>())
