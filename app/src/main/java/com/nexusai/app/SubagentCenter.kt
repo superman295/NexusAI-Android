@@ -109,8 +109,8 @@ class SubagentCenter(
         }
         jobs[rec.id] = job
         if (rec.teamId.isNotBlank()) jobTeams[rec.id] = rec.teamId
-        if (job.isCompleted) {
-            jobs.remove(rec.id, job)
+        job.invokeOnCompletion {
+            jobs.remove(rec.id)
             jobTeams.remove(rec.id)
         }
         return rec
@@ -244,8 +244,6 @@ class SubagentCenter(
             get(id)?.let { finished -> runCatching { onFinished(finished) } }
         } finally {
             if (acquired) semaphore.release()
-            jobs.remove(id)
-            jobTeams.remove(id)
         }
     }
 

@@ -252,6 +252,33 @@ class SubagentCenterTest {
         assertTrue(center.teamTokensUsed("team_evicted") >= 12)
     }
 
+
+    @Test
+    fun cancelledDependencyWaiterCleansActiveTeamTracking() = runTest {
+        val blocking = object : ModelClient {
+            override suspend fun next(instructions: String, input: List<InputItem>, tools: List<ToolSpec>, onTextDelta: (String) -> Unit): ModelTurn {
+                kotlinx.coroutines.delay(10_000)
+                return ModelTurn("late", emptyList(), Usage(1, 1))
+            }
+        }
+        val center = SubagentCenter(backgroundScope)
+        val planner = center.start(blocking, "planner", "aguardar", teamId = "team_cleanup")
+        val dependent = center.start(blocking, "executor", "aguardar dependência", teamId = "team_cleanup", dependsOn = listOf(planner.id))
+        center.cancel(dependent.id, "test cancellation")
+        val jobsField = SubagentCenter::class.java.getDeclaredField("jobs").apply { isAccessible = true }
+        val teamsField = SubagentCenter::class.java.getDeclaredField("jobTeams").apply { isAccessible = true }
+        val jobs = jobsField.get(center) as java.util.concurrent.ConcurrentHashMap<*, *>
+        val teams = teamsField.get(center) as java.util.concurrent.ConcurrentHashMap<*, *>
+        repeat(160) {
+            if (!jobs.containsKey(dependent.id) && !teams.containsKey(dependent.id)) return@repeat
+            delay(1)
+        }
+        assertEquals(SubagentStatus.CANCELLED, center.get(dependent.id)?.status)
+        assertTrue(!jobs.containsKey(dependent.id))
+        assertTrue(!teams.containsKey(dependent.id))
+        center.cancel(planner.id, "test cleanup")
+    }
+
     @Test
     fun activeLimitRejectsTooManySubagents() = runTest {
         val blocking = object : ModelClient {
