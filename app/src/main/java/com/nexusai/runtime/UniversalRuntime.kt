@@ -157,22 +157,67 @@ class SshRuntime(private val profile: RemoteServerProfile, private val termux: T
 }
 
 
-internal data class GitHubActionsCommand(val operation: String, val repo: String, val argument: String = "", val ref: String = "main", val limit: Int = 10, val inputsJson: String = "")
+internal data class GitHubActionsCommand(val operation: String, val repo: String, val argument: String = "", val ref: String = "", val limit: Int = 10, val inputsJson: String = "")
+
+private fun normalizeWorkflowInputs(raw: String): String {
+    val trimmed = raw.trim()
+    if (trimmed.length >= 2 && trimmed.first() == '\'' && trimmed.last() == '\'') {
+        val inner = trimmed.substring(1, trimmed.length - 1).trim()
+        if (inner.startsWith("{")) return inner
+    }
+    if (trimmed.length >= 2 && trimmed.first() == '"' && trimmed.last() == '"') {
+        val inner = trimmed.substring(1, trimmed.length - 1).trim()
+        if (inner.startsWith("{")) return inner
+    }
+    return trimmed
+}
+
+private fun looksLikeWorkflowInputs(rest: String): Boolean {
+    val x = rest.trimStart()
+    return x.startsWith("{") || x.startsWith("'{") || x.startsWith("\"{")
+}
 
 internal fun parseGitHubActionsCommand(command: String): GitHubActionsCommand? {
-    val t = command.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+    val trimmedCommand = command.trim()
+    val t = trimmedCommand.split(Regex("\\s+")).filter { it.isNotBlank() }
     if (t.size < 2) return null
     val op = t[0].lowercase()
     val repo = t[1]
     if (!repo.matches(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"))) return null
+    if (op == "trigger") {
+        val match = Regex("^trigger\\s+(\\S+)\\s+(\\S+)(?:\\s+([\\s\\S]+))?$", RegexOption.IGNORE_CASE).find(trimmedCommand) ?: return null
+        val workflow = match.groupValues[2]
+        val rest = match.groupValues.getOrNull(3).orEmpty().trim()
+        var ref = ""
+        var inputs = ""
+        if (rest.isNotBlank()) {
+            if (looksLikeWorkflowInputs(rest)) {
+                inputs = rest
+            } else {
+                val splitAt = rest.indexOfFirst { it.isWhitespace() }
+                if (splitAt < 0) {
+                    ref = rest
+                } else {
+                    ref = rest.substring(0, splitAt)
+                    inputs = rest.substring(splitAt).trim()
+                }
+            }
+        }
+        return GitHubActionsCommand(
+            operation = op,
+            repo = repo,
+            argument = workflow,
+            ref = ref,
+            inputsJson = normalizeWorkflowInputs(inputs),
+        )
+    }
     return when (op) {
-        "workflows", "runs", "trigger", "jobs", "logs", "artifacts", "cancel" -> GitHubActionsCommand(
+        "workflows", "runs", "jobs", "logs", "artifacts", "cancel" -> GitHubActionsCommand(
             operation = op,
             repo = repo,
             argument = t.getOrNull(2).orEmpty(),
             ref = t.getOrNull(3).orEmpty(),
             limit = t.getOrNull(2)?.toIntOrNull() ?: 10,
-            inputsJson = if (op == "trigger") t.drop(4).joinToString(" ") else "",
         )
         else -> null
     }

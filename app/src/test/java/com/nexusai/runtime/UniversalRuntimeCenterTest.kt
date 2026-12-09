@@ -79,6 +79,10 @@ class UniversalRuntimeCenterTest {
             val defaultTriggered = runtime.execute(RuntimeExecutionRequest("trigger o/r ci.yml"))
             assertTrue(defaultTriggered.success)
             assertTrue(dispatchBody.contains("\"ref\":\"master\""))
+            val spacedInputs = runtime.execute(RuntimeExecutionRequest("trigger o/r ci.yml { \"message\":\"a  b\" }"))
+            assertTrue(spacedInputs.success)
+            assertTrue(dispatchBody.contains("\"ref\":\"master\""))
+            assertTrue(dispatchBody.contains("\"message\":\"a  b\""))
             val cancelled = runtime.execute(RuntimeExecutionRequest("cancel o/r 44"))
             assertTrue(cancelled.success)
             assertTrue(cancelled.stdout.contains("44"))
@@ -97,6 +101,14 @@ class UniversalRuntimeCenterTest {
         assertEquals("release", parsed.ref)
         val withInputs = parseGitHubActionsCommand("trigger owner/repo ci.yml release {\"platform\":\"android\"}")!!
         assertEquals("{\"platform\":\"android\"}", withInputs.inputsJson)
+        val spaced = parseGitHubActionsCommand("trigger owner/repo ci.yml release { \"message\":\"a  b\" }")!!
+        assertEquals("release", spaced.ref)
+        assertEquals("{ \"message\":\"a  b\" }", spaced.inputsJson)
+        val omittedRef = parseGitHubActionsCommand("trigger owner/repo ci.yml {\"message\":\"a  b\"}")!!
+        assertEquals("", omittedRef.ref)
+        assertEquals("{\"message\":\"a  b\"}", omittedRef.inputsJson)
+        val quoted = parseGitHubActionsCommand("trigger owner/repo ci.yml release '{ \"message\":\"a  b\" }'")!!
+        assertEquals("{ \"message\":\"a  b\" }", quoted.inputsJson)
     }
 
     @Test
