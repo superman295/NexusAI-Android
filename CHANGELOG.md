@@ -1,5 +1,14 @@
 # Changelog — NEXUS AI
 
+## [6.0.0-alpha6] - 2026-12-09
+
+### Universal Agent Platform alpha 6
+- NEXUS Doctor agora transforma diagnósticos simples em correções guiadas reais: o relatório expõe IDs, a ferramenta `nexus_doctor_fix` exige confirmação e a aba Doctor oferece botões que abrem telas/páginas oficiais para notificações, acessibilidade, bateria, rede e Termux.
+- As correções guiadas nunca concedem permissões, instalam apps ou alteram segurança silenciosamente; o usuário conclui a ação na tela oficial e pode executar o Doctor novamente.
+- Runtime universal agora expõe gerenciamento real de processos: `runtime_processes`, `runtime_logs` e `runtime_cancel` usam a ponte localhost autenticada do Termux; cancelamento exige confirmação DELETE.
+- SSH/scp executados pela ponte podem ser listados, inspecionados e cancelados somente quando o processo conhecido corresponde ao servidor configurado, sem inventar processos remotos destacados.
+- O painel de recursos do chat ganhou o grupo “Colaboração multiagente”, permitindo desativar ferramentas `subagent_*` centralmente.
+
 ## [6.0.0-alpha5] - 2026-12-09
 
 ### Universal Agent Platform alpha 5

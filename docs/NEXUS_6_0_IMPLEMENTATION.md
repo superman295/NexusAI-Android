@@ -37,6 +37,7 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - Nova central unificada `NexusDoctor` verifica internet, provedor/modelo, autenticação, GitHub, Termux, MCP, autoconsciência, notificações, acessibilidade, otimização de bateria e armazenamento.
 - Deep validation executa verificações reais com limite de tempo e explica 401/rate limit/ausência de permissão em linguagem operacional.
 - Nova aba Doctor na Central NEXUS e ferramenta interna `nexus_doctor`.
+- Correções guiadas reais expõem IDs no relatório; `nexus_doctor_fix` exige confirmação e a aba Doctor tem botões que abrem telas/páginas oficiais de notificações, acessibilidade, bateria, rede e Termux. Eles não concedem permissões, instalam apps ou alteram segurança silenciosamente.
 - Sanitização remove padrões de token/chave de saídas.
 
 ### NEXUS Tools e skills
@@ -54,6 +55,7 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - Termux executa via ponte real. SSH executa via OpenSSH no Termux e SCP para transferência.
 - Seleção automática: trabalho normal prefere Termux; trabalho pesado/longo ou `preferRemote` prefere SSH configurado. GitHub Actions agora também aparece como runtime oficial para listar workflows/runs, disparar workflow_dispatch com inputs JSON validados e branch padrão real, correlacionar a execução criada após o dispatch, aguardar conclusão/timeout, consultar jobs/logs/artifacts e solicitar cancelamento de run; ele não é tratado como shell arbitrário nem escolhido automaticamente para comandos genéricos.
 - Ferramentas `runtime_list`, `runtime_exec` e `runtime_transfer` exigem confirmação para execução/transferência; comandos destrutivos usam categoria DELETE sempre confirmada e runtimes GitHub/Termux/SSH respeitam os grupos de recursos desativados no painel do chat.
+- `runtime_processes`, `runtime_logs` e `runtime_cancel` expõem processos reais da ponte localhost autenticada do Termux; cancelamento exige confirmação DELETE. Processos ssh/scp são filtrados pelo servidor configurado antes de inspeção/cancelamento e processos remotos destacados não são inventados.
 - A aba Termux mostra capacidades/limitações dos runtimes reais.
 
 ### Multiagentes supervisionados
@@ -64,6 +66,7 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - Ferramenta `subagent_delegate_team` cria equipe supervisionada com confirmação de custo.
 - Executor/coder pode receber `write_paths`/`executor_write_paths` com no máximo 8 arquivos exatos aprovados pelo usuário. Planner/auditor continuam somente leitura. As escritas do executor são exclusivamente de arquivos, limitadas a 12 operações, confinadas às raízes autorizadas, com backup, locks semânticos e auditoria; shell, segredos, mensagens e controle do dispositivo continuam indisponíveis; desativar Arquivos avançados no painel de recursos também bloqueia esse escopo.
 - Limite honesto: o executor não executa shell/builds nem recebe escopo amplo de diretórios; o agente principal continua responsável por verificação, comandos e efeitos externos mais sensíveis.
+- O painel de recursos do chat possui o grupo Colaboração multiagente, que desativa centralmente ferramentas `subagent_*` quando o usuário não quer delegação.
 
 ### Preparação multiplataforma
 
@@ -119,6 +122,8 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - `SemanticFileLockStoreTest`
 - `SemanticFileLockExecutorTest`
 - `RuntimeModuleFeatureGateTest`
+- `RuntimeProcessModuleTest`
+- `DoctorFixPlannerTest`
 - `GitHubClientTest` ampliado para commits atômicos com remoção, modos explícitos, branches idempotentes/exclusão, PRs e check-runs
 - `GitHubModuleTest` para branch padrão real do repositório e confirmações DELETE/SEND antes de remoções/atualizações de PR
 - `UniversalRuntimeCenterTest` ampliado para inputs `workflow_dispatch` com espaços internos, JSON citado e resolução do branch padrão quando a ref é omitida
