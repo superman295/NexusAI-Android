@@ -1,3 +1,12 @@
+## 2026-12-09 — NEXUS 6.0.0-alpha12 validation candidate
+
+- Implementada recuperação/observabilidade real de jobs worker SSH: metadata PID/início, wrapper com `.exitcode`, recuperação após reinício com verificação `/proc`, finalização de jobs concluídos durante a lacuna e órfãos explícitos para jobs legados sem metadata.
+- `ssh_worker_jobs` agora distingue estados vivos/mortos/não verificáveis/legados e lista órfãos; `ssh_worker_output` lê cauda limitada de stdout/stderr durante a execução sem substituir o JSON final.
+- Protocolo worker 3 endurecido: cancelamento verifica versão/PID/cmdline do worker, start/status/stop distinguem identidade real e stop falha sem remover pidfile quando o worker ignora SIGTERM.
+- Cancelamento/timeout/overflow observam grupo de processos mesmo se o wrapper direto morrer primeiro, com SIGKILL somente após graça; descendentes fora do grupo continuam limitação explícita.
+- Validação final completa registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA12.md`: 1.580 testes/flavor, 0 falhas/erros, lint/build/assinatura/zipalign aprovados e atualização alpha11→alpha12 preservada no emulador.
+- Estado: alpha12 validada localmente neste ambiente; não é a versão final completa da plataforma 6.0.
+
 ## 2026-12-09 — NEXUS 6.0.0-alpha11 validation candidate
 
 - Implementado ciclo real de inspeção/cancelamento de jobs worker SSH: `ssh_worker_jobs` lista fila, execução e pedidos de cancelamento; `ssh_worker_cancel` cria marcador remoto somente após confirmação DELETE.
