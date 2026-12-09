@@ -1,6 +1,7 @@
 package com.nexusai.app
 
 import com.nexusai.files.AdvancedFileTools
+import com.nexusai.files.FileToolException
 import com.nexusai.projects.SemanticFileLockStore
 import com.nexusai.security.AuditLogStore
 import kotlinx.coroutines.test.runTest
@@ -62,5 +63,38 @@ class SubagentWriteExecutorTest {
                 executor.execute(SubagentWriteRequest("owner", "write", root.absolutePath, content = "x"))
             }
         }
+    }
+
+    @Test
+    fun multiEditIsTransactionalAndReleasesLocks() = runTest {
+        val root = tmp.newFolder("project")
+        val first = File(root, "a.txt").apply { writeText("alpha one") }
+        val second = File(root, "b.txt").apply { writeText("beta two") }
+        val (executor, locks) = executor(root)
+        assertThrows(FileToolException::class.java) {
+            kotlinx.coroutines.runBlocking {
+                executor.executeMultiEdit(
+                    "owner",
+                    listOf(
+                        SubagentEditOperation(first.absolutePath, "one", "ONE"),
+                        SubagentEditOperation(second.absolutePath, "missing", "TWO"),
+                    ),
+                )
+            }
+        }
+        assertEquals("alpha one", first.readText())
+        assertEquals("beta two", second.readText())
+        assertTrue(locks.list().isEmpty())
+        val result = executor.executeMultiEdit(
+            "owner",
+            listOf(
+                SubagentEditOperation(first.absolutePath, "one", "ONE"),
+                SubagentEditOperation(second.absolutePath, "two", "TWO"),
+            ),
+        )
+        assertTrue(result.contains("2 edit(s)"))
+        assertEquals("alpha ONE", first.readText())
+        assertEquals("beta TWO", second.readText())
+        assertTrue(locks.list().isEmpty())
     }
 }

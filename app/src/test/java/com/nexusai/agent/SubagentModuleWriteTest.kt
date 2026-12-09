@@ -13,6 +13,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -153,6 +154,75 @@ class SubagentModuleWriteTest {
         assertTrue(sawAuditorReadOnly.get())
         assertTrue(gate.confirms.single().second.contains(target.canonicalPath))
         assertTrue(center.list().single { it.role == "executor" }.task.contains("Scoped write access"))
+    }
+
+    @Test
+    fun executorMultiEditIsScopedAndTransactionalThroughSubagent() = runTest {
+        val root = tmp.newFolder("multi-edit-project")
+        val first = File(root, "first.txt").apply { writeText("alpha one") }
+        val second = File(root, "second.txt").apply { writeText("beta two") }
+        val outside = File(root, "outside.txt").apply { writeText("outside") }
+        val client = object : ModelClient {
+            var calls = 0
+            override suspend fun next(instructions: String, input: List<InputItem>, tools: List<ToolSpec>, onTextDelta: (String) -> Unit): ModelTurn {
+                calls++
+                if (calls == 1) {
+                    assertTrue(tools.any { it.name == SubagentModule.MULTI_EDIT })
+                    val args = buildJsonObject {
+                        putJsonArray("edits") {
+                            add(buildJsonObject {
+                                put("path", first.absolutePath)
+                                put("oldText", "one")
+                                put("newText", "ONE")
+                            })
+                            add(buildJsonObject {
+                                put("path", outside.absolutePath)
+                                put("oldText", "outside")
+                                put("newText", "BAD")
+                            })
+                        }
+                    }.toString()
+                    return ModelTurn(null, listOf(InputItem.FunctionCall("c1", SubagentModule.MULTI_EDIT, args)), Usage(1, 1))
+                }
+                if (calls == 2) {
+                    assertTrue(input.filterIsInstance<InputItem.FunctionOutput>().single().output.contains("outside the approved executor write scope"))
+                    assertEquals("alpha one", first.readText())
+                    assertEquals("outside", outside.readText())
+                    val args = buildJsonObject {
+                        putJsonArray("edits") {
+                            add(buildJsonObject {
+                                put("path", first.absolutePath)
+                                put("oldText", "one")
+                                put("newText", "ONE")
+                            })
+                            add(buildJsonObject {
+                                put("path", second.absolutePath)
+                                put("oldText", "two")
+                                put("newText", "TWO")
+                            })
+                        }
+                    }.toString()
+                    return ModelTurn(null, listOf(InputItem.FunctionCall("c2", SubagentModule.MULTI_EDIT, args)), Usage(1, 1))
+                }
+                assertTrue(input.filterIsInstance<InputItem.FunctionOutput>().last().output.contains("applied 2 edit(s)"))
+                return ModelTurn("done", emptyList(), Usage(1, 1))
+            }
+        }
+        val center = SubagentCenter(backgroundScope)
+        val module = SubagentModule(center, client, FakeUserGate(), writeExecutor = writeExecutor(root))
+        val start = module.run(SubagentModule.START, buildJsonObject {
+            put("role", "executor")
+            put("task", "edit approved files")
+            put("write_paths", first.absolutePath + "," + second.absolutePath)
+        }, context)
+        assertFalse(start.output.startsWith("ERROR"))
+        repeat(120) {
+            if (center.list().firstOrNull()?.result?.contains("done") == true) return@repeat
+            delay(5)
+        }
+        assertEquals("alpha ONE", first.readText())
+        assertEquals("beta TWO", second.readText())
+        assertEquals("outside", outside.readText())
     }
 
     @Test

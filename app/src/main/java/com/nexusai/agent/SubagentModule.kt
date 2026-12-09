@@ -1,6 +1,7 @@
 package com.nexusai.agent
 
 import com.nexusai.app.SubagentCenter
+import com.nexusai.app.SubagentEditOperation
 import com.nexusai.app.SubagentStatus
 import com.nexusai.app.SubagentTooling
 import com.nexusai.app.SubagentWriteExecutor
@@ -10,6 +11,7 @@ import com.nexusai.model.ToolSpec
 import com.nexusai.projects.SemanticFileLockStore
 import com.nexusai.risk.RiskCategory
 import kotlinx.coroutines.delay
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -181,11 +183,46 @@ internal class SubagentModule(
                 "Replace one unique exact text fragment in one exact approved file. Creates a backup. Maximum $MAX_SCOPE_WRITES writes total in this subagent; paths outside the approved scope are rejected.",
                 obj("path" to str("Exact approved file path."), "oldText" to str("Unique existing text fragment."), "newText" to str("Replacement text."), required = listOf("path", "oldText", "newText")),
             ),
+            ToolSpec(
+                MULTI_EDIT,
+                "Apply multiple exact text replacements transactionally across exact approved files. All edits are validated before writing; if any edit fails, prior files are restored. Maximum $MAX_SCOPE_WRITES operations total in this subagent; paths outside the approved scope are rejected.",
+                obj(
+                    "edits" to arr(
+                        obj(
+                            "path" to str("Exact approved file path."),
+                            "oldText" to str("Unique existing text fragment unless replaceAll is true."),
+                            "newText" to str("Replacement text."),
+                            "replaceAll" to prop("boolean", "Replace every occurrence; default false."),
+                            required = listOf("path", "oldText", "newText"),
+                        ),
+                        "Array of edit objects. Every path must be inside the approved exact-file scope.",
+                    ),
+                    required = listOf("edits"),
+                ),
+            ),
         )
         var writeAttempts = 0
         val base = tooling
         return SubagentTooling(base?.specs.orEmpty() + writeSpecs) { name, args ->
             when (name) {
+                MULTI_EDIT -> {
+                    val editsArray = args["edits"] as? JsonArray ?: throw ArgException("edits array required")
+                    require(editsArray.isNotEmpty()) { "edits array must not be empty" }
+                    val ops = editsArray.mapIndexed { index, element ->
+                        val edit = element as? JsonObject ?: throw ArgException("edit #${index + 1} must be an object")
+                        val canonical = File(SemanticFileLockStore.externalPath(edit.requireStr("path"))).canonicalFile.path
+                        if (canonical !in scope) throw IllegalArgumentException("edit #${index + 1}: path is outside the approved executor write scope")
+                        SubagentEditOperation(
+                            path = canonical,
+                            oldText = edit.requireStr("oldText"),
+                            newText = edit.requireStr("newText"),
+                            replaceAll = edit.bool("replaceAll") ?: false,
+                        )
+                    }
+                    if (writeAttempts + ops.size > MAX_SCOPE_WRITES) throw IllegalStateException("scoped write limit reached ($MAX_SCOPE_WRITES)")
+                    writeAttempts += ops.size
+                    executor.executeMultiEdit(ownerToken, ops)
+                }
                 WRITE_FILE, EDIT_FILE -> {
                     if (writeAttempts >= MAX_SCOPE_WRITES) throw IllegalStateException("scoped write limit reached ($MAX_SCOPE_WRITES)")
                     writeAttempts++
@@ -244,6 +281,7 @@ internal class SubagentModule(
         const val CANCEL = "subagent_cancel"
         const val WRITE_FILE = "subagent_write_file"
         const val EDIT_FILE = "subagent_edit_file"
+        const val MULTI_EDIT = "subagent_multi_edit"
         const val MAX_WRITE_SCOPE_FILES = 8
         const val MAX_SCOPE_WRITES = 12
         private const val WRITE_REPORT_REQUIREMENT = "\n\nAfter any write, report exactly which files changed and what verification the supervising agent must run. Never claim build/test verification you did not perform."
