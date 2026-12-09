@@ -95,7 +95,7 @@ class SubagentCenter(
             val current = get(id) ?: return
             if (current.status == SubagentStatus.CANCELLED) return
             update(id) { it.copy(status = SubagentStatus.RUNNING, updatedAtMs = now()) }
-            val toolBoundary = if (tooling?.specs?.any { it.name == "subagent_write_file" || it.name == "subagent_edit_file" } == true) {
+            val toolBoundary = if (tooling?.specs?.any { it.name == "subagent_write_file" || it.name == "subagent_edit_file" || it.name == "subagent_multi_edit" } == true) {
                 "Write-capable tools are limited to the exact approved file scope; all other tools are read-only."
             } else {
                 "Available tools are read-only."
