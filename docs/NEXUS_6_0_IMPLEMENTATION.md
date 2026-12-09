@@ -114,7 +114,7 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - O catálogo offline pt-BR foi ampliado e dezenas de textos dinâmicos legados receberam tradução explícita no chat, cartões, memória, rotinas, conectores, configurações, permissões e fluxos de confirmação. Nomes próprios, IDs de modelos, endereços, comandos e mensagens técnicas retornadas por provedores permanecem no formato original por segurança/precisão.
 - A alpha13 corrigiu textos visíveis da home/menu para pt-BR mais claro e brasileiro (“Perto de mim”, “Quando sair?”, “Organizar arquivos”, prompts das sugestões e mensagem inicial de conversas).
 - A alpha14 adicionou a aba “Agentes na nuvem” dentro de Conexões e diagnóstico de configuração criptografada na aba Status.
-- A alpha18 completou a passagem explícita dos textos dinâmicos simples detectados em chamadas legadas `tr(en, ko)` para português, preservando placeholders; a varredura restante encontra apenas números puros, pontuação e nomes próprios como `KakaoMap`/`Google Maps`. A busca da Central foi movida para o topo, antes das ações rápidas.
+- A alpha18 completou a passagem explícita dos textos dinâmicos simples detectados em chamadas legadas `tr(en, ko)` para português, preservando placeholders; a varredura restante encontra apenas números puros, pontuação e nomes próprios como `KakaoMap`/`Google Maps`. A busca da Central foi movida para o topo, antes das ações rápidas; durante uma consulta, essas ações são ocultadas para deixar os resultados no primeiro plano.
 
 ### Infraestrutura de release
 
@@ -184,7 +184,7 @@ Rótulos visíveis em português foram revistos nas áreas principais, e os prom
 
 A alpha18 fecha uma lacuna de localização que o catálogo offline exato não conseguia resolver: textos interpolados eram avaliados antes de chegar a `tr`, portanto nunca correspondiam a uma chave estática. As chamadas dinâmicas simples restantes receberam terceiro argumento português explícito, com placeholders preservados e sem traduzir identificadores técnicos, campos JSON, nomes de provedores ou valores operacionais. Também foram corrigidos prompts de briefing/clima que ainda podiam sair em coreano/inglês em português, plural de durações e textos condicionais de encomendas/respostas.
 
-A busca da Central agora aparece antes das ações rápidas, coerente com a orientação exibida no topo. Auditoria lexical local após a mudança: nas chamadas simples auditáveis restantes, os únicos textos dinâmicos sem terceiro argumento são números puros; os únicos estáticos sem tradução exata são pontuação/nomes próprios/intencionalmente invariantes (`OK`, `.`, `, `, `KakaoMap`, `Google Maps`). Isso não promete tradução de erros retornados por provedores, comandos técnicos ou strings legadas fora do padrão auditado.
+A busca da Central agora aparece antes das ações rápidas, coerente com a orientação exibida no topo; quando há texto na consulta, as ações rápidas ficam ocultas para priorizar os resultados. Auditoria lexical local após a mudança: nas chamadas simples auditáveis restantes, os únicos textos dinâmicos sem terceiro argumento são números puros; os únicos estáticos sem tradução exata são pontuação/nomes próprios/intencionalmente invariantes (`OK`, `.`, `, `, `KakaoMap`, `Google Maps`). Isso não promete tradução de erros retornados por provedores, comandos técnicos ou strings legadas fora do padrão auditado.
 
 ## Execução Docker controlada alpha16
 

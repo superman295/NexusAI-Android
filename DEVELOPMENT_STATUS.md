@@ -2,10 +2,10 @@
 
 - Completada tradução portuguesa explícita dos textos dinâmicos simples detectados em chamadas legadas `tr(en, ko)`, preservando placeholders e mantendo campos técnicos/provedores sem tradução forçada.
 - Corrigidos prompts de briefing/clima, plural de durações e condicionais de encomendas/respostas em português; adicionada regressão `PortugueseDynamicTextTest`.
-- Busca da Central movida para antes das ações rápidas, alinhando interface e instrução visível.
+- Busca da Central movida para antes das ações rápidas; durante uma consulta, as ações rápidas ficam ocultas para priorizar resultados.
 - Auditoria lexical local: após a mudança, chamadas dinâmicas simples restantes sem terceiro argumento são apenas números puros; estáticos sem fallback são pontuação/nomes próprios invariantes.
-- Validação final completa será registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA18.md` após build/instalação.
-- Estado: alpha18 em validação local neste ambiente; não é a versão final completa da plataforma 6.0.
+- Validação final completa registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA18.md`: 1.614 testes/flavor, 0 falhas/erros, lint/build/assinatura/zipalign aprovados, atualização alpha17→alpha18 preservada no emulador e busca da Central validada visualmente.
+- Estado: alpha18 validada localmente neste ambiente; não é a versão final completa da plataforma 6.0.
 
 ## 2026-12-09 — NEXUS 6.0.0-alpha17 validation candidate
 
