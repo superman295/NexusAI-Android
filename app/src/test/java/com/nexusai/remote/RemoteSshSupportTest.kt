@@ -256,6 +256,30 @@ class RemoteSshSupportTest {
         }
     }
 
+    @Test fun workerStopCommandDoesNotClaimIgnoredTermWorkerStopped() {
+        val home = tmp.newFolder("worker-stop-ignoreterm-home")
+        val root = File(home, ".opua-worker").apply { mkdirs() }
+        val workerFile = File(root, "worker.py")
+        workerFile.writeText("trap '' TERM\nwhile :; do sleep 1; done\n")
+        val ignoringProcess = ProcessBuilder("/bin/sh", workerFile.absolutePath).start()
+        try {
+            val pid = processPid(ignoringProcess)
+            File(root, "worker.pid").writeText("$pid\n")
+            val stop = ProcessBuilder("/bin/sh", "-c", RemoteSshSupport.workerStopCommand()).apply {
+                environment()["HOME"] = home.absolutePath
+                redirectErrorStream(true)
+            }.start()
+            val output = stop.inputStream.readBytes().toString(Charsets.UTF_8)
+            assertTrue("workerStopCommand incorrectly succeeded: $output", stop.waitFor() != 0)
+            assertTrue(output.contains("worker did not exit after SIGTERM"))
+            assertTrue("pid file was removed even though the process survived", File(root, "worker.pid").exists())
+            assertTrue("TERM-ignoring process was unexpectedly killed", File("/proc/$pid/cmdline").readBytes().isNotEmpty())
+        } finally {
+            ignoringProcess.destroyForcibly()
+            ignoringProcess.waitFor(2, TimeUnit.SECONDS)
+        }
+    }
+
     @Test fun workerCancelCommandVerifiesLiveWorkerIdentity() {
         assumeTrue(pythonAvailable())
         val home = tmp.newFolder("worker-cancel-command-home")

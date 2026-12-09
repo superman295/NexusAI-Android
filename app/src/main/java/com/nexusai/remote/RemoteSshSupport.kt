@@ -108,7 +108,7 @@ object RemoteSshSupport {
         "if [ -z \"${'$'}wpid\" ] || ! kill -0 \"${'$'}wpid\" 2>/dev/null; then rm -f $WORKER_DIR/worker.pid; echo worker_not_running_stale_pid_removed; exit 0; fi; " +
         "if [ ! -r \"/proc/${'$'}wpid/cmdline\" ]; then echo 'ERROR: worker pid exists but its identity cannot be verified through /proc; not stopping it' >&2; exit 1; fi; " +
         "wcmd=\"${'$'}(tr '\\0' ' ' < \"/proc/${'$'}wpid/cmdline\" 2>/dev/null)\"; case \"${'$'}wcmd\" in " +
-        "*\"/.opua-worker/worker.py\"*) kill \"${'$'}wpid\" 2>/dev/null || true; sleep 2; if kill -0 \"${'$'}wpid\" 2>/dev/null && [ -s \"/proc/${'$'}wpid/cmdline\" ]; then echo 'ERROR: worker did not exit after SIGTERM; pid file preserved' >&2; exit 1; fi; rm -f $WORKER_DIR/worker.pid; echo worker_stopped;; " +
+        "*\"/.opua-worker/worker.py\"*) kill \"${'$'}wpid\" 2>/dev/null || true; sleep 2; after=\"${'$'}(tr '\\0' ' ' < \"/proc/${'$'}wpid/cmdline\" 2>/dev/null)\"; if kill -0 \"${'$'}wpid\" 2>/dev/null && [ -n \"${'$'}after\" ]; then echo 'ERROR: worker did not exit after SIGTERM; pid file preserved' >&2; exit 1; fi; rm -f $WORKER_DIR/worker.pid; echo worker_stopped;; " +
         "*) rm -f $WORKER_DIR/worker.pid; echo worker_not_running_stale_pid_removed;; esac"
 
     fun workerSubmitCommand(jobId: String, script: String): String {
