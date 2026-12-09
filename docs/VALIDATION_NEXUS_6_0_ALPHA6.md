@@ -1,6 +1,6 @@
 # Validação NEXUS 6.0.0-alpha6
 
-Data: 2026-12-09. Branch: `devin/1765261000-nexus-60-universal-agent`. Commit de código/documentação de release validado: `98753e2b0c5d769a9af48a3704f94ffc3b0fabe3`.
+Data: 2026-12-09. Branch: `devin/1765261000-nexus-60-universal-agent`. Commit de código/documentação de release validado: `c84f1bbbc11c64decab7c8ebaff3a059d432c8d5`.
 
 ## Validação executada neste ambiente
 
@@ -15,7 +15,7 @@ Data: 2026-12-09. Branch: `devin/1765261000-nexus-60-universal-agent`. Commit de
 | Assinatura release | certificado SHA-256 `a4a61ec5a3e000c8a1abc722cb34c3b904ba7e7fb43fc5c96dc48dc10c379a4a` nos dois APKs |
 | Alinhamento ZIP | `zipalign -c -p 4` aprovado nos dois APKs assinados |
 | Versão dos APKs | `applicationId=com.nexusai.android`, `versionCode=26`, `versionName=6.0.0-alpha6` |
-| Atualização in-place no emulador API 30 | 6.0.0-alpha5 (`versionCode=25`) → 6.0.0-alpha6 (`versionCode=26`), `firstInstallTime` preservado em `2026-12-03 01:46:26` e `lastUpdateTime` atualizado em `2026-12-09 09:17:49` |
+| Atualização in-place no emulador API 30 | 6.0.0-alpha5 (`versionCode=25`) → 6.0.0-alpha6 (`versionCode=26`), `firstInstallTime` preservado em `2026-12-03 01:46:26` e `lastUpdateTime` atualizado em `2026-12-09 09:34:34` |
 | Interface no emulador | app abriu sem crash fatal; processo ficou ativo e a tela inicial permaneceu em português |
 | Doctor no emulador | Central → verificação abriu NEXUS Doctor em português; botões de correção guiada apareceram para Termux, acessibilidade e bateria |
 | Correção guiada real no emulador | o botão **Abrir configurações de acessibilidade** abriu a tela oficial Android Accessibility, contendo “NEXUS AI / Off”; nenhuma permissão foi alterada automaticamente |
@@ -24,8 +24,8 @@ Data: 2026-12-09. Branch: `devin/1765261000-nexus-60-universal-agent`. Commit de
 
 | Arquivo | SHA-256 | Tamanho |
 |---|---|---:|
-| `NexusAI-6.0.0-alpha6.apk` | `845a45f730252be6afbb5b22a93ad865ca10a48d7195f928e3ff878f22e2c425` | 6.632.131 bytes |
-| `NexusAI-6.0.0-alpha6-full.apk` | `e28d5f2d6a8484fb28e3f9cfc175cec30c5a1e3894e4e5f377ce1c06e8386b4a` | 19.095.920 bytes |
+| `NexusAI-6.0.0-alpha6.apk` | `56bc373d3fbff66c96c13449089d101c38d847f4e05648a95dafc0779f81ec79` | 6.632.131 bytes |
+| `NexusAI-6.0.0-alpha6-full.apk` | `4cdd61f80ac5409207cfacd9fc6e23271b57b6aeb3d4480b22ff47748916f19e` | 19.095.920 bytes |
 
 ## Cobertura funcional adicional desta etapa
 
