@@ -2,6 +2,7 @@ package com.nexusai.runtime
 
 import com.nexusai.remote.RemoteServerStore
 import com.nexusai.security.SecretRedactor
+import java.util.UUID
 
 internal data class DockerContainerRow(val id: String, val name: String, val image: String, val status: String, val managedLabel: String = "") {
     val manageable: Boolean get() = DockerRuntime.CONTAINER_NAME.matches(name) && managedLabel == "true"
@@ -15,6 +16,8 @@ internal data class DockerRunSpec(
     val cpus: String = "",
     val network: String = "",
 )
+
+internal data class DockerContainerPath(val name: String, val path: String)
 
 internal object DockerCommandSupport {
     const val USAGE = "Use docker operations: status; images; ps; run <image> [mem=512m] [cpus=1] [network=none] -- <command>; start <nexus-name> <image> [mem=512m] [cpus=1] [network=none] -- <command>; logs <nexus-name>; stop <nexus-name>; remove <nexus-name> after it stops."
@@ -137,6 +140,34 @@ internal object DockerCommandSupport {
         return managedVerification(name) + "docker rm ${q(name)}"
     }
 
+    fun parseContainerUri(uri: String): DockerContainerPath {
+        require(uri.startsWith("container://")) { "container transfer target must use container://nexus-name/absolute/path" }
+        val rest = uri.removePrefix("container://")
+        val slash = rest.indexOf('/')
+        require(slash > 0) { "container transfer target must include an absolute container path" }
+        val name = rest.substring(0, slash)
+        validateName(name)
+        val path = rest.substring(slash)
+        validateContainerPath(path)
+        return DockerContainerPath(name, path)
+    }
+
+    private fun validateContainerPath(path: String) {
+        require(path.startsWith("/")) { "container path must be absolute" }
+        require(path.length <= 4096) { "container path is too long" }
+        require(path.none { it == '\u0000' || it == '\n' || it == '\r' }) { "container path cannot contain control characters" }
+    }
+
+    fun copyToContainerCommand(target: DockerContainerPath, stagePath: String): String =
+        managedVerification(target.name) +
+            "docker cp ${q(stagePath)} ${q(target.name + ":" + target.path)}; rc=${'$'}?; rm -rf -- ${q(stagePath)}; exit ${'$'}rc"
+
+    fun copyFromContainerCommand(target: DockerContainerPath, stagePath: String): String =
+        managedVerification(target.name) +
+            "docker cp ${q(target.name + ":" + target.path)} ${q(stagePath)}"
+
+    fun cleanupStageCommand(stagePath: String): String = "rm -rf -- ${q(stagePath)}"
+
     fun parseContainerRows(output: String, limit: Int = 60): List<DockerContainerRow> = output.lineSequence()
         .map { it.trimEnd() }
         .filter { it.isNotBlank() }
@@ -156,6 +187,7 @@ internal object DockerCommandSupport {
 class DockerRuntime(
     private val serverId: String,
     private val serverLabel: String,
+    private val sshTransfer: (suspend (localPath: String, remotePath: String, upload: Boolean, timeoutMs: Long) -> RuntimeExecutionResult)? = null,
     private val remoteExecute: suspend (command: String, timeoutMs: Long) -> RuntimeExecutionResult,
 ) : UniversalRuntime {
     private val id = "docker:$serverId"
@@ -167,11 +199,11 @@ class DockerRuntime(
         available = true,
         verified = false,
         canShell = false,
-        canTransferFiles = false,
+        canTransferFiles = sshTransfer != null,
         canCancel = true,
         canPersistAfterPhoneSleeps = true,
         resourceClass = "Docker containers on the configured remote Linux server, subject to that host's Docker daemon/resources",
-        limitations = "Docker availability is probed on demand with status. Controlled operations only: no arbitrary docker CLI flags, volumes, privileged containers or host networking. Long-running manageable containers must use nexus-* names. File transfer belongs to the underlying SSH runtime.",
+        limitations = "Docker availability is probed on demand with status. Controlled operations only: no arbitrary docker CLI flags, volumes, privileged containers or host networking. Long-running manageable containers must use nexus-* names. File transfer uses SCP staging through the underlying SSH runtime plus docker cp only for container://nexus-name/absolute/path targets; no host path mutation beyond a generated /tmp staging file.",
     )
 
     override suspend fun execute(request: RuntimeExecutionRequest): RuntimeExecutionResult {
@@ -198,14 +230,74 @@ class DockerRuntime(
 
     private fun error(command: String, message: String) = RuntimeExecutionResult(id, command, -1, "", message, "ssh-docker")
 
-    override suspend fun transfer(localPath: String, remotePath: String, upload: Boolean, timeoutMs: Long) = RuntimeExecutionResult(
-        id,
-        "container file transfer",
-        -1,
-        "",
-        "Docker file transfer is not simulated. Transfer files through the underlying SSH runtime first; docker cp/volume mutation is intentionally not exposed by this controlled surface.",
-        "ssh-docker",
-    )
+    override suspend fun transfer(localPath: String, remotePath: String, upload: Boolean, timeoutMs: Long): RuntimeExecutionResult {
+        val backend = sshTransfer ?: return RuntimeExecutionResult(
+            id, "container file transfer", -1, "",
+            "This Docker runtime has no SSH transfer backend; configure the underlying SSH runtime instead of simulating cloud storage.",
+            "ssh-docker",
+        )
+        val target = try {
+            DockerCommandSupport.parseContainerUri(remotePath)
+        } catch (e: IllegalArgumentException) {
+            return RuntimeExecutionResult(id, "container file transfer", -1, "", "${e.message}", "ssh-docker")
+        }
+        val stage = "/tmp/nexus-docker-transfer-" + UUID.randomUUID().toString().replace("-", "").take(20)
+        return if (upload) {
+            uploadThroughStage(localPath, target, stage, backend, timeoutMs)
+        } else {
+            downloadThroughStage(localPath, target, stage, backend, timeoutMs)
+        }
+    }
+
+    private suspend fun uploadThroughStage(
+        localPath: String,
+        target: DockerContainerPath,
+        stage: String,
+        backend: suspend (String, String, Boolean, Long) -> RuntimeExecutionResult,
+        timeoutMs: Long,
+    ): RuntimeExecutionResult {
+        val staged = backend(localPath, stage, true, timeoutMs)
+        if (!staged.success) {
+            return RuntimeExecutionResult(
+                id, "upload $localPath -> container://${target.name}${target.path}", staged.exitCode, staged.stdout,
+                "SCP staging to the trusted SSH host failed before docker cp: ${staged.stderr.ifBlank { "unknown scp error" }}",
+                "termux-scp+ssh-docker",
+            )
+        }
+        val copied = remoteExecute(DockerCommandSupport.copyToContainerCommand(target, stage), timeoutMs)
+        return RuntimeExecutionResult(
+            id, "upload $localPath -> container://${target.name}${target.path}", copied.exitCode,
+            combineOutput(staged.stdout, copied.stdout), combineOutput(staged.stderr, copied.stderr), "termux-scp+ssh-docker",
+        )
+    }
+
+    private suspend fun downloadThroughStage(
+        localPath: String,
+        target: DockerContainerPath,
+        stage: String,
+        backend: suspend (String, String, Boolean, Long) -> RuntimeExecutionResult,
+        timeoutMs: Long,
+    ): RuntimeExecutionResult {
+        val copied = remoteExecute(DockerCommandSupport.copyFromContainerCommand(target, stage), timeoutMs)
+        if (!copied.success) {
+            val cleanup = runCatching { remoteExecute(DockerCommandSupport.cleanupStageCommand(stage), 10_000) }.getOrNull()
+            val cleanupNote = if (cleanup?.success == false) "\nRemote staging cleanup also failed: ${cleanup.stderr.ifBlank { "unknown cleanup error" }}" else ""
+            return RuntimeExecutionResult(
+                id, "download container://${target.name}${target.path} -> $localPath", copied.exitCode, copied.stdout,
+                copied.stderr + cleanupNote, "ssh-docker",
+            )
+        }
+        val downloaded = backend(stage, localPath, false, timeoutMs)
+        val cleanup = runCatching { remoteExecute(DockerCommandSupport.cleanupStageCommand(stage), 10_000) }.getOrNull()
+        val cleanupNote = if (cleanup?.success == false) "\nRemote staging cleanup failed after transfer: ${cleanup.stderr.ifBlank { "unknown cleanup error" }}" else ""
+        return RuntimeExecutionResult(
+            id, "download container://${target.name}${target.path} -> $localPath", downloaded.exitCode,
+            combineOutput(copied.stdout, downloaded.stdout), combineOutput(copied.stderr, downloaded.stderr) + cleanupNote,
+            "ssh-docker+termux-scp",
+        )
+    }
+
+    private fun combineOutput(first: String, second: String): String = listOf(first, second).filter { it.isNotBlank() }.joinToString("\n")
 
     override suspend fun listProcesses(): String {
         val result = execute(RuntimeExecutionRequest("ps", timeoutMs = 25_000))

@@ -393,6 +393,9 @@ object AppGraph {
                         com.nexusai.runtime.DockerRuntime(
                             serverId = profile.id,
                             serverLabel = "${profile.name} (${profile.username}@${profile.host})",
+                            sshTransfer = { localPath, remotePath, upload, timeoutMs ->
+                                ssh.transfer(localPath, remotePath, upload, timeoutMs)
+                            },
                         ) { command, timeoutMs ->
                             ssh.execute(com.nexusai.runtime.RuntimeExecutionRequest(command, timeoutMs = timeoutMs))
                         }

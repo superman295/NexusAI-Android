@@ -7,21 +7,38 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DockerRuntimeTest {
-    private fun runtime(calls: MutableList<String>, exitCode: Int = 0, stdout: String = "", stderr: String = "") = DockerRuntime(
-        serverId = "srv1",
-        serverLabel = "SSH test",
-    ) { command, _ ->
-        calls += command
-        RuntimeExecutionResult("ssh:srv1", command, exitCode, stdout, stderr, "test")
+    private fun runtime(
+        calls: MutableList<String>,
+        exitCode: Int = 0,
+        stdout: String = "",
+        stderr: String = "",
+        transferCalls: MutableList<String>? = null,
+        transferExitCode: Int = 0,
+    ): DockerRuntime {
+        val backend: (suspend (String, String, Boolean, Long) -> RuntimeExecutionResult)? = transferCalls?.let { events ->
+            { local, remote, upload, _ ->
+                events += (if (upload) "upload" else "download") + ":" + local + "->" + remote
+                RuntimeExecutionResult("ssh:srv1", "scp", transferExitCode, "scp-ok", if (transferExitCode == 0) "" else "scp failed", "test-scp")
+            }
+        }
+        return DockerRuntime(
+            serverId = "srv1",
+            serverLabel = "SSH test",
+            sshTransfer = backend,
+            remoteExecute = { command, _ ->
+                calls += command
+                RuntimeExecutionResult("ssh:srv1", command, exitCode, stdout, stderr, "test")
+            },
+        )
     }
 
     @Test
     fun capabilitiesAreHonestAboutControlledContainerSurface() = runTest {
-        val caps = runtime(mutableListOf()).capabilities()
+        val caps = runtime(mutableListOf(), transferCalls = mutableListOf()).capabilities()
         assertEquals("docker:srv1", caps.id)
         assertEquals(RuntimeType.CONTAINER, caps.type)
         assertFalse(caps.canShell)
-        assertFalse(caps.canTransferFiles)
+        assertTrue(caps.canTransferFiles)
         assertTrue(caps.canCancel)
         assertTrue(caps.limitations.contains("no arbitrary docker CLI flags"))
     }
@@ -118,5 +135,57 @@ class DockerRuntimeTest {
         assertTrue(calls[0].contains("command -v docker"))
         assertTrue(rt.execute(RuntimeExecutionRequest("images")).success)
         assertTrue(calls[1].contains("docker images"))
+    }
+
+    @Test
+    fun uploadToContainerUsesScpStagingThenVerifiedDockerCpAndCleanup() = runTest {
+        val remoteCalls = mutableListOf<String>()
+        val transfers = mutableListOf<String>()
+        val result = runtime(remoteCalls, transferCalls = transfers).transfer(
+            "/phone/file.txt", "container://nexus-job/tmp/file.txt", upload = true, timeoutMs = 10_000,
+        )
+        assertTrue(result.success)
+        assertEquals(1, transfers.size)
+        assertTrue(transfers.single().startsWith("upload:/phone/file.txt->/tmp/nexus-docker-transfer-"))
+        val stage = transfers.single().substringAfter("->")
+        val remote = remoteCalls.single()
+        assertTrue(remote.startsWith("managed=$(docker inspect -f"))
+        assertTrue(remote.contains("docker cp '$stage' 'nexus-job:/tmp/file.txt'"))
+        assertTrue(remote.contains("rm -rf -- '$stage'"))
+    }
+
+    @Test
+    fun downloadFromContainerUsesVerifiedDockerCpThenScpAndRemoteCleanup() = runTest {
+        val remoteCalls = mutableListOf<String>()
+        val transfers = mutableListOf<String>()
+        val result = runtime(remoteCalls, transferCalls = transfers).transfer(
+            "/phone/download.txt", "container://nexus-job/tmp/output.txt", upload = false, timeoutMs = 10_000,
+        )
+        assertTrue(result.success)
+        assertEquals(2, remoteCalls.size)
+        assertTrue(remoteCalls[0].contains("docker cp 'nexus-job:/tmp/output.txt' '/tmp/nexus-docker-transfer-"))
+        assertTrue(transfers.single().startsWith("download:/tmp/nexus-docker-transfer-"))
+        assertTrue(transfers.single().endsWith("->/phone/download.txt"))
+        assertTrue(remoteCalls[1].startsWith("rm -rf -- '/tmp/nexus-docker-transfer-"))
+    }
+
+    @Test
+    fun failedScpStagingDoesNotTouchDockerAndInvalidUriDoesNotTouchEitherBackend() = runTest {
+        val remoteCalls = mutableListOf<String>()
+        val transfers = mutableListOf<String>()
+        val failing = runtime(remoteCalls, transferCalls = transfers, transferExitCode = 1)
+        val result = failing.transfer("/phone/file.txt", "container://nexus-job/tmp/file.txt", upload = true, timeoutMs = 10_000)
+        assertFalse(result.success)
+        assertTrue(result.stderr.contains("SCP staging"))
+        assertTrue(remoteCalls.isEmpty())
+
+        transfers.clear()
+        val invalid = runtime(remoteCalls, transferCalls = transfers).transfer(
+            "/phone/file.txt", "/tmp/not-a-container-target", upload = true, timeoutMs = 10_000,
+        )
+        assertFalse(invalid.success)
+        assertTrue(invalid.stderr.contains("container://"))
+        assertTrue(remoteCalls.isEmpty())
+        assertTrue(transfers.isEmpty())
     }
 }
