@@ -1,6 +1,6 @@
 # Validação NEXUS 6.0.0-alpha10
 
-Data: 2026-12-09. Branch: `devin/1765261000-nexus-60-universal-agent`. Commit de código validado: `c081692c9dbb26711260e4d3aff03f08dfe4f76f`.
+Data: 2026-12-09. Branch: `devin/1765261000-nexus-60-universal-agent`. Commit de código validado: `7f9c910c44defd5ff288d42841296e29889d27dc`.
 
 ## Validação executada neste ambiente
 
@@ -15,7 +15,7 @@ Data: 2026-12-09. Branch: `devin/1765261000-nexus-60-universal-agent`. Commit de
 | Assinatura release | certificado SHA-256 `a4a61ec5a3e000c8a1abc722cb34c3b904ba7e7fb43fc5c96dc48dc10c379a4a` nos dois APKs |
 | Alinhamento ZIP | `zipalign -c -p 4` aprovado nos dois APKs assinados |
 | Versão dos APKs | `applicationId=com.nexusai.android`, `versionCode=30`, `versionName=6.0.0-alpha10` |
-| Atualização in-place no emulador API 30 | 6.0.0-alpha9 (`versionCode=29`) → 6.0.0-alpha10 (`versionCode=30`), `firstInstallTime` preservado em `2026-12-03 01:46:26` e `lastUpdateTime` atualizado em `2026-12-09 14:38:56` |
+| Atualização in-place no emulador API 30 | 6.0.0-alpha9 (`versionCode=29`) → 6.0.0-alpha10 (`versionCode=30`), `firstInstallTime` preservado em `2026-12-03 01:46:26` e `lastUpdateTime` atualizado em `2026-12-09 14:53:00` |
 | Interface no emulador | app abriu sem crash fatal; processo `com.nexusai.android` permaneceu ativo após o lançamento |
 | Sintaxe/semântica local do comando de cancelamento | `SIGTERM` seguido de verificação `kill -0` validado em shell local contra processo `sleep` real |
 
@@ -25,20 +25,20 @@ Observação de reprodução: os flavors release foram montados sequencialmente 
 
 | Arquivo | SHA-256 | Tamanho |
 |---|---|---:|
-| `NexusAI-6.0.0-alpha10.apk` | `0a6b4d73cd94649b5a741286ac7fef0d82b02e70e7bd152dd4a8d16b300e1898` | 6.648.511 bytes |
-| `NexusAI-6.0.0-alpha10-full.apk` | `fb5b091e67c2329d0e14712e78eaccbe38de9275083e30332afb737493944bfb` | 19.095.912 bytes |
+| `NexusAI-6.0.0-alpha10.apk` | `03f658a50be1ff3864af4fd96a7a130c51397c07ebfa2b899384478aac62359d` | 6.648.511 bytes |
+| `NexusAI-6.0.0-alpha10-full.apk` | `390b9956f2e1be08511dd224395511e28cddeb5dd9282b538aff52d574687230` | 19.095.912 bytes |
 
 ## Cobertura funcional adicional desta etapa
 
 - `runtime_processes` em runtime SSH agora executa uma sonda real de `ps` no servidor remoto, limitada a processos pertencentes ao usuário SSH autenticado e a uma amostra limitada de saída.
 - Processos remotos são identificados explicitamente como `remote:<pid>`, evitando confusão com identificadores locais da ponte Termux; processos locais `ssh`/`scp` continuam listados separadamente e filtrados por host+porta do runtime.
 - A sonda remota usa `mktemp`/`trap` e verificação explícita do status de `ps`; falha de autenticação, rede ou comando remoto é reportada como erro, em vez de parecer uma lista vazia. Quando o `ps` detalhado não é compatível, o fallback varre `/proc` e compara o uid numérico do usuário SSH, evitando truncamento de nomes longos em BusyBox; saídas não reconhecidas são reportadas sem inventar processos.
-- Comandos de processos passam por redaction ciente de argumentos: valores separados após opções sensíveis como `--token`/`--password` e credenciais Bearer separadas por espaços são ocultados antes de chegarem ao modelo, além das formas inline já protegidas.
+- Comandos de processos passam por redaction ciente de argumentos: valores separados após opções sensíveis como `--token`/`--password` e credenciais Bearer separadas por espaços ou passadas como valor de opção sensível são ocultados antes de chegarem ao modelo, além das formas inline já protegidas.
 - `runtime_cancel` aceita cancelamento remoto somente com identificador explícito válido `remote:<pid>`; antes do sinal, o comando verifica por `/proc`/`stat` que o PID pertence ao uid SSH autenticado e falha fechado se o dono não puder ser comprovado. Depois envia `SIGTERM` pelo SSH e verifica se o PID ainda existe, sem fingir encerramento garantido.
 - IDs inválidos (`remote:abc`, `remote:1`, números sem prefixo e IDs locais inexistentes) são rejeitados antes de qualquer execução remota.
 - `runtime_logs` para processos remotos destacados informa claramente que stdout/stderr não são recuperáveis retroativamente por `ps`; a orientação real é usar resultados do worker SSH ou redirecionar logs para arquivo no momento do lançamento.
 - Confirmação de cancelamento agora avisa sobre SIGTERM, possível reuso de PID e ausência de garantia de encerramento de processos filhos.
-- `UniversalRuntimeCenterTest` cobre parsing realista procps/fallback `/proc`, comando limitado de sonda, validação de PID, verificação de dono antes de `kill`, integração do runtime com transporte SSH simulado, redaction de argumento separado e ausência de execução para ID inválido.
+- `UniversalRuntimeCenterTest` cobre parsing realista procps/fallback `/proc`, comando limitado de sonda com `printf` portável, validação de PID, verificação de dono antes de `kill`, integração do runtime com transporte SSH simulado, redaction de argumento separado/Bearer e ausência de execução para ID inválido.
 - `SecurityTest` cobre redaction de valores sensíveis passados como argumentos separados em linhas de comando.
 - `UniversalToolCatalogTest` cobre risco/timeout/dependências das ferramentas de processo remoto.
 
