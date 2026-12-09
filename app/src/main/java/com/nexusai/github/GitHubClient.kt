@@ -537,9 +537,10 @@ class GitHubClient(
         }
     }
 
-    suspend fun triggerWorkflow(owner: String, repo: String, workflowFile: String, ref: String = "main"): String {
+    suspend fun triggerWorkflow(owner: String, repo: String, workflowFile: String, ref: String = "main", inputs: JsonObject? = null): String {
         val payload = buildJsonObject {
             put("ref", JsonPrimitive(ref))
+            inputs?.let { put("inputs", it) }
         }
         request("POST", "/repos/$owner/$repo/actions/workflows/$workflowFile/dispatches", payload)
         return "Triggered workflow '$workflowFile' on $owner/$repo@$ref"

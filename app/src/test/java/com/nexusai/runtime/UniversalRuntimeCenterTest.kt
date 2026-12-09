@@ -46,11 +46,15 @@ class UniversalRuntimeCenterTest {
     @Test
     fun explicitGitHubActionsRuntimeUsesOfficialWorkflowOperations() = runTest {
         val server = MockWebServer()
+        var dispatchBody = ""
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse = when {
                 request.path?.startsWith("/repos/o/r/actions/workflows") == true && request.method == "GET" ->
                     MockResponse().setBody("""{"workflows":[{"id":1,"name":"CI","path":".github/workflows/ci.yml","state":"active","html_url":"https://example.test/ci"}]}""")
-                request.path == "/repos/o/r/actions/workflows/ci.yml/dispatches" && request.method == "POST" -> MockResponse().setResponseCode(204)
+                request.path == "/repos/o/r/actions/workflows/ci.yml/dispatches" && request.method == "POST" -> {
+                    dispatchBody = request.body.readUtf8()
+                    MockResponse().setResponseCode(204)
+                }
                 request.path == "/repos/o/r/actions/runs/44/cancel" && request.method == "POST" -> MockResponse().setResponseCode(202)
                 else -> MockResponse().setResponseCode(404)
             }
@@ -66,9 +70,10 @@ class UniversalRuntimeCenterTest {
             val listed = runtime.execute(RuntimeExecutionRequest("workflows o/r"))
             assertTrue(listed.success)
             assertTrue(listed.stdout.contains("ci.yml"))
-            val triggered = runtime.execute(RuntimeExecutionRequest("trigger o/r ci.yml dev"))
+            val triggered = runtime.execute(RuntimeExecutionRequest("trigger o/r ci.yml dev {\"platform\":\"android\"}"))
             assertTrue(triggered.success)
             assertTrue(triggered.stdout.contains("ci.yml"))
+            assertTrue(dispatchBody.contains("\"platform\":\"android\""))
             val cancelled = runtime.execute(RuntimeExecutionRequest("cancel o/r 44"))
             assertTrue(cancelled.success)
             assertTrue(cancelled.stdout.contains("44"))
@@ -85,6 +90,8 @@ class UniversalRuntimeCenterTest {
         assertEquals("owner/repo", parsed.repo)
         assertEquals("ci.yml", parsed.argument)
         assertEquals("release", parsed.ref)
+        val withInputs = parseGitHubActionsCommand("trigger owner/repo ci.yml release {\"platform\":\"android\"}")!!
+        assertEquals("{\"platform\":\"android\"}", withInputs.inputsJson)
     }
 
     @Test

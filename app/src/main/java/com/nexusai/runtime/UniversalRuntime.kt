@@ -6,6 +6,8 @@ import com.nexusai.remote.RemoteSshSupport
 import com.nexusai.termux.TermuxCommandBridge
 import com.nexusai.termux.TermuxCommandRequest
 import com.nexusai.github.GitHubClient
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 
 enum class RuntimeType { ANDROID_LOCAL, TERMUX_LOCAL, SSH_REMOTE, GITHUB_ACTIONS, CUSTOM_REMOTE }
 
@@ -155,7 +157,7 @@ class SshRuntime(private val profile: RemoteServerProfile, private val termux: T
 }
 
 
-internal data class GitHubActionsCommand(val operation: String, val repo: String, val argument: String = "", val ref: String = "main", val limit: Int = 10)
+internal data class GitHubActionsCommand(val operation: String, val repo: String, val argument: String = "", val ref: String = "main", val limit: Int = 10, val inputsJson: String = "")
 
 internal fun parseGitHubActionsCommand(command: String): GitHubActionsCommand? {
     val t = command.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
@@ -170,6 +172,7 @@ internal fun parseGitHubActionsCommand(command: String): GitHubActionsCommand? {
             argument = t.getOrNull(2).orEmpty(),
             ref = t.getOrNull(3) ?: "main",
             limit = t.getOrNull(2)?.toIntOrNull() ?: 10,
+            inputsJson = if (op == "trigger") t.drop(4).joinToString(" ") else "",
         )
         else -> null
     }
@@ -193,13 +196,13 @@ class GitHubActionsRuntime(
             canCancel = token,
             canPersistAfterPhoneSleeps = true,
             resourceClass = "GitHub-hosted or self-hosted CI runners selected by the repository workflow",
-            limitations = "Official workflow API only; no arbitrary shell or file transfer. Commands use: workflows|runs|trigger|jobs|logs|artifacts|cancel owner/repo ...",
+            limitations = "Official workflow API only; no arbitrary shell or file transfer. Commands use: workflows|runs|trigger|jobs|logs|artifacts|cancel owner/repo ...; trigger accepts optional compact/quoted inputs-json after ref",
         )
     }
 
     override suspend fun execute(request: RuntimeExecutionRequest): RuntimeExecutionResult {
         val parsed = parseGitHubActionsCommand(request.command)
-            ?: return RuntimeExecutionResult("github-actions", request.command, -1, "", "Use one of: workflows owner/repo; runs owner/repo [limit]; trigger owner/repo workflow.yml [ref]; jobs owner/repo runId; logs owner/repo jobId; artifacts owner/repo runId; cancel owner/repo runId.", "github-actions-api")
+            ?: return RuntimeExecutionResult("github-actions", request.command, -1, "", "Use one of: workflows owner/repo; runs owner/repo [limit]; trigger owner/repo workflow.yml [ref] [inputs-json]; jobs owner/repo runId; logs owner/repo jobId; artifacts owner/repo runId; cancel owner/repo runId.", "github-actions-api")
         val (owner, repo) = parsed.repo.split('/', limit = 2)
         return try {
             val output = when (parsed.operation) {
@@ -207,7 +210,13 @@ class GitHubActionsRuntime(
                 "runs" -> client.listWorkflowRuns(owner, repo, parsed.limit).joinToString("\n") { "run=${it.id} ${it.name} [${it.status}/${it.conclusion ?: "-"}] branch=${it.branch} ${it.htmlUrl}" }.ifBlank { "No workflow runs found." }
                 "trigger" -> {
                     val workflow = parsed.argument.ifBlank { return RuntimeExecutionResult("github-actions", request.command, -1, "", "workflow file is required", "github-actions-api") }
-                    client.triggerWorkflow(owner, repo, workflow, parsed.ref)
+                    val inputs = if (parsed.inputsJson.isBlank()) {
+                        null
+                    } else {
+                        runCatching { Json.parseToJsonElement(parsed.inputsJson) as? JsonObject }.getOrNull()
+                            ?: return RuntimeExecutionResult("github-actions", request.command, -1, "", "inputs-json must be a JSON object", "github-actions-api")
+                    }
+                    client.triggerWorkflow(owner, repo, workflow, parsed.ref, inputs)
                 }
                 "jobs" -> {
                     val runId = parsed.argument.toLongOrNull() ?: return RuntimeExecutionResult("github-actions", request.command, -1, "", "numeric run id is required", "github-actions-api")

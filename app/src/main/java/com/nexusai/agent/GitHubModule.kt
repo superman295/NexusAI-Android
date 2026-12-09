@@ -3,6 +3,7 @@ package com.nexusai.agent
 import com.nexusai.github.GitHubClient
 import com.nexusai.model.ToolSpec
 import com.nexusai.risk.RiskCategory
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -190,8 +191,16 @@ internal class GitHubModule(
                     val repo = args.requireStr("repo")
                     val workflow = args.requireStr("workflow_file")
                     val ref = args.str("ref") ?: "main"
-                    val summary = "Run GitHub Actions workflow\nrepo: $owner/$repo\nworkflow: $workflow\nref: $ref"
-                    if (!gate.confirm(RiskCategory.CHANGE, summary)) declined() else ok(client.triggerWorkflow(owner, repo, workflow, ref))
+                    val inputsJson = args.str("inputs_json").orEmpty()
+                    val inputs = if (inputsJson.isBlank()) {
+                        null
+                    } else {
+                        Json.parseToJsonElement(inputsJson) as? JsonObject
+                            ?: return fail("inputs_json must be a JSON object")
+                    }
+                    val inputNote = if (inputsJson.isBlank()) "" else "\ninputs: $inputsJson"
+                    val summary = "Run GitHub Actions workflow\nrepo: $owner/$repo\nworkflow: $workflow\nref: $ref$inputNote"
+                    if (!gate.confirm(RiskCategory.CHANGE, summary)) declined() else ok(client.triggerWorkflow(owner, repo, workflow, ref, inputs))
                 }
                 "github_actions_logs" -> {
                     val owner = args.requireStr("owner")
@@ -409,6 +418,7 @@ internal class GitHubModule(
                     "repo" to str("Repo name."),
                     "workflow_file" to str("Workflow filename, e.g. ci.yml."),
                     "ref" to str("Branch/tag to build (default main)."),
+                    "inputs_json" to str("Optional JSON object of workflow_dispatch inputs, for example {\"platform\":\"android\"}."),
                     required = listOf("owner", "repo", "workflow_file"),
                 ),
             ),
