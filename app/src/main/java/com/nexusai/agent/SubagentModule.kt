@@ -196,9 +196,9 @@ internal class SubagentModule(
                             ownerToken = ownerToken,
                             operation = if (name == WRITE_FILE) "write" else "edit",
                             path = canonical,
-                            content = args.str("content").orEmpty(),
-                            oldText = args.str("oldText").orEmpty(),
-                            newText = args.str("newText").orEmpty(),
+                            content = if (name == WRITE_FILE) args.requireStr("content") else "",
+                            oldText = if (name == EDIT_FILE) args.requireStr("oldText") else "",
+                            newText = if (name == EDIT_FILE) args.requireStr("newText") else "",
                         ),
                     )
                 }

@@ -156,6 +156,45 @@ class SubagentModuleWriteTest {
     }
 
     @Test
+    fun missingRequiredWriteArgumentsRejectWithoutChangingApprovedFile() = runTest {
+        val root = tmp.newFolder("missing-args-project")
+        val target = File(root, "approved.txt").apply { writeText("original") }
+        val client = object : ModelClient {
+            var calls = 0
+            override suspend fun next(instructions: String, input: List<InputItem>, tools: List<ToolSpec>, onTextDelta: (String) -> Unit): ModelTurn {
+                calls++
+                if (calls == 1) {
+                    val args = buildJsonObject { put("path", target.absolutePath) }.toString()
+                    return ModelTurn(null, listOf(InputItem.FunctionCall("c1", SubagentModule.WRITE_FILE, args)), Usage(1, 1))
+                }
+                if (calls == 2) {
+                    assertTrue(input.filterIsInstance<InputItem.FunctionOutput>().single().output.contains("content required"))
+                    val args = buildJsonObject {
+                        put("path", target.absolutePath)
+                        put("oldText", "original")
+                    }.toString()
+                    return ModelTurn(null, listOf(InputItem.FunctionCall("c2", SubagentModule.EDIT_FILE, args)), Usage(1, 1))
+                }
+                assertTrue(input.filterIsInstance<InputItem.FunctionOutput>().last().output.contains("newText required"))
+                return ModelTurn("done", emptyList(), Usage(1, 1))
+            }
+        }
+        val center = SubagentCenter(backgroundScope)
+        val module = SubagentModule(center, client, FakeUserGate(), writeExecutor = writeExecutor(root))
+        val start = module.run(SubagentModule.START, buildJsonObject {
+            put("role", "executor")
+            put("task", "write")
+            put("write_paths", target.absolutePath)
+        }, context)
+        assertFalse(start.output.startsWith("ERROR"))
+        repeat(100) {
+            if (center.list().firstOrNull()?.result?.contains("done") == true) return@repeat
+            delay(5)
+        }
+        assertEquals("original", target.readText())
+    }
+
+    @Test
     fun writeScopeUsesStrictApprovalGateEvenWhenNormalGateAutoApproves() = runTest {
         val root = tmp.newFolder("strict-gate-project")
         val target = File(root, "approved.txt")
