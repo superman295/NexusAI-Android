@@ -60,6 +60,21 @@ class AdvancedFileToolsTest {
     }
 
     @Test
+    fun exactEditsRejectMalformedUtf8WithoutCorruptingBytes() {
+        val root = temp.newFolder("legacy_encoding_workspace")
+        val tools = AdvancedFileTools(root)
+        val target = File(root, "legacy.txt")
+        val originalBytes = byteArrayOf(0x61, 0xC3.toByte(), 0x28, 0x09, 0x62)
+        target.writeBytes(originalBytes)
+
+        val error = assertThrows(FileToolException::class.java) {
+            tools.editFile("legacy.txt", "\t", "    ")
+        }
+        assertTrue(error.message!!.contains("not valid UTF-8"))
+        assertArrayEquals(originalBytes, target.readBytes())
+    }
+
+    @Test
     fun multiEditRejectsExcessiveExpansionBeforeAllocatingResult() {
         val root = temp.newFolder("expansion_workspace")
         val tools = AdvancedFileTools(root)

@@ -7,6 +7,8 @@ import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.time.Instant
@@ -547,12 +549,19 @@ class AdvancedFileTools(
     }
 
 
-    /** Reads a text file only when it is small enough for exact in-memory edits; large files must use paged reads. */
+    /** Reads a text file only when it is small enough for exact in-memory edits; malformed UTF-8 is rejected instead of rewritten lossy. */
     private fun readBoundedText(f: File): String {
         if (f.length() > MAX_EDIT_FILE_BYTES) {
             throw FileToolException("file is too large for exact in-memory editing (${f.length()} bytes); use paged reads and smaller targeted operations")
         }
-        return f.readText(StandardCharsets.UTF_8)
+        val decoder = StandardCharsets.UTF_8.newDecoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT)
+        return try {
+            decoder.decode(ByteBuffer.wrap(f.readBytes())).toString()
+        } catch (e: Exception) {
+            throw FileToolException("file is not valid UTF-8 for exact in-memory editing: ${display(f)}; convert it explicitly before editing")
+        }
     }
 
     private fun insideRoots(f: File): Boolean {
