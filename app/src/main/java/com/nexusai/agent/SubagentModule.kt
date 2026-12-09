@@ -52,7 +52,7 @@ internal class SubagentModule(
                 "auditor_model" to str("Optional configured provider mode for auditor."),
                 "executor_write_paths" to str("Optional comma-separated exact files the executor may write. Maximum 8 files; never directories or broad roots. User confirmation is required."),
                 "pipeline" to prop("boolean", "Run planner→executor→auditor with structured dependency reports; default true. false starts independent parallel agents."),
-                "team_token_budget" to prop("integer", "Optional maximum combined provider-reported input+output tokens for the whole team. When reached, remaining members are cancelled. Providers that omit usage cannot be capped accurately."),
+                "team_token_budget" to prop("integer", "Optional maximum combined provider-reported input+output tokens for the whole team. When reached, new turns stop and remaining members are cancelled best-effort; in-flight provider calls may already have consumed tokens. Providers that omit usage cannot be capped accurately."),
                 required = listOf("objective"),
             ),
         ),
@@ -127,7 +127,9 @@ internal class SubagentModule(
         if (!includeExecutor && executorPaths.isNotBlank()) return fail("executor_write_paths requires include_executor=true")
         val executorScope = writeScope(executorPaths, if (includeExecutor) "executor" else "")
         val pipeline = args.bool("pipeline") ?: true
-        val teamTokenBudget = args["team_token_budget"]?.jsonPrimitive?.intOrNull ?: 0
+        val teamTokenBudget = if (args.containsKey("team_token_budget")) {
+            args["team_token_budget"]?.jsonPrimitive?.intOrNull ?: return fail("team_token_budget must be an integer between 0 and 1000000")
+        } else 0
         if (teamTokenBudget < 0 || teamTokenBudget > 1_000_000) return fail("team_token_budget must be between 0 and 1000000")
         val assignments = com.nexusai.app.SubagentOrchestrator.assignments(objective, includeExecutor, executorScope.isNotEmpty(), pipeline)
         val ownerToken = subagentOwner(context)
