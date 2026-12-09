@@ -1,3 +1,12 @@
+## 2026-12-09 — NEXUS 6.0.0-alpha2 validation candidate
+
+- Implementado runtime GitHub Actions oficial com workflows/runs/trigger/jobs/logs/artifacts/cancelamento.
+- Implementada superfície NEXUS Code integrada de projeto com indexação, patch confinado, diff completo, terminal, evidência de verificação e invalidação após alterações.
+- Implementados locks semânticos persistentes/automáticos contra escritas concorrentes, incluindo caminhos relativos e preservação de leases explícitas.
+- Reestruturada navegação da Central e ampliada tradução pt-BR; limitações honestas permanecem para mensagens técnicas dinâmicas.
+- Endurecidos achados de revisão: confirmação DELETE para shell destrutivo, bloqueio por grupos de recursos desativados, redaction de histórico e exportação única de conversas.
+- Estado: candidato alpha2 em validação final; credenciais reais de provedores/GitHub/Termux físico ainda exigem validação no aparelho.
+
 ## 2026-12-09 — NEXUS 6.0.0-alpha1 Universal Agent Platform foundation
 
 - Implementado núcleo de continuidade independente de provedor com hierarquia/dependências/retry, handoff estrutural e troca dinâmica de modelo durante tarefa ativa.

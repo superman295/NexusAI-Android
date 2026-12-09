@@ -1,3 +1,13 @@
+## [6.0.0-alpha2] - 2026-12-09
+
+### Universal Agent Platform alpha 2
+- Runtime oficial GitHub Actions orientado a workflows, runs, jobs, logs, artifacts e cancelamento, sem simular shell arbitrário.
+- Superfície NEXUS Code integrada com abertura/indexação de projeto, patch confinado, diff Git preparado/não preparado, terminal de projeto, evidência real de build/test e invalidação de verificação após patch.
+- Locks semânticos persistentes de arquivos com proteção automática de escrita, leases explícitas, prevenção de conflitos hierárquicos e normalização correta de caminhos relativos.
+- Central reorganizada por objetivo: Começar/diagnosticar, Conexões, Agentes/voz, Projetos/arquivos, Terminal/execução, Automação, Ferramentas/criação e Memória/segurança.
+- Interface e fluxos principais substancialmente traduzidos para português brasileiro; mensagens técnicas dinâmicas de provedores/comandos ainda podem permanecer em inglês.
+- Endurecimento de segurança: comandos destrutivos de projeto sempre exigem confirmação DELETE, histórico redigido, runtime respeita grupos de recursos desativados e exportação de conversas executa uma única vez.
+
 ## [5.8.0] - 2026-12-08
 
 ### Intelligence & Automation Evolution

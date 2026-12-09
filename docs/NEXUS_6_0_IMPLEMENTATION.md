@@ -51,7 +51,7 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - Android não é fingido como shell; ele reporta `canShell=false`.
 - Termux executa via ponte real. SSH executa via OpenSSH no Termux e SCP para transferência.
 - Seleção automática: trabalho normal prefere Termux; trabalho pesado/longo ou `preferRemote` prefere SSH configurado. GitHub Actions agora também aparece como runtime oficial para listar workflows/runs, disparar workflow_dispatch, consultar jobs/logs/artifacts e solicitar cancelamento de run; ele não é tratado como shell arbitrário nem escolhido automaticamente para comandos genéricos.
-- Ferramentas `runtime_list`, `runtime_exec` e `runtime_transfer` exigem confirmação para execução/transferência.
+- Ferramentas `runtime_list`, `runtime_exec` e `runtime_transfer` exigem confirmação para execução/transferência; comandos destrutivos usam categoria DELETE sempre confirmada e runtimes GitHub/Termux/SSH respeitam os grupos de recursos desativados no painel do chat.
 - A aba Termux mostra capacidades/limitações dos runtimes reais.
 
 ### Multiagentes supervisionados
@@ -72,8 +72,9 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 
 - Nova superfície `nexus_code_*` consolida abertura/análise de projeto, indexação seletiva, status, diff Git real, patches com backup, terminal do projeto, verificação build/test e gate de conclusão.
 - A superfície orquestra os sistemas reais existentes (`ProjectWorkspaceStore`, `AdvancedFileTools`, `CodeIndexStore`, Termux e `CodingSessionEngine`) em vez de simular uma IDE separada.
-- `nexus_code_verify` registra exit code/saída no loop guard; `nexus_code_finish` falha quando etapas ou evidências de verificação ainda não existem.
-- Patches ficam confinados ao projeto gerenciado, exigem confirmação e são registrados no histórico de modificações.
+- `nexus_code_verify` registra exit code/saída no loop guard; `nexus_code_finish` falha quando etapas ou evidências de verificação ainda não existem. Um patch posterior invalida evidências antigas, exigindo nova verificação.
+- Comandos são executados com `cd` explícito validado para a raiz do projeto, evitando evidência produzida no diretório errado; diffs incluem alterações preparadas (`staged`) e não preparadas.
+- Patches ficam confinados ao projeto gerenciado, exigem confirmação, respeitam locks semânticos e são registrados no histórico de modificações com redaction de segredos.
 
 
 ### Locks semânticos multiagente
@@ -81,7 +82,7 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - Novo `SemanticFileLockStore` persistente mantém concessões com expiração por dono (`conversation:<id>`), impedindo que execuções concorrentes editem arquivos/diretórios sobrepostos.
 - O executor central cria automaticamente travas curtas ao redor de ferramentas reais de escrita (`write_file`, `edit_file`, `multi_edit`, `apply_patch`, arquivamento, extração, movimentação e exclusão), liberando-as mesmo em falha/cancelamento.
 - Ferramentas explícitas `file_lock_list/check/acquire/release` permitem coordenação mais longa entre agentes; liberação forçada de trava de outro dono exige confirmação de segurança.
-- Conflitos são avaliados por caminho exato e hierarquia de diretório; comandos shell arbitrários continuam fora dessa garantia porque seus alvos não são estruturalmente conhecidos.
+- Conflitos são avaliados por caminho exato e hierarquia de diretório; caminhos relativos usam a mesma base de armazenamento compartilhado das ferramentas de escrita. Uma trava explícita de longa duração do mesmo dono não é encerrada pela proteção automática curta. Comandos shell arbitrários continuam fora dessa garantia porque seus alvos não são estruturalmente conhecidos.
 
 
 ### Interface 6.0 reorganizada e pt-BR ampliado
@@ -109,6 +110,7 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - `NexusCodeModuleTest`
 - `SemanticFileLockStoreTest`
 - `SemanticFileLockExecutorTest`
+- `RuntimeModuleFeatureGateTest`
 - `PtTranslationsTest` ampliado para cobrir fallback pt-BR de rótulos centrais
 
 ## Cenários de aceitação: estado honesto
