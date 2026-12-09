@@ -105,4 +105,38 @@ class GitHubModuleTest {
         }
     }
 
+
+    @Test
+    fun declinedPullRequestUpdateUsesSendConfirmationAndSendsNoRequest() = runTest {
+        val server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = MockResponse().setResponseCode(500)
+        }
+        server.start()
+        try {
+            val gate = FakeUserGate().apply { confirmResult = false }
+            val module = GitHubModule(
+                GitHubClient(OkHttpClient(), tokenProvider = { "token" }, baseUrl = server.url("").toString()),
+                tmp.newFolder("artifacts-pr"),
+                gate,
+            )
+            val result = module.run("github_pr", buildJsonObject {
+                put("owner", "o")
+                put("repo", "r")
+                put("action", "update")
+                put("number", 7)
+                put("title", "new title")
+            }, object : ToolContext {
+                override val screen = null
+                override suspend fun settled(head: String, afterTool: String?, launched: String?) = ToolResult(head, null, null, null)
+            })
+            assertTrue(result.output.startsWith("DECLINED"))
+            assertEquals(0, server.requestCount)
+            assertEquals(RiskCategory.SEND, gate.confirms.single().first)
+            assertTrue(gate.confirms.single().second.contains("PR: #7"))
+        } finally {
+            server.shutdown()
+        }
+    }
+
 }
