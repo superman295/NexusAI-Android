@@ -122,7 +122,7 @@ internal class GitHubModule(
                     if (files.isEmpty() && deletePaths.isEmpty()) return fail("files or delete_paths must contain at least one repository-relative path")
                     val summary = "Commit ${files.size} write(s) and ${deletePaths.size} deletion(s) atomically to GitHub\nrepo: $owner/$repo\nbranch: $branch\ncommit: $message\nfiles:\n" +
                         files.take(30).joinToString("\n") { "- ${it.first} (${it.second.length} chars)" } +
-                        if (deletePaths.isEmpty()) "" else "\ndelete:\n" + deletePaths.take(30).joinToString("\n") { "- $it" }
+                        if (deletePaths.isEmpty()) "" else "\ndelete (${deletePaths.size} path(s), all listed):\n" + deletePaths.joinToString("\n") { "- $it" }
                     val category = if (deletePaths.isEmpty()) RiskCategory.CHANGE else RiskCategory.DELETE
                     if (!gate.confirm(category, summary)) declined() else ok(client.commitFiles(owner, repo, branch, message, files, deletePaths, fileModes))
                 }
