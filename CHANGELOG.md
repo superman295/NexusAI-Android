@@ -5,7 +5,7 @@
 ### Universal Agent Platform alpha 13
 - A tela inicial agora mostra diretamente o seletor de idioma da interface (`Automático`, `Português`, `English`), sem exigir que o usuário encontre a opção escondida na Central ou nas Configurações.
 - O botão principal da home ficou explícito como “Abrir central de ferramentas”, e a entrada do menu lateral passou a se chamar “Central de ferramentas” com indicação de acesso completo.
-- O workflow manual de release foi corrigido para os flavors reais lite/full: valida assinatura/versão/zipalign dos dois APKs e anexa quatro assets (`apk`/`sha256` de lite e full) em vez de procurar um APK único inexistente.
+- O workflow manual de release foi corrigido para os flavors reais lite/full: compila os flavors em passos separados, valida assinatura/versão/zipalign dos dois APKs e anexa quatro assets (`apk`/`sha256` de lite e full) em vez de procurar um APK único inexistente.
 
 ## [6.0.0-alpha12] - 2026-12-09
 

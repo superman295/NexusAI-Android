@@ -80,12 +80,24 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
           echo "RELEASE_STORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
 
-      - name: Unit tests and signed release build
+      - name: Unit tests and release lint
+        run: ./gradlew testFullDebugUnitTest testLiteDebugUnitTest lintFullRelease lintLiteRelease --console=plain
+
+      - name: Build the signed lite release
         env:
           RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
-        run: ./gradlew testFullDebugUnitTest testLiteDebugUnitTest lintFullRelease lintLiteRelease assembleFullRelease assembleLiteRelease --console=plain
+        run: |
+          ./gradlew assembleLiteRelease --console=plain
+          ./gradlew --stop
+
+      - name: Build the signed full release
+        env:
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: ./gradlew assembleFullRelease --console=plain
 
       - name: Remove the signing key
         if: always()

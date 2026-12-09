@@ -108,7 +108,7 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 
 ### Infraestrutura de release
 
-- O workflow manual `release.yml` agora usa os caminhos reais `app-lite-release.apk`/`app-full-release.apk`, valida assinatura/versão/zipalign dos dois flavors e cria draft com quatro assets (`apk`/`sha256` lite e full), eliminando a referência obsoleta a um APK único sem flavor.
+- O workflow manual `release.yml` agora usa os caminhos reais `app-lite-release.apk`/`app-full-release.apk`, compila os flavors em passos separados para reduzir contenção de memória do R8, valida assinatura/versão/zipalign dos dois flavors e cria draft com quatro assets (`apk`/`sha256` lite e full), eliminando a referência obsoleta a um APK único sem flavor.
 
 ## Testes adicionados/alterados nesta etapa
 
