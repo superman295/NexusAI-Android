@@ -822,6 +822,9 @@ class AgentRunner(
                             com.nexusai.agent.OfficialCliModule(AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
                             com.nexusai.agent.AdvancedFileModule(AppGraph.advancedFiles),
                             com.nexusai.agent.CodingModule(AppGraph.projects, AppGraph.codingEngine, AppGraph.termuxBridge),
+                            com.nexusai.agent.NexusCodeModule(AppGraph.projects, AppGraph.advancedFiles, AppGraph.codeIndex, AppGraph.codingEngine, deps.confirming) { cmd, wd, timeout ->
+                                AppGraph.termuxBridge.execute(com.nexusai.termux.TermuxCommandRequest(cmd, workingDir = wd.absolutePath, timeoutMs = timeout))
+                            },
                             com.nexusai.agent.GitHubModule(AppGraph.github, java.io.File(context.filesDir, "advanced/artifacts"), deps.confirming),
                             com.nexusai.agent.RemoteSshModule(AppGraph.remoteServers, AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
                             com.nexusai.agent.DocumentModule(AppGraph.advancedFiles, deps.confirming, AppGraph.audit),

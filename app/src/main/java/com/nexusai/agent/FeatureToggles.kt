@@ -21,7 +21,7 @@ object FeatureToggles {
         Group("social", "Social media", "Redes sociais", listOf("social_")),
         Group("mcp", "MCP connectors", "Conectores MCP", listOf("mcp__", "mcp_catalog_")),
         Group("github", "GitHub", "GitHub", listOf("github_")),
-        Group("projects", "Projects and IDE", "Projetos e IDE", listOf("project_", "coding_", "code_index_", "workspace_")),
+        Group("projects", "Projects and IDE", "Projetos e IDE", listOf("project_", "coding_", "code_index_", "workspace_", "nexus_code_")),
         Group("files", "Advanced files", "Arquivos avançados", listOf("read_", "write_", "edit_", "grep_", "find_symbols", "diff_", "apply_patch", "validate_syntax", "analyze_project", "backup_", "restore_", "zip_", "unzip_", "list_dir", "search_files", "file_info", "mkdir", "move_file", "move_files", "copy_file", "rename_file", "trash_files")),
         Group("documents", "Documents", "Documentos", listOf("document_")),
         Group("browser", "Browser automation", "Automação de navegador", listOf("browser_")),

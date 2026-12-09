@@ -67,6 +67,14 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - `DeviceBridgeProtocol` implementa envelope/hello autenticado por HMAC-SHA256 com timestamp, nonce e capacidades para um futuro computador real.
 - É apenas protocolo: nenhum desktop fictício ou serviço inexistente foi exposto na interface.
 
+
+### NEXUS Code integrado
+
+- Nova superfície `nexus_code_*` consolida abertura/análise de projeto, indexação seletiva, status, diff Git real, patches com backup, terminal do projeto, verificação build/test e gate de conclusão.
+- A superfície orquestra os sistemas reais existentes (`ProjectWorkspaceStore`, `AdvancedFileTools`, `CodeIndexStore`, Termux e `CodingSessionEngine`) em vez de simular uma IDE separada.
+- `nexus_code_verify` registra exit code/saída no loop guard; `nexus_code_finish` falha quando etapas ou evidências de verificação ainda não existem.
+- Patches ficam confinados ao projeto gerenciado, exigem confirmação e são registrados no histórico de modificações.
+
 ## Testes adicionados/alterados nesta etapa
 
 - `AgenticCenterContinuityTest`
@@ -81,6 +89,7 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - `SubagentOrchestratorTest`
 - `SubagentCenterTest`
 - `DeviceBridgeProtocolTest`
+- `NexusCodeModuleTest`
 
 ## Cenários de aceitação: estado honesto
 
