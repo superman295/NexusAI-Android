@@ -178,13 +178,18 @@ class SshRuntime(private val profile: RemoteServerProfile, private val termux: T
         return RuntimeExecutionResult("ssh:${profile.id}", "scp", res.exitCode, res.stdout, res.stderr, "termux-scp")
     }
 
+    private fun isProfileTransportCommand(command: String): Boolean {
+        val target = RemoteServerStore.target(profile)
+        return (command.startsWith("ssh ") || command.startsWith("scp ")) && target in command
+    }
+
     private suspend fun profileProcess(processId: String) = termux.listProcesses().firstOrNull { p ->
-        p.id == processId && (profile.host in p.command || RemoteServerStore.target(profile) in p.command)
+        p.id == processId && isProfileTransportCommand(p.command)
     }
 
     override suspend fun listProcesses(): String {
         val target = RemoteServerStore.target(profile)
-        val processes = termux.listProcesses().filter { profile.host in it.command || target in it.command }
+        val processes = termux.listProcesses().filter { isProfileTransportCommand(it.command) }
             .sortedWith(compareByDescending<com.nexusai.termux.TermuxProcessInfo> { it.running }.thenByDescending { it.startedAtMs })
         if (processes.isEmpty()) return "No local ssh/scp process for $target is currently known to the authenticated Termux bridge. Detached remote processes are not invented."
         return processes.joinToString("\n") { p ->
