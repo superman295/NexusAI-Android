@@ -145,7 +145,7 @@ class AdvancedFileTools(
         if (oldText.isEmpty()) throw FileToolException("oldText must not be empty")
         if (oldText == newText) throw FileToolException("oldText and newText are identical")
         val f = resolveExistingFile(path)
-        val original = readBoundedText(f)
+        val original = readBoundedText(f, requireUtf8 = true)
         val occurrences = countOccurrences(original, oldText)
         if (occurrences == 0) throw FileToolException("oldText not found in ${display(f)}")
         if (!replaceAll && occurrences > 1) {
@@ -164,7 +164,7 @@ class AdvancedFileTools(
         if (ops.isEmpty()) throw FileToolException("edits list is empty")
         val snapshots = LinkedHashMap<File, String>()
         val targetFiles = ops.map { resolveExistingFile(it.path) }.distinct()
-        for (f in targetFiles) snapshots[f] = readBoundedText(f)
+        for (f in targetFiles) snapshots[f] = readBoundedText(f, requireUtf8 = true)
         val working = LinkedHashMap(snapshots)
         val summary = ArrayList<String>()
         var writesStarted = false
@@ -281,7 +281,7 @@ class AdvancedFileTools(
     /** Applies a unified diff patch (`@@ -a,b +c,d @@` hunks) to [path] with backup. */
     fun applyPatch(path: String, unifiedPatch: String, createBackup: Boolean = true): String {
         val f = resolveExistingFile(path)
-        val originalLines = readBoundedText(f).lines().toMutableList()
+        val originalLines = readBoundedText(f, requireUtf8 = true).lines().toMutableList()
         val patchLines = unifiedPatch.lines()
         val hunks = parseHunks(patchLines)
         if (hunks.isEmpty()) throw FileToolException("no valid unified diff hunks found")
@@ -549,16 +549,18 @@ class AdvancedFileTools(
     }
 
 
-    /** Reads a text file only when it is small enough for exact in-memory edits; malformed UTF-8 is rejected instead of rewritten lossy. */
-    private fun readBoundedText(f: File): String {
+    /** Reads bounded text. Mutation paths use strict UTF-8 so they never rewrite malformed bytes lossy; read-only inspection keeps the historical replacement-character decoding. */
+    private fun readBoundedText(f: File, requireUtf8: Boolean = false): String {
         if (f.length() > MAX_EDIT_FILE_BYTES) {
             throw FileToolException("file is too large for exact in-memory editing (${f.length()} bytes); use paged reads and smaller targeted operations")
         }
+        val bytes = f.readBytes()
+        if (!requireUtf8) return String(bytes, StandardCharsets.UTF_8)
         val decoder = StandardCharsets.UTF_8.newDecoder()
             .onMalformedInput(CodingErrorAction.REPORT)
             .onUnmappableCharacter(CodingErrorAction.REPORT)
         return try {
-            decoder.decode(ByteBuffer.wrap(f.readBytes())).toString()
+            decoder.decode(ByteBuffer.wrap(bytes)).toString()
         } catch (e: Exception) {
             throw FileToolException("file is not valid UTF-8 for exact in-memory editing: ${display(f)}; convert it explicitly before editing")
         }

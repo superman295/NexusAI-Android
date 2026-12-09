@@ -72,6 +72,7 @@ class AdvancedFileToolsTest {
         }
         assertTrue(error.message!!.contains("not valid UTF-8"))
         assertArrayEquals(originalBytes, target.readBytes())
+        assertTrue(tools.diffFiles("legacy.txt", "legacy.txt").contains("no differences"))
     }
 
     @Test
