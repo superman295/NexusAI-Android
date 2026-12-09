@@ -4,8 +4,8 @@
 
 ### Universal Agent Platform alpha 10
 - `runtime_processes` em runtimes SSH agora também consulta processos remotos reais pertencentes ao usuário SSH via `ps` sobre OpenSSH, sem inventar handles de processos destacados.
-- Processos remotos aparecem como `remote:<pid>`, separados dos processos locais ssh/scp conhecidos pela ponte Termux; comandos exibidos passam por redaction de segredos, inclusive valores separados após opções sensíveis como `--token`/`--password`.
-- A sonda remota tenta `ps` detalhado e possui fallback honesto para tabelas simples compatíveis com BusyBox filtradas pelo usuário SSH; formatos não reconhecidos são reportados sem inventar processos.
+- Processos remotos aparecem como `remote:<pid>`, separados dos processos locais ssh/scp conhecidos pela ponte Termux; comandos exibidos passam por redaction de segredos, inclusive valores separados após opções sensíveis como `--token`/`--password` e credenciais Bearer separadas por espaços.
+- A sonda remota tenta `ps` detalhado e possui fallback portátil que varre `/proc` comparando o uid numérico do usuário SSH, evitando truncamento de nomes longos em BusyBox; formatos não reconhecidos são reportados sem inventar processos.
 - `runtime_cancel` aceita somente o identificador explícito `remote:<pid>` para encerramento remoto, verifica primeiro que o PID pertence ao uid SSH autenticado, envia SIGTERM por SSH após confirmação DELETE e verifica se o processo ainda existe; PID numérico sem prefixo nunca é confundido com processo local.
 - `runtime_logs` continua honesto para SSH: logs existem para processos locais da ponte/transporte, mas stdout/stderr de processos remotos destacados não é inventado; trabalhos longos devem usar worker/results ou redirecionamento explícito para arquivo.
 
