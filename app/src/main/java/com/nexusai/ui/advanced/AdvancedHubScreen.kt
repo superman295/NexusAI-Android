@@ -1090,7 +1090,7 @@ private fun TermuxTab() {
                         Text(hubTr("Universal runtimes", "Runtimes universais"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                         OutlinedButton(onClick = { scope.launch { runtimeReport = AppGraph.runtimeCenter.renderCapabilities(AppGraph.runtimeCenter.list()) } }) { Text(hubTr("Refresh", "Atualizar")) }
                     }
-                    Text(hubTr("The agent chooses between these real environments for shell, builds and file transfer. Android itself is not treated as a fake shell.", "O agente escolhe entre estes ambientes reais para shell, builds e transferência de arquivos. O Android não é tratado como um shell fictício."), style = MaterialTheme.typography.bodySmall)
+                    Text(hubTr("The agent chooses between these real environments for shell, builds, controlled Docker containers and file transfer. Android itself is not treated as a fake shell.", "O agente escolhe entre estes ambientes reais para shell, builds, containers Docker controlados e transferência de arquivos. O Android não é tratado como um shell fictício."), style = MaterialTheme.typography.bodySmall)
                     if (runtimeReport.isNotBlank()) Text(runtimeReport, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
                 }
             }

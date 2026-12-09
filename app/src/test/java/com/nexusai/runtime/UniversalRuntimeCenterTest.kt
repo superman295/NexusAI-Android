@@ -48,6 +48,15 @@ class UniversalRuntimeCenterTest {
 
 
     @Test
+    fun dockerRuntimeIsNeverAutoSelectedButExplicitIdWorks() = runTest {
+        val docker = FakeRuntime(caps("docker:srv1", RuntimeType.CONTAINER).copy(canShell = false, canTransferFiles = false))
+        val termux = FakeRuntime(caps("termux", RuntimeType.TERMUX_LOCAL))
+        val center = UniversalRuntimeCenter(listOf(termux, docker))
+        assertEquals("termux", center.select(RuntimeExecutionRequest("echo hi"))?.second?.id)
+        assertEquals("docker:srv1", center.select(RuntimeExecutionRequest("status", runtimeId = "docker:srv1"))?.second?.id)
+    }
+
+    @Test
     fun explicitGitHubActionsRuntimeUsesOfficialWorkflowOperations() = runTest {
         val server = MockWebServer()
         var dispatchBody = ""

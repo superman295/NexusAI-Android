@@ -382,10 +382,21 @@ object AppGraph {
         )
         runtimeCenter = com.nexusai.runtime.UniversalRuntimeCenter(
             runtimeProvider = {
+                val sshBackends = remoteServers.load().map { profile ->
+                    com.nexusai.runtime.SshRuntime(profile, termuxBridge) to profile
+                }
                 listOf(
                     com.nexusai.runtime.AndroidLocalRuntime(),
                     com.nexusai.runtime.TermuxRuntime(termuxBridge),
-                ) + remoteServers.load().map { com.nexusai.runtime.SshRuntime(it, termuxBridge) } +
+                ) + sshBackends.map { it.first } +
+                    sshBackends.map { (ssh, profile) ->
+                        com.nexusai.runtime.DockerRuntime(
+                            serverId = profile.id,
+                            serverLabel = "${profile.name} (${profile.username}@${profile.host})",
+                        ) { command, timeoutMs ->
+                            ssh.execute(com.nexusai.runtime.RuntimeExecutionRequest(command, timeoutMs = timeoutMs))
+                        }
+                    } +
                     listOf(
                         com.nexusai.runtime.GitHubActionsRuntime(github, hasToken = { !settings.readSecret(GitHubClient.SECRET_NAME).isNullOrBlank() }),
                         com.nexusai.runtime.DevinCloudRuntime(

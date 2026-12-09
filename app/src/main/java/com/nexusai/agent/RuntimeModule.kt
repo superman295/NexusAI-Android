@@ -17,14 +17,14 @@ internal class RuntimeModule(
     override val specs: List<ToolSpec> = listOf(
         ToolSpec(
             "runtime_list",
-            "List real execution environments (Android sandbox, Termux, configured SSH servers, GitHub Actions, configured cloud coding agents) with verified/available capabilities and limitations. Use before choosing where to run shell/build/workflow/agent work.",
+            "List real execution environments (Android sandbox, Termux, configured SSH servers, controlled Docker containers on those servers, GitHub Actions, configured cloud coding agents) with verified/available capabilities and limitations. Use before choosing where to run shell/build/workflow/container/agent work.",
             schema(),
         ),
         ToolSpec(
             "runtime_exec",
-            "Execute a shell command in the best real runtime or an explicitly selected runtime. Heavy/long work prefers configured SSH; local work prefers Termux. With runtime_id=github-actions use official workflow operations: workflows|runs|trigger|run|wait|jobs|logs|artifacts|cancel owner/repo ...; Actions is not an arbitrary shell. Never reports success without the operation result.",
+            "Execute a shell command in the best real runtime or an explicitly selected runtime. Heavy/long work prefers configured SSH; local work prefers Termux. With runtime_id=github-actions use official workflow operations: workflows|runs|trigger|run|wait|jobs|logs|artifacts|cancel owner/repo ...; Actions is not an arbitrary shell. With runtime_id=docker:<server-id> use controlled operations: status/images/ps/run/start/logs/stop; Docker is not a host shell. Never reports success without the operation result.",
             schema(required = listOf("command"), props = mapOf(
-                "command" to prop("string", "Shell command, or GitHub Actions operation when runtime_id=github-actions."),
+                "command" to prop("string", "Shell command, GitHub Actions operation when runtime_id=github-actions, or controlled Docker operation when runtime_id=docker:<server-id>."),
                 "working_dir" to prop("string", "Optional working directory."),
                 "timeout_ms" to prop("integer", "Timeout in milliseconds, capped by the bridge."),
                 "runtime_id" to prop("string", "Optional exact runtime id or SSH server id."),
@@ -46,12 +46,12 @@ internal class RuntimeModule(
         ),
         ToolSpec(
             "runtime_processes",
-            "List real process entries exposed by a selected runtime. Termux uses the authenticated localhost bridge; SSH also probes remote processes owned by the SSH user and labels them remote:<pid>. Unsupported runtimes say so honestly instead of inventing a process table.",
+            "List real process entries exposed by a selected runtime. Termux uses the authenticated localhost bridge; SSH also probes remote processes owned by the SSH user and labels them remote:<pid>. Docker runtimes list containers as container:<nexus-name> and mark non-NEXUS containers not manageable. Unsupported runtimes say so honestly instead of inventing a process table.",
             schema(required = listOf("runtime_id"), props = mapOf("runtime_id" to prop("string", "Runtime id from runtime_list."))),
         ),
         ToolSpec(
             "runtime_logs",
-            "Read a real process log tail from a selected runtime when supported, currently the authenticated Termux localhost bridge. Detached remote SSH process stdout is not invented; use worker results or explicit remote log redirection.",
+            "Read a real process log tail from a selected runtime when supported, currently the authenticated Termux localhost bridge or Docker logs for manageable nexus-* containers. Detached remote SSH process stdout is not invented; use worker results or explicit remote log redirection.",
             schema(required = listOf("runtime_id", "process_id"), props = mapOf(
                 "runtime_id" to prop("string", "Runtime id from runtime_list."),
                 "process_id" to prop("string", "Exact process id from runtime_processes."),
@@ -60,7 +60,7 @@ internal class RuntimeModule(
         ),
         ToolSpec(
             "runtime_cancel",
-            "Cancel a real process after explicit confirmation when the selected runtime supports it: authenticated Termux localhost bridge processes, matching local ssh/scp transports, or an exact remote:<pid> owned by the SSH user via SIGTERM. This does not promise forced cleanup beyond what the real transport/OS reports.",
+            "Cancel a real process after explicit confirmation when the selected runtime supports it: authenticated Termux localhost bridge processes, matching local ssh/scp transports, or an exact remote:<pid> owned by the SSH user via SIGTERM. Docker runtimes stop only validated nexus-* containers through docker stop. This does not promise forced cleanup beyond what the real transport/OS reports.",
             schema(required = listOf("runtime_id", "process_id"), props = mapOf(
                 "runtime_id" to prop("string", "Runtime id from runtime_list."),
                 "process_id" to prop("string", "Exact process id from runtime_processes."),
@@ -145,7 +145,11 @@ internal class RuntimeModule(
         val selected = selectedRuntime(runtimeId) ?: return fail("Runtime not found or not shell-capable: $runtimeId")
         featureBlock(selected.second.type)?.let { return fail(it) }
         if (!selected.second.canCancel) return fail("Runtime ${selected.second.id} does not expose real process cancellation.")
-        val remoteWarning = if (processId.trim().startsWith("remote:")) "\nThis sends SIGTERM to that numeric PID on the remote server; verify the command shown in runtime_processes because the OS may reuse PIDs and child processes are not guaranteed to exit." else ""
+        val remoteWarning = when {
+            processId.trim().startsWith("remote:") -> "\nThis sends SIGTERM to that numeric PID on the remote server; verify the command shown in runtime_processes because the OS may reuse PIDs and child processes are not guaranteed to exit."
+            processId.trim().startsWith("container:") -> "\nThis asks Docker to stop that validated nexus-* container; docker stop may escalate after its timeout and container filesystem state is temporary."
+            else -> ""
+        }
         if (!gate.confirm(RiskCategory.DELETE, "Cancel process $processId on ${selected.second.label} (${selected.second.id})? This can interrupt incomplete work.$remoteWarning")) return declined()
         return ok(selected.first.cancelProcess(processId))
     }
@@ -153,7 +157,7 @@ internal class RuntimeModule(
     private fun featureBlock(type: RuntimeType): String? = when (type) {
         RuntimeType.GITHUB_ACTIONS -> if (isFeatureGroupDisabled("github")) "GitHub is disabled in the chat feature panel; enable GitHub before using GitHub Actions." else null
         RuntimeType.CLOUD_AGENT -> if (isFeatureGroupDisabled("agents")) "Cloud agents are disabled in the chat feature panel; enable multi-agent collaboration before using this runtime." else null
-        RuntimeType.TERMUX_LOCAL, RuntimeType.SSH_REMOTE -> if (isFeatureGroupDisabled("termux")) "Termux and SSH are disabled in the chat feature panel; enable that group before using this runtime." else null
+        RuntimeType.TERMUX_LOCAL, RuntimeType.SSH_REMOTE, RuntimeType.CONTAINER -> if (isFeatureGroupDisabled("termux")) "Termux and SSH are disabled in the chat feature panel; enable that group before using this runtime." else null
         else -> null
     }
 

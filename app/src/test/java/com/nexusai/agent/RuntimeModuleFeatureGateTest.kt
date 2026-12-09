@@ -22,8 +22,8 @@ class RuntimeModuleFeatureGateTest {
             label = id,
             available = true,
             verified = true,
-            canShell = type != RuntimeType.GITHUB_ACTIONS,
-            canTransferFiles = type != RuntimeType.GITHUB_ACTIONS,
+            canShell = type != RuntimeType.GITHUB_ACTIONS && type != RuntimeType.CONTAINER,
+            canTransferFiles = type != RuntimeType.GITHUB_ACTIONS && type != RuntimeType.CONTAINER,
             canCancel = true,
             canPersistAfterPhoneSleeps = true,
             resourceClass = "test",
@@ -62,6 +62,32 @@ class RuntimeModuleFeatureGateTest {
         val result = module.run("runtime_exec", buildJsonObject {
             put("command", "echo hi")
             put("runtime_id", "termux")
+        }, context)
+        assertTrue(result.output.startsWith("ERROR"))
+        assertTrue(result.output.contains("Termux and SSH are disabled"))
+        assertEquals(0, runtime.executions)
+    }
+
+
+    @Test
+    fun explicitDockerRuntimeIsSelectableForControlledOperationsAfterConfirmation() = runTest {
+        val runtime = FakeRuntime(RuntimeType.CONTAINER, "docker:srv1")
+        val module = RuntimeModule(UniversalRuntimeCenter(listOf(runtime)), FakeUserGate()) { false }
+        val result = module.run("runtime_exec", buildJsonObject {
+            put("command", "status")
+            put("runtime_id", "docker:srv1")
+        }, context)
+        assertTrue(result.output.contains("runtime=docker:srv1"))
+        assertEquals(1, runtime.executions)
+    }
+
+    @Test
+    fun disabledTermuxGroupBlocksDockerContainerRuntimeBeforeSshTransport() = runTest {
+        val runtime = FakeRuntime(RuntimeType.CONTAINER, "docker:srv1")
+        val module = RuntimeModule(UniversalRuntimeCenter(listOf(runtime)), FakeUserGate()) { it == "termux" }
+        val result = module.run("runtime_exec", buildJsonObject {
+            put("command", "status")
+            put("runtime_id", "docker:srv1")
         }, context)
         assertTrue(result.output.startsWith("ERROR"))
         assertTrue(result.output.contains("Termux and SSH are disabled"))
