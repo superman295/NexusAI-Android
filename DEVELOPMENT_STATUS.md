@@ -1,3 +1,10 @@
+## 2026-12-09 — NEXUS 6.0.0-alpha9 validation candidate
+
+- Implementada ferramenta `subagent_team_result` para consolidar evidências de equipe multiagente por `team_id`, sem fingir consenso automático.
+- Consolidação agrega status, tokens, ações, dependências, resultados e erros por papel; relatórios persistidos na memória passam a incluir `teamId` como tag quando disponível.
+- Testes focados passaram; validação completa será registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA9.md`.
+- Estado: alpha9 em validação local; não é a versão final completa da plataforma 6.0.
+
 ## 2026-12-09 — NEXUS 6.0.0-alpha8 validation candidate
 
 - Implementado pipeline estruturado de equipe multiagente planner→executor→auditor, com relatórios de dependência tratados como dados/evidência e não como instruções.

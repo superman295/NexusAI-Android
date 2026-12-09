@@ -1,5 +1,13 @@
 # Changelog — NEXUS AI
 
+## [6.0.0-alpha9] - 2026-12-09
+
+### Universal Agent Platform alpha 9
+- Nova ferramenta `subagent_team_result` consolida todos os relatórios de uma equipe por `team_id`, aguardando membros ativos por tempo limitado e agregando status, tokens, ações, dependências, resultados e erros por papel.
+- A consolidação é explicitamente tratada como evidência estruturada, não consenso automático: o agente principal continua responsável por resolver contradições e verificar afirmações.
+- Relatórios de subagentes concluídos passam a ser marcados na memória com o `teamId` quando pertencem a uma equipe, facilitando recuperação seletiva por projeto/equipe.
+- A aba Agentes e o retorno de `subagent_delegate_team` agora orientam o uso da consolidação por equipe.
+
 ## [6.0.0-alpha8] - 2026-12-09
 
 ### Universal Agent Platform alpha 8
