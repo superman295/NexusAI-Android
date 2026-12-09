@@ -370,7 +370,8 @@ object AppGraph {
                 listOf(
                     com.nexusai.runtime.AndroidLocalRuntime(),
                     com.nexusai.runtime.TermuxRuntime(termuxBridge),
-                ) + remoteServers.load().map { com.nexusai.runtime.SshRuntime(it, termuxBridge) }
+                ) + remoteServers.load().map { com.nexusai.runtime.SshRuntime(it, termuxBridge) } +
+                    listOf(com.nexusai.runtime.GitHubActionsRuntime(github, hasToken = { !settings.readSecret(GitHubClient.SECRET_NAME).isNullOrBlank() }))
             },
         )
         val termuxSharedRoot = (app.getExternalFilesDir("nexus_workspace") ?: advDir).apply { mkdirs() }

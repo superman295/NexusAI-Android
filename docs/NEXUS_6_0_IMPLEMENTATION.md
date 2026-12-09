@@ -50,7 +50,7 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - Nova abstração `UniversalRuntime` com capacidades reais: Android sandbox, Termux local e servidores SSH configurados.
 - Android não é fingido como shell; ele reporta `canShell=false`.
 - Termux executa via ponte real. SSH executa via OpenSSH no Termux e SCP para transferência.
-- Seleção automática: trabalho normal prefere Termux; trabalho pesado/longo ou `preferRemote` prefere SSH configurado.
+- Seleção automática: trabalho normal prefere Termux; trabalho pesado/longo ou `preferRemote` prefere SSH configurado. GitHub Actions agora também aparece como runtime oficial para listar workflows/runs, disparar workflow_dispatch, consultar jobs/logs/artifacts e solicitar cancelamento de run; ele não é tratado como shell arbitrário nem escolhido automaticamente para comandos genéricos.
 - Ferramentas `runtime_list`, `runtime_exec` e `runtime_transfer` exigem confirmação para execução/transferência.
 - A aba Termux mostra capacidades/limitações dos runtimes reais.
 
@@ -101,7 +101,7 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 
 - OAuth simplificado de OpenAI/Anthropic/Gemini nem sempre existe para API; chaves continuam necessárias quando o provedor exige.
 - O Device Flow do GitHub não pode ser zero-config sem um OAuth App controlado pelo projeto/usuário.
-- GitHub Actions não virou runtime shell arbitrário: ele executa workflows/artifacts por API oficial, não comandos genéricos sem workflow configurado.
+- GitHub Actions não virou runtime shell arbitrário: ele executa operações de workflows/runs/artifacts por API oficial, não comandos genéricos sem workflow configurado.
 - Devin/cloud agents/containers externos não foram integrados porque não há API/credencial configurada no aplicativo.
 - Desktop/Windows/Linux não existe ainda; só há protocolo e separação inicial.
 - Subagentes executor/auditor não executam writes independentes; isso evita efeitos externos não supervisionados e conflitos de arquivos.

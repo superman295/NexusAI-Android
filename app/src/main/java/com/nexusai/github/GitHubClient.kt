@@ -29,6 +29,16 @@ data class GitHubRepoInfo(
     val htmlUrl: String = "",
 )
 
+
+@Serializable
+data class GitHubWorkflowInfo(
+    val id: Long,
+    val name: String,
+    val path: String,
+    val state: String,
+    val htmlUrl: String,
+)
+
 @Serializable
 data class GitHubWorkflowRun(
     val id: Long,
@@ -216,6 +226,22 @@ class GitHubClient(
         return "Created issue #${o["number"]?.jsonPrimitive?.intOrNull}: ${o["html_url"]?.jsonPrimitive?.contentOrNull}"
     }
 
+
+    suspend fun listWorkflows(owner: String, repo: String, perPage: Int = 30): List<GitHubWorkflowInfo> {
+        val (_, text) = request("GET", "/repos/$owner/$repo/actions/workflows?per_page=${perPage.coerceIn(1, 100)}")
+        val arr = json.parseToJsonElement(text).jsonObject["workflows"]?.jsonArray ?: return emptyList()
+        return arr.map { el ->
+            val o = el.jsonObject
+            GitHubWorkflowInfo(
+                id = o["id"]?.jsonPrimitive?.longOrNull ?: 0L,
+                name = o["name"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                path = o["path"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                state = o["state"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                htmlUrl = o["html_url"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            )
+        }
+    }
+
     suspend fun listWorkflowRuns(owner: String, repo: String, perPage: Int = 10): List<GitHubWorkflowRun> {
         val (_, text) = request("GET", "/repos/$owner/$repo/actions/runs?per_page=${perPage.coerceIn(1, 50)}")
         val arr = json.parseToJsonElement(text).jsonObject["workflow_runs"]?.jsonArray ?: return emptyList()
@@ -238,6 +264,12 @@ class GitHubClient(
         }
         request("POST", "/repos/$owner/$repo/actions/workflows/$workflowFile/dispatches", payload)
         return "Triggered workflow '$workflowFile' on $owner/$repo@$ref"
+    }
+
+
+    suspend fun cancelWorkflowRun(owner: String, repo: String, runId: Long): String {
+        request("POST", "/repos/$owner/$repo/actions/runs/$runId/cancel")
+        return "Requested cancellation of GitHub Actions run $runId on $owner/$repo"
     }
 
     suspend fun getWorkflowJobs(owner: String, repo: String, runId: Long): String {

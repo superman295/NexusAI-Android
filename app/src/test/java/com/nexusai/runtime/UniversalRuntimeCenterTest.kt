@@ -1,8 +1,16 @@
 package com.nexusai.runtime
 
+import com.nexusai.github.GitHubClient
 import kotlinx.coroutines.test.runTest
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UniversalRuntimeCenterTest {
@@ -32,6 +40,51 @@ class UniversalRuntimeCenterTest {
         val remote = FakeRuntime(caps("ssh:1", RuntimeType.SSH_REMOTE))
         val center = UniversalRuntimeCenter(listOf(termux, remote))
         assertEquals("termux", center.select(RuntimeExecutionRequest("ls"))?.second?.id)
+    }
+
+
+    @Test
+    fun explicitGitHubActionsRuntimeUsesOfficialWorkflowOperations() = runTest {
+        val server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when {
+                request.path?.startsWith("/repos/o/r/actions/workflows") == true && request.method == "GET" ->
+                    MockResponse().setBody("""{"workflows":[{"id":1,"name":"CI","path":".github/workflows/ci.yml","state":"active","html_url":"https://example.test/ci"}]}""")
+                request.path == "/repos/o/r/actions/workflows/ci.yml/dispatches" && request.method == "POST" -> MockResponse().setResponseCode(204)
+                request.path == "/repos/o/r/actions/runs/44/cancel" && request.method == "POST" -> MockResponse().setResponseCode(202)
+                else -> MockResponse().setResponseCode(404)
+            }
+        }
+        server.start()
+        try {
+            val runtime = GitHubActionsRuntime(GitHubClient(OkHttpClient(), tokenProvider = { "token" }, baseUrl = server.url("").toString()), hasToken = { true })
+            assertFalse(runtime.capabilities().canShell)
+            assertTrue(runtime.capabilities().canCancel)
+            val center = UniversalRuntimeCenter(listOf(AndroidLocalRuntime(), runtime))
+            val selected = center.select(RuntimeExecutionRequest("workflows o/r", runtimeId = "github-actions"))
+            assertEquals("github-actions", selected?.second?.id)
+            val listed = runtime.execute(RuntimeExecutionRequest("workflows o/r"))
+            assertTrue(listed.success)
+            assertTrue(listed.stdout.contains("ci.yml"))
+            val triggered = runtime.execute(RuntimeExecutionRequest("trigger o/r ci.yml dev"))
+            assertTrue(triggered.success)
+            assertTrue(triggered.stdout.contains("ci.yml"))
+            val cancelled = runtime.execute(RuntimeExecutionRequest("cancel o/r 44"))
+            assertTrue(cancelled.success)
+            assertTrue(cancelled.stdout.contains("44"))
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun githubActionsParserRejectsArbitraryShell() = runTest {
+        assertNull(parseGitHubActionsCommand("rm -rf /"))
+        val parsed = parseGitHubActionsCommand("trigger owner/repo ci.yml release")!!
+        assertEquals("trigger", parsed.operation)
+        assertEquals("owner/repo", parsed.repo)
+        assertEquals("ci.yml", parsed.argument)
+        assertEquals("release", parsed.ref)
     }
 
     @Test

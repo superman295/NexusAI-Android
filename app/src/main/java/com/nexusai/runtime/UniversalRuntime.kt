@@ -5,6 +5,7 @@ import com.nexusai.remote.RemoteServerStore
 import com.nexusai.remote.RemoteSshSupport
 import com.nexusai.termux.TermuxCommandBridge
 import com.nexusai.termux.TermuxCommandRequest
+import com.nexusai.github.GitHubClient
 
 enum class RuntimeType { ANDROID_LOCAL, TERMUX_LOCAL, SSH_REMOTE, GITHUB_ACTIONS, CUSTOM_REMOTE }
 
@@ -151,6 +152,89 @@ class SshRuntime(private val profile: RemoteServerProfile, private val termux: T
         val res = termux.execute(TermuxCommandRequest(scp, timeoutMs = timeoutMs.coerceIn(1_000, TermuxCommandRequest.MAX_TIMEOUT_MS)))
         return RuntimeExecutionResult("ssh:${profile.id}", "scp", res.exitCode, res.stdout, res.stderr, "termux-scp")
     }
+}
+
+
+internal data class GitHubActionsCommand(val operation: String, val repo: String, val argument: String = "", val ref: String = "main", val limit: Int = 10)
+
+internal fun parseGitHubActionsCommand(command: String): GitHubActionsCommand? {
+    val t = command.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+    if (t.size < 2) return null
+    val op = t[0].lowercase()
+    val repo = t[1]
+    if (!repo.matches(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"))) return null
+    return when (op) {
+        "workflows", "runs", "trigger", "jobs", "logs", "artifacts", "cancel" -> GitHubActionsCommand(
+            operation = op,
+            repo = repo,
+            argument = t.getOrNull(2).orEmpty(),
+            ref = t.getOrNull(3) ?: "main",
+            limit = t.getOrNull(2)?.toIntOrNull() ?: 10,
+        )
+        else -> null
+    }
+}
+
+/** Official GitHub Actions execution surface. It is intentionally workflow oriented, not a fake arbitrary remote shell. */
+class GitHubActionsRuntime(
+    private val client: GitHubClient,
+    private val hasToken: suspend () -> Boolean,
+) : UniversalRuntime {
+    override suspend fun capabilities(): RuntimeCapabilities {
+        val token = runCatching { hasToken() }.getOrDefault(false)
+        return RuntimeCapabilities(
+            id = "github-actions",
+            type = RuntimeType.GITHUB_ACTIONS,
+            label = "GitHub Actions cloud workflows",
+            available = token,
+            verified = false,
+            canShell = false,
+            canTransferFiles = false,
+            canCancel = token,
+            canPersistAfterPhoneSleeps = true,
+            resourceClass = "GitHub-hosted or self-hosted CI runners selected by the repository workflow",
+            limitations = "Official workflow API only; no arbitrary shell or file transfer. Commands use: workflows|runs|trigger|jobs|logs|artifacts|cancel owner/repo ...",
+        )
+    }
+
+    override suspend fun execute(request: RuntimeExecutionRequest): RuntimeExecutionResult {
+        val parsed = parseGitHubActionsCommand(request.command)
+            ?: return RuntimeExecutionResult("github-actions", request.command, -1, "", "Use one of: workflows owner/repo; runs owner/repo [limit]; trigger owner/repo workflow.yml [ref]; jobs owner/repo runId; logs owner/repo jobId; artifacts owner/repo runId; cancel owner/repo runId.", "github-actions-api")
+        val (owner, repo) = parsed.repo.split('/', limit = 2)
+        return try {
+            val output = when (parsed.operation) {
+                "workflows" -> client.listWorkflows(owner, repo, parsed.argument.toIntOrNull() ?: 30).joinToString("\n") { "workflow=${it.path.substringAfterLast('/')} name=${it.name} state=${it.state} ${it.htmlUrl}" }.ifBlank { "No workflows found." }
+                "runs" -> client.listWorkflowRuns(owner, repo, parsed.limit).joinToString("\n") { "run=${it.id} ${it.name} [${it.status}/${it.conclusion ?: "-"}] branch=${it.branch} ${it.htmlUrl}" }.ifBlank { "No workflow runs found." }
+                "trigger" -> {
+                    val workflow = parsed.argument.ifBlank { return RuntimeExecutionResult("github-actions", request.command, -1, "", "workflow file is required", "github-actions-api") }
+                    client.triggerWorkflow(owner, repo, workflow, parsed.ref)
+                }
+                "jobs" -> {
+                    val runId = parsed.argument.toLongOrNull() ?: return RuntimeExecutionResult("github-actions", request.command, -1, "", "numeric run id is required", "github-actions-api")
+                    client.getWorkflowJobs(owner, repo, runId)
+                }
+                "logs" -> {
+                    val jobId = parsed.argument.toLongOrNull() ?: return RuntimeExecutionResult("github-actions", request.command, -1, "", "numeric job id is required", "github-actions-api")
+                    client.getJobLogs(owner, repo, jobId)
+                }
+                "cancel" -> {
+                    val runId = parsed.argument.toLongOrNull() ?: return RuntimeExecutionResult("github-actions", request.command, -1, "", "numeric run id is required", "github-actions-api")
+                    client.cancelWorkflowRun(owner, repo, runId)
+                }
+                "artifacts" -> {
+                    val runId = parsed.argument.toLongOrNull() ?: return RuntimeExecutionResult("github-actions", request.command, -1, "", "numeric run id is required", "github-actions-api")
+                    client.listArtifacts(owner, repo, runId).joinToString("\n") { "artifact=${it.id} name=${it.name} bytes=${it.sizeInBytes} expired=${it.expired}" }.ifBlank { "No artifacts for run $runId." }
+                }
+                else -> "unsupported operation"
+            }
+            RuntimeExecutionResult("github-actions", request.command, 0, output, "", "github-actions-api")
+        } catch (e: Exception) {
+            RuntimeExecutionResult("github-actions", request.command, -1, "", e.message ?: "GitHub Actions request failed", "github-actions-api")
+        }
+    }
+
+    override suspend fun transfer(localPath: String, remotePath: String, upload: Boolean, timeoutMs: Long): RuntimeExecutionResult =
+        RuntimeExecutionResult("github-actions", "artifact transfer", -1, "", "GitHub Actions does not expose arbitrary runtime file transfer; use github_actions_artifacts with owner/repo for real artifact downloads.", "github-actions-api")
 }
 
 class UniversalRuntimeCenter(

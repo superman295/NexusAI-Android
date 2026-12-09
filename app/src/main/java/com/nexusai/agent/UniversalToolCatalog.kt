@@ -56,7 +56,7 @@ object UniversalToolCatalog {
         "ssh_worker_submit" to Curated(UniversalToolEnvironment.REMOTE, UniversalToolRisk.EXTERNAL_WRITE, listOf("configured SSH trust"), listOf("network", "ssh_server"), 30_000),
         "social_publish" to Curated(UniversalToolEnvironment.NETWORK_API, UniversalToolRisk.EXTERNAL_WRITE, listOf("social provider credential"), listOf("internet", "official social api"), 120_000),
         "studio_render" to Curated(UniversalToolEnvironment.STUDIO, UniversalToolRisk.LOCAL_CHANGE, emptyList(), listOf("ffmpeg when rendering"), 600_000),
-        "runtime_exec" to Curated(UniversalToolEnvironment.MIXED, UniversalToolRisk.LOCAL_CHANGE, listOf("runtime-specific execution permission"), listOf("termux or trusted SSH"), 600_000),
+        "runtime_exec" to Curated(UniversalToolEnvironment.MIXED, UniversalToolRisk.EXTERNAL_WRITE, listOf("runtime-specific execution permission"), listOf("termux, trusted SSH or GitHub token/workflow"), 600_000),
         "runtime_transfer" to Curated(UniversalToolEnvironment.MIXED, UniversalToolRisk.EXTERNAL_WRITE, listOf("file access", "remote trust when SSH"), listOf("termux or trusted SSH"), 180_000),
         "runtime_list" to Curated(UniversalToolEnvironment.INTERNAL, UniversalToolRisk.READ_ONLY, emptyList(), emptyList(), 30_000),
     )
