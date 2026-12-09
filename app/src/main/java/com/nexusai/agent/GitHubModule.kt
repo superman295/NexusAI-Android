@@ -6,6 +6,7 @@ import com.nexusai.risk.RiskCategory
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import java.io.File
@@ -94,14 +95,18 @@ internal class GitHubModule(
                     val message = args.requireStr("message")
                     val files = args["files"]?.jsonArray?.map { el ->
                         val o = el.jsonObject
-                        val path = (o["path"] as? JsonPrimitive)?.content.orEmpty()
-                        val content = (o["content"] as? JsonPrimitive)?.content.orEmpty()
+                        val path = (o["path"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+                        val content = (o["content"] as? JsonPrimitive)?.contentOrNull
+                            ?: throw IllegalArgumentException("each file object must include string content")
                         path to content
                     }.orEmpty()
-                    if (files.isEmpty()) return fail("files must contain at least one object with path and content")
-                    val summary = "Commit ${files.size} file(s) atomically to GitHub\nrepo: $owner/$repo\nbranch: $branch\ncommit: $message\nfiles:\n" +
-                        files.take(30).joinToString("\n") { "- ${it.first} (${it.second.length} chars)" }
-                    if (!gate.confirm(RiskCategory.CHANGE, summary)) declined() else ok(client.commitFiles(owner, repo, branch, message, files))
+                    val deletePaths = args["delete_paths"]?.jsonArray?.map { (it as? JsonPrimitive)?.content.orEmpty() }.orEmpty()
+                    if (files.isEmpty() && deletePaths.isEmpty()) return fail("files or delete_paths must contain at least one repository-relative path")
+                    val summary = "Commit ${files.size} write(s) and ${deletePaths.size} deletion(s) atomically to GitHub\nrepo: $owner/$repo\nbranch: $branch\ncommit: $message\nfiles:\n" +
+                        files.take(30).joinToString("\n") { "- ${it.first} (${it.second.length} chars)" } +
+                        if (deletePaths.isEmpty()) "" else "\ndelete:\n" + deletePaths.take(30).joinToString("\n") { "- $it" }
+                    val category = if (deletePaths.isEmpty()) RiskCategory.CHANGE else RiskCategory.DELETE
+                    if (!gate.confirm(category, summary)) declined() else ok(client.commitFiles(owner, repo, branch, message, files, deletePaths))
                 }
                 "github_compare" -> ok(
                     client.compareRefs(
@@ -304,7 +309,7 @@ internal class GitHubModule(
             ),
             ToolSpec(
                 "github_commit_files",
-                "Create one atomic GitHub commit with multiple file writes through the official Git Data API. Prefer this over repeated github_put_file calls for multi-file changes.",
+                "Create one atomic GitHub commit with multiple file writes and/or deletions through the official Git Data API. Prefer this over repeated github_put_file calls for multi-file changes.",
                 obj(
                     "owner" to str("Repo owner."),
                     "repo" to str("Repo name."),
@@ -325,7 +330,12 @@ internal class GitHubModule(
                             })
                         })
                     },
-                    required = listOf("owner", "repo", "message", "files"),
+                    "delete_paths" to buildJsonObject {
+                        put("type", JsonPrimitive("array"))
+                        put("description", JsonPrimitive("Optional repository-relative files to delete atomically. Deletions require DELETE confirmation."))
+                        put("items", str("Repository-relative file path."))
+                    },
+                    required = listOf("owner", "repo", "message"),
                 ),
             ),
             ToolSpec(

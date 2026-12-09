@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -247,18 +248,23 @@ class GitHubClient(
         branch: String,
         message: String,
         files: List<Pair<String, String>>,
+        deletePaths: List<String> = emptyList(),
     ): String {
-        require(files.isNotEmpty()) { "at least one file is required" }
-        val cleanFiles = files.map { (path, content) ->
+        require(files.isNotEmpty() || deletePaths.isNotEmpty()) { "at least one file write or deletion is required" }
+        fun cleanRepoPath(path: String): String {
             val normalized = path.trim().trimStart('/')
             require(normalized.isNotBlank()) { "file path must not be blank" }
             require(normalized.split('/').all { it.isNotBlank() && it != "." && it != ".." }) {
                 "file path must be a clean repository-relative file path: $path"
             }
-            normalized to content
-        }.distinctBy { it.first }
+            return normalized
+        }
+        val cleanFiles = files.map { (path, content) -> cleanRepoPath(path) to content }.distinctBy { it.first }
         require(cleanFiles.size == files.size) { "duplicate file paths are not allowed in one atomic commit" }
-        require(cleanFiles.size <= 100) { "at most 100 files per atomic commit" }
+        val cleanDeletes = deletePaths.map(::cleanRepoPath).distinct()
+        require(cleanDeletes.size == deletePaths.size) { "duplicate delete paths are not allowed in one atomic commit" }
+        require(cleanFiles.map { it.first }.none { it in cleanDeletes }) { "the same path cannot be written and deleted in one atomic commit" }
+        require(cleanFiles.size + cleanDeletes.size <= 100) { "at most 100 file operations per atomic commit" }
         require(cleanFiles.sumOf { it.second.length } <= 500_000) { "atomic commit content is limited to 500000 characters" }
         val (_, refText) = request("GET", "/repos/$owner/$repo/git/ref/heads/$branch")
         val baseCommitSha = json.parseToJsonElement(refText).jsonObject["object"]?.jsonObject?.get("sha")?.jsonPrimitive?.contentOrNull
@@ -268,13 +274,19 @@ class GitHubClient(
             ?: throw GitHubApiException(500, "Could not resolve tree SHA for commit $baseCommitSha")
         val (_, baseTreeText) = request("GET", "/repos/$owner/$repo/git/trees/$baseTreeSha?recursive=1")
         val baseTreeRoot = json.parseToJsonElement(baseTreeText).jsonObject
-        val existingModes = baseTreeRoot["tree"]?.jsonArray?.mapNotNull { el ->
+        val baseEntries = baseTreeRoot["tree"]?.jsonArray?.mapNotNull { el ->
             val o = el.jsonObject
             val path = o["path"]?.jsonPrimitive?.contentOrNull.orEmpty()
-            val type = o["type"]?.jsonPrimitive?.contentOrNull.orEmpty()
-            val mode = o["mode"]?.jsonPrimitive?.contentOrNull.orEmpty()
-            if (path.isBlank() || type != "blob" || mode !in setOf("100644", "100755", "120000")) null else path to mode
-        }.orEmpty().toMap().toMutableMap()
+            if (path.isBlank()) null else Triple(
+                path,
+                o["type"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                o["mode"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            )
+        }.orEmpty()
+        val existingTypes = baseEntries.associate { it.first to it.second }.toMutableMap()
+        val existingModes = baseEntries.mapNotNull { (path, type, mode) ->
+            if (type == "blob" && mode in setOf("100644", "100755", "120000")) path to mode else null
+        }.toMap().toMutableMap()
         if (baseTreeRoot["truncated"]?.jsonPrimitive?.contentOrNull == "true") {
             data class DirectTreeEntry(val path: String, val type: String, val mode: String, val sha: String)
             val directTrees = mutableMapOf<String, Pair<List<DirectTreeEntry>, Boolean>>()
@@ -316,9 +328,22 @@ class GitHubClient(
                 return null
             }
 
-            for (path in cleanFiles.map { it.first }.filter { it !in existingModes }) {
-                directExistingMode(path)?.let { existingModes[path] = it }
+            val affectedPaths = (cleanFiles.map { it.first } + cleanDeletes).distinct()
+            for (path in affectedPaths.filter { it !in existingTypes }) {
+                directExistingMode(path)?.let {
+                    existingTypes[path] = "blob"
+                    existingModes[path] = it
+                }
             }
+        }
+        cleanFiles.map { it.first }.forEach { path ->
+            val type = existingTypes[path]
+            if (type != null && type != "blob") throw IllegalStateException("Cannot atomically overwrite non-file GitHub path $path (type $type)")
+        }
+        cleanDeletes.forEach { path ->
+            val type = existingTypes[path]
+            if (type == null) throw IllegalStateException("Cannot delete $path because it does not exist in the base tree")
+            if (type != "blob") throw IllegalStateException("Cannot delete non-file GitHub path $path (type $type)")
         }
         val blobs = cleanFiles.map { (path, content) ->
             val blobPayload = buildJsonObject {
@@ -341,6 +366,14 @@ class GitHubClient(
                         put("sha", JsonPrimitive(sha))
                     })
                 }
+                cleanDeletes.forEach { path ->
+                    add(buildJsonObject {
+                        put("path", JsonPrimitive(path))
+                        put("mode", JsonPrimitive(existingModes[path] ?: "100644"))
+                        put("type", JsonPrimitive("blob"))
+                        put("sha", JsonNull)
+                    })
+                }
             })
         }
         val (_, treeText) = request("POST", "/repos/$owner/$repo/git/trees", treePayload)
@@ -361,7 +394,8 @@ class GitHubClient(
         }
         request("PATCH", "/repos/$owner/$repo/git/refs/heads/$branch", refPayload)
         val url = newCommitObject["html_url"]?.jsonPrimitive?.contentOrNull.orEmpty()
-        return "Committed ${cleanFiles.size} file(s) atomically on $branch (commit ${newCommitSha.take(10)})" +
+        val operationSummary = "${cleanFiles.size} write(s)" + if (cleanDeletes.isNotEmpty()) ", ${cleanDeletes.size} deletion(s)" else ""
+        return "Committed $operationSummary atomically on $branch (commit ${newCommitSha.take(10)})" +
             if (url.isNotBlank()) "\n$url" else ""
     }
 

@@ -181,6 +181,48 @@ class GitHubClientTest {
     }
 
 
+
+    @Test fun commitFilesCanDeletePathsAtomicallyWithoutCreatingBlobsForThem() = runBlocking {
+        val server = MockWebServer()
+        val bodies = java.util.Collections.synchronizedMap(mutableMapOf<String, String>())
+        var blobCount = 0
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                if (request.getHeader("Authorization") != "Bearer ghp_test_token") return MockResponse().setResponseCode(401)
+                val path = request.path.orEmpty()
+                val body = request.body.readUtf8()
+                if (body.isNotBlank()) bodies[request.method + " " + path] = body
+                return when {
+                    path == "/repos/o/r/git/ref/heads/work" && request.method == "GET" -> MockResponse().setBody("""{"object":{"sha":"basecommit"}}""")
+                    path == "/repos/o/r/git/commits/basecommit" && request.method == "GET" -> MockResponse().setBody("""{"tree":{"sha":"basetree"}}""")
+                    path == "/repos/o/r/git/trees/basetree?recursive=1" && request.method == "GET" ->
+                        MockResponse().setBody("""{"tree":[{"path":"src/A.kt","type":"blob","mode":"100755"},{"path":"docs/old.md","type":"blob","mode":"120000"}],"truncated":false}""")
+                    path == "/repos/o/r/git/blobs" && request.method == "POST" -> {
+                        blobCount += 1
+                        MockResponse().setBody("""{"sha":"blob$blobCount"}""")
+                    }
+                    path == "/repos/o/r/git/trees" && request.method == "POST" -> MockResponse().setBody("""{"sha":"newtree"}""")
+                    path == "/repos/o/r/git/commits" && request.method == "POST" -> MockResponse().setBody("""{"sha":"newcommit123456","html_url":"https://example.test/commit/newcommit123456"}""")
+                    path == "/repos/o/r/git/refs/heads/work" && request.method == "PATCH" -> MockResponse().setBody("""{"ref":"refs/heads/work"}""")
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+        server.start()
+        try {
+            val gh = GitHubClient(OkHttpClient(), tokenProvider = { "ghp_test_token" }, baseUrl = server.url("").toString())
+            val result = gh.commitFiles("o", "r", "work", "test", listOf("src/A.kt" to "updated"), listOf("docs/old.md"))
+            assertTrue(result.contains("1 write(s), 1 deletion(s)"))
+            assertEquals(1, blobCount)
+            val treeBody = bodies["POST /repos/o/r/git/trees"].orEmpty()
+            assertTrue(treeBody, treeBody.contains("\"path\":\"docs/old.md\""))
+            assertTrue(treeBody, treeBody.contains("\"sha\":null"))
+            assertTrue(treeBody, treeBody.contains("\"mode\":\"120000\""))
+        } finally {
+            server.shutdown()
+        }
+    }
+
     @Test fun pullRequestsAndCheckRunsUseOfficialEndpoints() = runBlocking {
         val server = MockWebServer()
         var patchBody = ""
