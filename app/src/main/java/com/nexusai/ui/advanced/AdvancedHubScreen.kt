@@ -317,8 +317,9 @@ private fun HubDirectory(query: String, onQuery: (String) -> Unit, onOpen: (HubT
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                 )
-                QuickActionCard(
-                    hubTr("Check whether everything is working", "Verificar se tudo está funcionando"),
+                if (query.isBlank()) {
+                    QuickActionCard(
+                        hubTr("Check whether everything is working", "Verificar se tudo está funcionando"),
                     hubTr("Tests internet, AI provider, GitHub, Termux, MCP, permissions and storage.", "Testa internet, provedor de IA, GitHub, Termux, MCP, permissões e armazenamento."),
                 ) { onOpen(HubTab.DOCTOR) }
                 QuickActionCard(
@@ -343,6 +344,7 @@ private fun HubDirectory(query: String, onQuery: (String) -> Unit, onOpen: (HubT
                     hubTr("Create an automation", "Criar uma automação"),
                     hubTr("Build durable workflows with schedules, events, checkpoints and recovery.", "Monte workflows duráveis com agendas, eventos, checkpoints e recuperação."),
                 ) { onOpen(HubTab.WORKFLOWS) }
+                }
             }
         }
         val searching = query.isNotBlank()
