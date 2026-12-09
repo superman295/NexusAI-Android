@@ -176,7 +176,8 @@ internal object SshTransportProcessMatcher {
                 token.startsWith("-") -> return false
                 else -> {
                     positional += token
-                    index++
+                    positional += tokens.drop(index + 1)
+                    break
                 }
             }
         }
