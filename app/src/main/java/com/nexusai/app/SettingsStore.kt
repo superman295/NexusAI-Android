@@ -455,6 +455,15 @@ class SettingsStore internal constructor(
         }
     }
 
+    /** Keeps [v] as the chosen model for [mode], even while another provider is currently active. */
+    suspend fun setModelFor(mode: AuthMode, v: String) {
+        store.edit { prefs ->
+            val key = ModelProviders.modelPref(mode)
+            val id = v.trim()
+            if (id.isEmpty()) prefs.remove(key) else prefs[key] = id
+        }
+    }
+
     /** "자동": no model is kept, so the newest of the default's family is used (see [ModelUpgrade]). */
     suspend fun setModelAuto() {
         store.edit { prefs -> prefs.remove(ModelProviders.modelPref(modeOf(prefs))) }

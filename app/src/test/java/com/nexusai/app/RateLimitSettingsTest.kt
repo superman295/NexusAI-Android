@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import com.nexusai.security.SecretBox
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -33,6 +34,13 @@ class RateLimitSettingsTest {
         assertEquals(7_000, limits.totalTokensPerMinute)
         assertEquals(30, limits.requestsPerMinute)
         assertEquals(14_400, limits.requestsPerDay)
+    }
+
+
+    @Test fun inactiveProviderModelChoiceIsPreserved() = runBlocking {
+        val settings = SettingsStore(MemoryPrefs(), box)
+        settings.setModelFor(AuthMode.COMPATIBLE, "openai/gpt-oss-20b")
+        assertEquals("openai/gpt-oss-20b", settings.modelFor(AuthMode.COMPATIBLE).first())
     }
 
     @Test fun explicitPerModelLimitsOverrideDefaults() = runBlocking {

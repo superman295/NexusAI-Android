@@ -97,11 +97,9 @@ internal class ModelGatewayModule(
         val existingModel = settings.modelFor(AuthMode.COMPATIBLE).first().trim()
         val modelReady = selectedModel.isNotBlank() || (!endpointChanged && existingModel.isNotBlank())
         val keyReady = spec.keyPageUrl.isBlank() || (savedKey.isNotBlank() && (!keyReuseRisk || reuseSavedKey))
+        if (selectedModel.isNotBlank()) settings.setModelFor(AuthMode.COMPATIBLE, selectedModel)
         val activate = modelReady && keyReady
-        if (activate) {
-            settings.setAuthMode(AuthMode.COMPATIBLE)
-            if (selectedModel.isNotBlank()) settings.setModel(selectedModel)
-        }
+        if (activate) settings.setAuthMode(AuthMode.COMPATIBLE)
         audit?.record("MODEL_GATEWAY", "configure_preset", spec.id + if (activate) " activated" else " prepared")
         val keyInstruction = if (spec.keyPageUrl.isBlank()) {
             "No remote key is normally needed for this local endpoint."
