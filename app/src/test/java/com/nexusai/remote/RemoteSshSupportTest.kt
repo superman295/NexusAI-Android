@@ -121,7 +121,7 @@ class RemoteSshSupportTest {
         File(jobs, "job_dead.pid").writeText("999999999 0\n")
         File(jobs, "job_live.running").writeText("#!/bin/sh\nsleep 30\n")
         val liveProcess = ProcessBuilder("/bin/sh", "-c", "sleep 30", "job_live.running").start()
-        val livePid = Process::class.java.getMethod("pid").invoke(liveProcess) as Long
+        val livePid = processPid(liveProcess)
         File(jobs, "job_live.pid").writeText("$livePid 0\n")
         File(jobs, "job_old.orphaned").writeText("#!/bin/sh\necho old\n")
         File(results, "job_legacy.stdout").writeText("live-stdout-tail")
@@ -152,6 +152,61 @@ class RemoteSshSupportTest {
         assertTrue("workerOutputCommand failed: $output", outputRun.waitFor() == 0)
         assertTrue(output.contains("live-stdout-tail"))
         assertTrue(output.contains("live-stderr-tail"))
+    }
+
+    @Test fun workerCancelCommandVerifiesLiveWorkerIdentity() {
+        assumeTrue(pythonAvailable())
+        val home = tmp.newFolder("worker-cancel-command-home")
+        val root = File(home, ".opua-worker")
+        val jobs = File(root, "jobs").apply { mkdirs() }
+        File(root, "results").mkdirs()
+        File(root, "cancel").mkdirs()
+        val workerFile = File(root, "worker.py").apply { writeText(RemoteSshSupport.WORKER_SCRIPT) }
+        File(jobs, "job_cancelcmd.sh").writeText("#!/bin/sh\nsleep 30\n")
+        val worker = ProcessBuilder("python3", workerFile.absolutePath).apply {
+            environment()["HOME"] = home.absolutePath
+            redirectErrorStream(true)
+            redirectOutput(File(home, "worker.log"))
+        }.start()
+        try {
+            val workerPid = processPid(worker)
+            File(root, "worker.pid").writeText("$workerPid\n")
+            assertTrue("worker version was not written", waitForFile(File(root, "worker.version")))
+            val run = ProcessBuilder("/bin/sh", "-c", RemoteSshSupport.workerCancelCommand("job_cancelcmd")).apply {
+                environment()["HOME"] = home.absolutePath
+                redirectErrorStream(true)
+            }.start()
+            val output = run.inputStream.readBytes().toString(Charsets.UTF_8)
+            assertTrue("workerCancelCommand rejected a verified live worker: $output", run.waitFor() == 0)
+            assertTrue(output.contains("cancellation_requested:job_cancelcmd"))
+        } finally {
+            worker.destroy()
+            if (!worker.waitFor(2, TimeUnit.SECONDS)) worker.destroyForcibly()
+        }
+
+        val badHome = tmp.newFolder("worker-cancel-wrongpid-home")
+        val badRoot = File(badHome, ".opua-worker")
+        val badJobs = File(badRoot, "jobs").apply { mkdirs() }
+        File(badRoot, "results").mkdirs()
+        File(badRoot, "cancel").mkdirs()
+        File(badRoot, "worker.py").writeText("# CANCEL = yes\n")
+        File(badJobs, "job_wrongpid.sh").writeText("#!/bin/sh\nsleep 30\n")
+        val wrongProcess = ProcessBuilder("/bin/sh", "-c", "sleep 30").start()
+        try {
+            val wrongPid = processPid(wrongProcess)
+            File(badRoot, "worker.pid").writeText("$wrongPid\n")
+            File(badRoot, "worker.version").writeText("3 pid=$wrongPid")
+            val run = ProcessBuilder("/bin/sh", "-c", RemoteSshSupport.workerCancelCommand("job_wrongpid")).apply {
+                environment()["HOME"] = badHome.absolutePath
+                redirectErrorStream(true)
+            }.start()
+            val output = run.inputStream.readBytes().toString(Charsets.UTF_8)
+            assertTrue("workerCancelCommand accepted a reused/wrong worker pid: $output", run.waitFor() != 0)
+            assertTrue(output.contains("worker pid does not match"))
+        } finally {
+            wrongProcess.destroy()
+            if (!wrongProcess.waitFor(2, TimeUnit.SECONDS)) wrongProcess.destroyForcibly()
+        }
     }
 
     @Test fun workerScriptRecoversAndCancelsTrackedJobsAfterRestart() {
@@ -238,6 +293,8 @@ class RemoteSshSupportTest {
             if (!worker.waitFor(2, TimeUnit.SECONDS)) worker.destroyForcibly()
         }
     }
+
+    private fun processPid(process: Process): Long = Process::class.java.getMethod("pid").invoke(process) as Long
 
     private fun startWorker(workerFile: File, home: File): Process = ProcessBuilder("python3", workerFile.absolutePath).apply {
         environment()["HOME"] = home.absolutePath

@@ -7,7 +7,7 @@
 - Jobs `.running` verificáveis são recuperados após reinício do worker: o novo processo valida identidade por `/proc`, continua monitorando timeout/saída/cancelamento e finaliza o resultado com `recovered=true`; jobs legados sem metadata viram `.orphaned` com resultado `interrupted` explícito em vez de ficarem eternamente como execução falsa.
 - `ssh_worker_jobs` agora distingue `running_verified`, `pid_present_unverified`, `pid_present_no_procfs`, `no_live_process`, `untracked_legacy` e lista órfãos, sem transformar marcadores antigos em estado vivo inventado.
 - Nova ferramenta `ssh_worker_output` lê cauda limitada de stdout/stderr enquanto o job ainda executa; o JSON final de `ssh_worker_result` continua sendo a fonte autoritativa.
-- O protocolo de cancelamento foi versionado para worker 3 e continua falhando fechado quando um processo worker antigo ainda está ativo.
+- O protocolo de cancelamento foi versionado para worker 3, falha fechado quando um processo worker antigo ainda está ativo e valida a linha de comando do PID do worker via `/proc` para reduzir confiança em PID reutilizado.
 
 ## [6.0.0-alpha11] - 2026-12-09
 
