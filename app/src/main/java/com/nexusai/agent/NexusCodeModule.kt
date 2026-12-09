@@ -72,6 +72,7 @@ internal class NexusCodeModule(
                 "kind" to prop("string", "build, test or custom."),
                 "command" to prop("string", "Required for kind=custom; otherwise the project build/test command is used."),
                 "timeout_ms" to prop("integer", "Timeout in milliseconds, default 600000."),
+                "lock_paths" to prop("string", "Optional comma-separated project-relative files/directories this command is declared to write; used only for semantic multi-agent coordination."),
             )),
         ),
         ToolSpec(
@@ -81,6 +82,7 @@ internal class NexusCodeModule(
                 "project_id" to prop("string", "Managed project id."),
                 "command" to prop("string", "Exact shell command."),
                 "timeout_ms" to prop("integer", "Timeout in milliseconds, default 600000."),
+                "lock_paths" to prop("string", "Optional comma-separated project-relative files/directories this command is declared to write; used only for semantic multi-agent coordination."),
             )),
         ),
         ToolSpec(
@@ -219,10 +221,24 @@ internal class NexusCodeModule(
         if (command.isBlank()) return fail("no ${if (shell) "shell" else kind} command configured for project ${p.id}")
         if (isFeatureGroupDisabled("termux")) return fail("Termux execution is disabled in the chat feature panel; enable Termux and SSH before running project commands.")
         val timeout = (args.int("timeout_ms") ?: 600_000).toLong().coerceIn(1_000, 600_000)
+        val rootCanon = root.canonicalFile
+        val lockInput = args.str("lock_paths").orEmpty()
+        val lockPaths = if (lockInput.isBlank()) {
+            emptyList()
+        } else {
+            resolveProjectRelativePaths(rootCanon, lockInput)?.second
+                ?: return fail("lock_paths must be explicit repository-relative non-glob paths inside the project")
+        }
+        semanticFileLocks?.conflicts(ownerToken, lockPaths)?.firstOrNull()?.let { conflict ->
+            return fail("semantic file lock conflict: ${conflict.id} owner=${conflict.ownerToken} path=${conflict.path}")
+        }
         val label = if (shell) "Run project shell command" else "Run $kind verification"
         val category = if (TermuxRiskClassifier.classify(command) == CommandRiskLevel.DESTRUCTIVE) RiskCategory.DELETE else RiskCategory.CHANGE
-        if (!gate.confirm(category, "$label in ${p.name}?\nworking directory: ${p.localDir}\ncommand: $command")) return declined()
-        val res = commandRunner(projectShellCommand(command, root), root, timeout)
+        val lockNote = if (lockPaths.isEmpty()) "" else "\ndeclared write coordination paths: $lockInput\n(these paths coordinate other agents; they do not restrict what the shell command can access)"
+        if (!gate.confirm(category, "$label in ${p.name}?\nworking directory: ${p.localDir}\ncommand: $command$lockNote")) return declined()
+        val res = withAutomaticFileLocks(ownerToken, lockPaths, "declared NEXUS Code shell write guard") {
+            commandRunner(projectShellCommand(command, rootCanon), rootCanon, timeout)
+        }
         val output = SecretRedactor.redact((res.stdout + if (res.stderr.isNotBlank()) "\nstderr:\n${res.stderr}" else "").take(12_000))
         store.appendLog(p.id, "${if (shell) "shell" else kind} exit=${res.exitCode}: ${SecretRedactor.redact(command)}")
         if (!shell && kind in setOf("build", "test")) {
@@ -233,6 +249,44 @@ internal class NexusCodeModule(
             )
         }
         return ToolResult("exit=${res.exitCode}\n" + output, null, null, null)
+    }
+
+    private fun resolveProjectRelativePaths(rootCanon: File, input: String): Pair<List<String>, List<String>>? {
+        val relative = input.split(',').map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        if (relative.isEmpty() || relative.size > 100) return null
+        val absolute = mutableListOf<String>()
+        for (part in relative) {
+            if (File(part).isAbsolute || part == "." || part == ".." || part.startsWith("../") || part.contains("/../")) return null
+            if (part.startsWith(":") || part.any { it == '*' || it == '?' || it == '[' || it == ']' }) return null
+            val resolved = File(rootCanon, part).canonicalFile
+            if (!resolved.path.startsWith(rootCanon.path + File.separator) && resolved != rootCanon) return null
+            absolute += resolved.path
+        }
+        return relative to absolute
+    }
+
+    private suspend fun <T> withAutomaticFileLocks(
+        ownerToken: String,
+        absolutePaths: List<String>,
+        reason: String,
+        block: suspend () -> T,
+    ): T {
+        val lockStore = semanticFileLocks ?: return block()
+        if (absolutePaths.isEmpty()) return block()
+        val conflict = lockStore.conflicts(ownerToken, absolutePaths).firstOrNull()
+        if (conflict != null) throw IllegalStateException("semantic file lock conflict: ${conflict.id} owner=${conflict.ownerToken} path=${conflict.path}")
+        val automatic = mutableListOf<String>()
+        try {
+            for (path in absolutePaths) {
+                if (lockStore.coveringLock(ownerToken, path) != null) continue
+                val acquired = lockStore.acquire(ownerToken, path, reason, 5 * 60_000L)
+                val lock = acquired.first ?: throw IllegalStateException("semantic file lock conflict: ${acquired.second}")
+                automatic += lock.id
+            }
+            return block()
+        } finally {
+            automatic.forEach { id -> runCatching { lockStore.release(ownerToken, id) } }
+        }
     }
 
     private suspend fun gitOperation(args: JsonObject, ownerToken: String): ToolResult {
@@ -249,39 +303,6 @@ internal class NexusCodeModule(
             return !value.contains("..") && !value.contains("@{") && !value.endsWith("/") && !value.endsWith(".lock")
         }
 
-        fun resolvePaths(): Pair<List<String>, List<String>>? {
-            val input = args.str("paths").orEmpty()
-            val relative = input.split(',').map { it.trim() }.filter { it.isNotBlank() }.distinct()
-            if (relative.isEmpty() || relative.size > 100) return null
-            val absolute = mutableListOf<String>()
-            for (part in relative) {
-                if (File(part).isAbsolute || part == "." || part == ".." || part.startsWith("../") || part.contains("/../")) return null
-                if (part.startsWith(":") || part.any { it == '*' || it == '?' || it == '[' || it == ']' }) return null
-                val resolved = File(rootCanon, part).canonicalFile
-                if (!resolved.path.startsWith(rootCanon.path + File.separator) && resolved != rootCanon) return null
-                absolute += resolved.path
-            }
-            return relative to absolute
-        }
-
-        suspend fun <T> withRestoreLocks(absolutePaths: List<String>, block: suspend () -> T): T {
-            val lockStore = semanticFileLocks ?: return block()
-            val conflict = lockStore.conflicts(ownerToken, absolutePaths).firstOrNull()
-            if (conflict != null) throw IllegalStateException("semantic file lock conflict: ${conflict.id} owner=${conflict.ownerToken} path=${conflict.path}")
-            val automatic = mutableListOf<String>()
-            try {
-                for (path in absolutePaths) {
-                    if (lockStore.coveringLock(ownerToken, path) != null) continue
-                    val acquired = lockStore.acquire(ownerToken, path, "automatic NEXUS Code git restore guard", 5 * 60_000L)
-                    val lock = acquired.first ?: throw IllegalStateException("semantic file lock conflict: ${acquired.second}")
-                    automatic += lock.id
-                }
-                return block()
-            } finally {
-                automatic.forEach { id -> runCatching { lockStore.release(ownerToken, id) } }
-            }
-        }
-
         val baseCheck = "git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo 'not a git repository' >&2; exit 128; }; "
         val action = when (operation) {
             "branch" -> {
@@ -294,7 +315,7 @@ internal class NexusCodeModule(
                 GitAction(RiskCategory.CHANGE, "Create Git branch", cmd, from.isNotBlank(), emptyList())
             }
             "commit" -> {
-                val pair = resolvePaths() ?: return fail("commit requires explicit repository-relative paths inside the project")
+                val pair = resolveProjectRelativePaths(rootCanon, args.str("paths").orEmpty()) ?: return fail("commit requires explicit repository-relative paths inside the project")
                 val (relative, _) = pair
                 val message = args.requireStr("message")
                 val pathArgs = relative.joinToString(" ") { RemoteServerStore.shellQuote(it) }
@@ -303,7 +324,7 @@ internal class NexusCodeModule(
                 GitAction(RiskCategory.CHANGE, "Commit explicit project files", cmd, false, emptyList())
             }
             "restore" -> {
-                val pair = resolvePaths() ?: return fail("restore requires explicit repository-relative paths inside the project")
+                val pair = resolveProjectRelativePaths(rootCanon, args.str("paths").orEmpty()) ?: return fail("restore requires explicit repository-relative paths inside the project")
                 val (relative, absolute) = pair
                 val pathArgs = relative.joinToString(" ") { RemoteServerStore.shellQuote(it) }
                 val cmd = baseCheck + "git restore --worktree --staged -- $pathArgs"
@@ -322,7 +343,7 @@ internal class NexusCodeModule(
         if (!gate.confirm(action.category, details)) return declined()
 
         val res = if (operation == "restore") {
-            withRestoreLocks(action.lockPaths) {
+            withAutomaticFileLocks(ownerToken, action.lockPaths, "automatic NEXUS Code git restore guard") {
                 commandRunner(projectShellCommand(action.command, rootCanon), rootCanon, timeout)
             }
         } else {

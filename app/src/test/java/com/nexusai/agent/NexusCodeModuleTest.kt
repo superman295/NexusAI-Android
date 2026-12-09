@@ -244,6 +244,33 @@ class NexusCodeModuleTest {
         assertTrue(broadRestore.output.startsWith("ERROR"))
     }
 
+
+    @Test
+    fun declaredShellLockRejectsForeignConflictAndPreservesExplicitOwnLock() = runTest {
+        val h = harness()
+        val target = File(h.projectDir, "hello.py").absolutePath
+        val (foreign, _) = h.locks.acquire("owner-b", target, "other conversation", 60_000)
+        assertTrue(foreign != null)
+        val blocked = h.module.run("nexus_code_shell", buildJsonObject {
+            put("project_id", h.projectId)
+            put("command", "printf x > hello.py")
+            put("lock_paths", "hello.py")
+        }, context)
+        assertTrue(blocked.output.startsWith("ERROR"))
+        assertTrue(blocked.output.contains("semantic file lock conflict"))
+        assertTrue(h.locks.release("owner-b", foreign!!.id).first)
+
+        val (own, _) = h.locks.acquire("run:unknown", target, "explicit coordination", 60_000)
+        assertTrue(own != null)
+        val allowed = h.module.run("nexus_code_shell", buildJsonObject {
+            put("project_id", h.projectId)
+            put("command", "printf x > hello.py")
+            put("lock_paths", "hello.py")
+        }, context)
+        assertFalse(allowed.output, allowed.output.startsWith("ERROR"))
+        assertTrue(h.locks.list().any { it.id == own!!.id })
+    }
+
     @Test
     fun patchHonorsAnotherOwnersSemanticFileLock() = runTest {
         val h = harness()
