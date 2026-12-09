@@ -14,10 +14,14 @@ import org.junit.Test
 class SubagentCenterTest {
     private class FakeClient(private val answer: String) : ModelClient {
         var calls = 0
+        var lastPrompt = ""
         override suspend fun next(instructions: String, input: List<InputItem>, tools: List<ToolSpec>, onTextDelta: (String) -> Unit): ModelTurn {
             calls++
             assertTrue(instructions.contains("bounded headless subagent"))
-            assertTrue(input.filterIsInstance<InputItem.UserText>().single().text.contains("Task:"))
+            val prompt = input.filterIsInstance<InputItem.UserText>().single().text
+            assertTrue(prompt.contains("Task:"))
+            assertTrue(prompt.contains("Role boundary:"))
+            lastPrompt = prompt
             return ModelTurn(answer, emptyList(), Usage(11, 7))
         }
     }
@@ -26,7 +30,7 @@ class SubagentCenterTest {
     fun subagentUsesProvidedModelAndReportsUsage() = runTest {
         val client = FakeClient("relatório verificado")
         val center = SubagentCenter(backgroundScope, now = { 10L })
-        val rec = center.start(client, "reviewer", "Revise este plano", modelLabel = "GEMINI/test-model")
+        val rec = center.start(client, "auditor", "Revise este plano", modelLabel = "GEMINI/test-model")
         repeat(50) {
             if (center.get(rec.id)?.status == SubagentStatus.DONE) return@repeat
             delay(5)
@@ -38,6 +42,7 @@ class SubagentCenterTest {
         assertEquals(7, done.outputTokens)
         assertEquals("GEMINI/test-model", done.modelLabel)
         assertEquals(1, client.calls)
+        assertTrue(client.lastPrompt.contains("independently verify"))
     }
 
 
@@ -86,4 +91,9 @@ class SubagentCenterTest {
             center.start(blocking, "r", "overflow")
         }
     }
+    @Test
+    fun initialMultiagentLimitIsThree() {
+        assertEquals(3, SubagentCenter.MAX_ACTIVE_TOTAL)
+    }
+
 }

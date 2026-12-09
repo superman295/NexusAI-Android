@@ -49,7 +49,7 @@ class SubagentTooling(
 /** Bounded supervised headless workers. They reuse the caller's authenticated model connection; the main agent remains responsible for decisions and user-facing actions. */
 class SubagentCenter(
     private val scope: CoroutineScope,
-    private val maxParallel: Int = 2,
+    private val maxParallel: Int = 3,
     private val now: () -> Long = System::currentTimeMillis,
     /** Optional durable report sink; invoked after terminal DONE/FAILED records. */
     private val onFinished: suspend (SubagentRecord) -> Unit = {},
@@ -95,7 +95,7 @@ class SubagentCenter(
             val current = get(id) ?: return
             if (current.status == SubagentStatus.CANCELLED) return
             update(id) { it.copy(status = SubagentStatus.RUNNING, updatedAtMs = now()) }
-            val prompt = "Role: ${current.role}\n\nTask:\n${current.task}\n\nReturn a concise, evidence-based report to the supervising agent. State what was verified, uncertainty, and concrete next actions. Available tools are read-only; never invent evidence."
+            val prompt = "Role: ${current.role}\nRole boundary: ${roleInstruction(current.role)}\n\nTask:\n${current.task}\n\nReturn a concise, evidence-based report to the supervising agent. State what was verified, uncertainty, and concrete next actions. Available tools are read-only; never invent evidence."
             val input = ArrayList<InputItem>()
             input += InputItem.UserText(prompt)
             var finalText = ""
@@ -183,7 +183,7 @@ class SubagentCenter(
     }
 
     companion object {
-        const val MAX_ACTIVE_TOTAL = 4
+        const val MAX_ACTIVE_TOTAL = 3
         const val MAX_RECORDS = 20
         const val MAX_TURNS = 6
         const val MAX_CALLS_PER_TURN = 3
