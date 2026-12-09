@@ -6,6 +6,8 @@ import com.nexusai.risk.RiskCategory
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import java.io.File
 
 /**
@@ -64,6 +66,22 @@ internal class GitHubModule(
                     if (!gate.confirm(RiskCategory.CHANGE, summary)) declined() else ok(
                         client.putFile(owner, repo, path, content, message, branch, args.str("sha")),
                     )
+                }
+                "github_commit_files" -> {
+                    val owner = args.requireStr("owner")
+                    val repo = args.requireStr("repo")
+                    val branch = args.str("branch") ?: "main"
+                    val message = args.requireStr("message")
+                    val files = args["files"]?.jsonArray?.map { el ->
+                        val o = el.jsonObject
+                        val path = (o["path"] as? JsonPrimitive)?.content.orEmpty()
+                        val content = (o["content"] as? JsonPrimitive)?.content.orEmpty()
+                        path to content
+                    }.orEmpty()
+                    if (files.isEmpty()) return fail("files must contain at least one object with path and content")
+                    val summary = "Commit ${files.size} file(s) atomically to GitHub\nrepo: $owner/$repo\nbranch: $branch\ncommit: $message\nfiles:\n" +
+                        files.take(30).joinToString("\n") { "- ${it.first} (${it.second.length} chars)" }
+                    if (!gate.confirm(RiskCategory.CHANGE, summary)) declined() else ok(client.commitFiles(owner, repo, branch, message, files))
                 }
                 "github_compare" -> ok(
                     client.compareRefs(
@@ -211,6 +229,32 @@ internal class GitHubModule(
                     "branch" to str("Target branch (default main)."),
                     "sha" to str("Optional existing file SHA."),
                     required = listOf("owner", "repo", "path", "content", "message"),
+                ),
+            ),
+            ToolSpec(
+                "github_commit_files",
+                "Create one atomic GitHub commit with multiple file writes through the official Git Data API. Prefer this over repeated github_put_file calls for multi-file changes.",
+                obj(
+                    "owner" to str("Repo owner."),
+                    "repo" to str("Repo name."),
+                    "branch" to str("Target branch (default main)."),
+                    "message" to str("Commit message."),
+                    "files" to buildJsonObject {
+                        put("type", JsonPrimitive("array"))
+                        put("description", JsonPrimitive("Files to write atomically; each item needs path and full text content. Maximum 100 files."))
+                        put("items", buildJsonObject {
+                            put("type", JsonPrimitive("object"))
+                            put("properties", buildJsonObject {
+                                put("path", str("Repository-relative file path."))
+                                put("content", str("Full UTF-8 file content."))
+                            })
+                            put("required", kotlinx.serialization.json.buildJsonArray {
+                                add(JsonPrimitive("path"))
+                                add(JsonPrimitive("content"))
+                            })
+                        })
+                    },
+                    required = listOf("owner", "repo", "message", "files"),
                 ),
             ),
             ToolSpec(

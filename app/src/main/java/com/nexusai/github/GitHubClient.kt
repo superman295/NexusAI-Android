@@ -7,6 +7,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
@@ -172,6 +173,79 @@ class GitHubClient(
         val (_, text) = request("PUT", "/repos/$owner/$repo/contents/${path.trimStart('/')}", payload)
         val commitSha = json.parseToJsonElement(text).jsonObject["commit"]?.jsonObject?.get("sha")?.jsonPrimitive?.contentOrNull.orEmpty()
         return "Committed $path on $branch (commit ${commitSha.take(10)})"
+    }
+
+
+    /**
+     * Creates one atomic Git commit containing multiple file writes through the official Git Data API.
+     * This avoids the inconsistent intermediate states caused by one Contents API commit per file.
+     */
+    suspend fun commitFiles(
+        owner: String,
+        repo: String,
+        branch: String,
+        message: String,
+        files: List<Pair<String, String>>,
+    ): String {
+        require(files.isNotEmpty()) { "at least one file is required" }
+        val cleanFiles = files.map { (path, content) ->
+            val normalized = path.trim().trimStart('/')
+            require(normalized.isNotBlank()) { "file path must not be blank" }
+            require(!normalized.startsWith("../") && !normalized.contains("/../") && normalized != "..") { "file path must stay inside the repository: $path" }
+            normalized to content
+        }.distinctBy { it.first }
+        require(cleanFiles.size == files.size) { "duplicate file paths are not allowed in one atomic commit" }
+        require(cleanFiles.size <= 100) { "at most 100 files per atomic commit" }
+        require(cleanFiles.sumOf { it.second.length } <= 500_000) { "atomic commit content is limited to 500000 characters" }
+        val (_, refText) = request("GET", "/repos/$owner/$repo/git/ref/heads/$branch")
+        val baseCommitSha = json.parseToJsonElement(refText).jsonObject["object"]?.jsonObject?.get("sha")?.jsonPrimitive?.contentOrNull
+            ?: throw GitHubApiException(500, "Could not resolve commit SHA for branch $branch")
+        val (_, commitText) = request("GET", "/repos/$owner/$repo/git/commits/$baseCommitSha")
+        val baseTreeSha = json.parseToJsonElement(commitText).jsonObject["tree"]?.jsonObject?.get("sha")?.jsonPrimitive?.contentOrNull
+            ?: throw GitHubApiException(500, "Could not resolve tree SHA for commit $baseCommitSha")
+        val blobs = cleanFiles.map { (path, content) ->
+            val blobPayload = buildJsonObject {
+                put("content", JsonPrimitive(content))
+                put("encoding", JsonPrimitive("utf-8"))
+            }
+            val (_, blobText) = request("POST", "/repos/$owner/$repo/git/blobs", blobPayload)
+            val sha = json.parseToJsonElement(blobText).jsonObject["sha"]?.jsonPrimitive?.contentOrNull
+                ?: throw GitHubApiException(500, "GitHub did not return a blob SHA for $path")
+            path to sha
+        }
+        val treePayload = buildJsonObject {
+            put("base_tree", JsonPrimitive(baseTreeSha))
+            put("tree", buildJsonArray {
+                blobs.forEach { (path, sha) ->
+                    add(buildJsonObject {
+                        put("path", JsonPrimitive(path))
+                        put("mode", JsonPrimitive("100644"))
+                        put("type", JsonPrimitive("blob"))
+                        put("sha", JsonPrimitive(sha))
+                    })
+                }
+            })
+        }
+        val (_, treeText) = request("POST", "/repos/$owner/$repo/git/trees", treePayload)
+        val newTreeSha = json.parseToJsonElement(treeText).jsonObject["sha"]?.jsonPrimitive?.contentOrNull
+            ?: throw GitHubApiException(500, "GitHub did not return a tree SHA")
+        val newCommitPayload = buildJsonObject {
+            put("message", JsonPrimitive(message))
+            put("tree", JsonPrimitive(newTreeSha))
+            put("parents", buildJsonArray { add(JsonPrimitive(baseCommitSha)) })
+        }
+        val (_, newCommitText) = request("POST", "/repos/$owner/$repo/git/commits", newCommitPayload)
+        val newCommitObject = json.parseToJsonElement(newCommitText).jsonObject
+        val newCommitSha = newCommitObject["sha"]?.jsonPrimitive?.contentOrNull
+            ?: throw GitHubApiException(500, "GitHub did not return a commit SHA")
+        val refPayload = buildJsonObject {
+            put("sha", JsonPrimitive(newCommitSha))
+            put("force", JsonPrimitive(false))
+        }
+        request("PATCH", "/repos/$owner/$repo/git/refs/heads/$branch", refPayload)
+        val url = newCommitObject["html_url"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        return "Committed ${cleanFiles.size} file(s) atomically on $branch (commit ${newCommitSha.take(10)})" +
+            if (url.isNotBlank()) "\n$url" else ""
     }
 
     suspend fun compareRefs(owner: String, repo: String, base: String, head: String): String {

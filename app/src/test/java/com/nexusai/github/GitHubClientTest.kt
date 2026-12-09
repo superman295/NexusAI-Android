@@ -17,6 +17,60 @@ import java.util.Base64
 class GitHubClientTest {
     @get:Rule val tmp = TemporaryFolder()
 
+
+    @Test fun commitFilesCreatesOneAtomicGitDataCommit() = runBlocking {
+        val server = MockWebServer()
+        val seenPaths = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val bodies = java.util.Collections.synchronizedMap(mutableMapOf<String, String>())
+        var blobCount = 0
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                if (request.getHeader("Authorization") != "Bearer ghp_test_token") {
+                    return MockResponse().setResponseCode(401).setBody("""{"message":"Bad credentials"}""")
+                }
+                val path = request.path.orEmpty()
+                seenPaths.add(request.method + " " + path)
+                val body = request.body.readUtf8()
+                if (body.isNotBlank()) bodies[request.method + " " + path] = body
+                return when {
+                    path == "/repos/o/r/git/ref/heads/nexus-work" && request.method == "GET" ->
+                        MockResponse().setBody("""{"object":{"sha":"basecommit123"}}""")
+                    path == "/repos/o/r/git/commits/basecommit123" && request.method == "GET" ->
+                        MockResponse().setBody("""{"tree":{"sha":"basetree123"}}""")
+                    path == "/repos/o/r/git/blobs" && request.method == "POST" -> {
+                        blobCount += 1
+                        MockResponse().setBody("""{"sha":"blob$blobCount"}""")
+                    }
+                    path == "/repos/o/r/git/trees" && request.method == "POST" ->
+                        MockResponse().setBody("""{"sha":"newtree123"}""")
+                    path == "/repos/o/r/git/commits" && request.method == "POST" ->
+                        MockResponse().setBody("""{"sha":"newcommit123456","html_url":"https://example.test/commit/newcommit123456"}""")
+                    path == "/repos/o/r/git/refs/heads/nexus-work" && request.method == "PATCH" ->
+                        MockResponse().setBody("""{"ref":"refs/heads/nexus-work"}""")
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+        server.start()
+        try {
+            val gh = GitHubClient(OkHttpClient(), tokenProvider = { "ghp_test_token" }, baseUrl = server.url("").toString())
+            val result = gh.commitFiles(
+                "o", "r", "nexus-work", "feat: atomic update",
+                listOf("src/A.kt" to "class A", "docs/README.md" to "updated"),
+            )
+            assertTrue(result.contains("newcommit123"))
+            assertEquals(2, seenPaths.count { it == "POST /repos/o/r/git/blobs" })
+            assertTrue(seenPaths.indexOf("POST /repos/o/r/git/trees") > seenPaths.indexOf("POST /repos/o/r/git/blobs"))
+            assertTrue(seenPaths.last() == "PATCH /repos/o/r/git/refs/heads/nexus-work")
+            val treeBody = bodies["POST /repos/o/r/git/trees"].orEmpty()
+            assertTrue(treeBody, treeBody.contains("src/A.kt"))
+            assertTrue(treeBody, treeBody.contains("docs/README.md"))
+            assertTrue(treeBody, treeBody.contains("basetree123"))
+        } finally {
+            server.shutdown()
+        }
+    }
+
     @Test fun githubApiReposFilesWorkflowsAndArtifacts() = runBlocking {
         val server = MockWebServer()
         server.dispatcher = object : Dispatcher() {
