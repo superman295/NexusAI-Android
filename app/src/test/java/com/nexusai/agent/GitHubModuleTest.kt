@@ -2,18 +2,22 @@ package com.nexusai.agent
 
 import com.nexusai.github.GitHubClient
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.put
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import com.nexusai.risk.RiskCategory
 
 class GitHubModuleTest {
     @get:Rule val tmp = TemporaryFolder()
@@ -66,4 +70,39 @@ class GitHubModuleTest {
             server.shutdown()
         }
     }
+
+    @Test
+    fun declinedAtomicDeletionUsesDeleteConfirmationAndSendsNoRequest() = runTest {
+        val server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = MockResponse().setResponseCode(500)
+        }
+        server.start()
+        try {
+            val gate = FakeUserGate().apply { confirmResult = false }
+            val module = GitHubModule(
+                GitHubClient(OkHttpClient(), tokenProvider = { "token" }, baseUrl = server.url("").toString()),
+                tmp.newFolder("artifacts-delete"),
+                gate,
+            )
+            val deletePaths = (1..31).map { "docs/old$it.md" }
+            val result = module.run("github_commit_files", buildJsonObject {
+                put("owner", "o")
+                put("repo", "r")
+                put("branch", "work")
+                put("message", "remove old docs")
+                put("delete_paths", buildJsonArray { deletePaths.forEach { add(JsonPrimitive(it)) } })
+            }, object : ToolContext {
+                override val screen = null
+                override suspend fun settled(head: String, afterTool: String?, launched: String?) = ToolResult(head, null, null, null)
+            })
+            assertTrue(result.output.startsWith("DECLINED"))
+            assertEquals(0, server.requestCount)
+            assertEquals(RiskCategory.DELETE, gate.confirms.single().first)
+            assertTrue(gate.confirms.single().second.contains("docs/old31.md"))
+        } finally {
+            server.shutdown()
+        }
+    }
+
 }
