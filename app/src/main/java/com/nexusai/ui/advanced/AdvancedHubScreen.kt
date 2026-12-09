@@ -1,5 +1,7 @@
 package com.nexusai.ui.advanced
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Environment
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -62,6 +64,7 @@ import com.nexusai.background.AutonomousTaskService
 import com.nexusai.background.TaskExecutionMode
 import com.nexusai.github.GitHubApiException
 import com.nexusai.github.GitHubClient
+import com.nexusai.github.GitHubDeviceAuth
 import com.nexusai.github.GitHubRepoInfo
 import com.nexusai.memory.MemoryScope
 import com.nexusai.service.NexusAIAccessibilityService
@@ -1032,9 +1035,14 @@ private fun GitHubTab() {
     var status by remember { mutableStateOf("") }
     var tokenSaved by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var oauthClientId by rememberSaveable { mutableStateOf("") }
+    var oauthBusy by remember { mutableStateOf(false) }
+    var deviceUserCode by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf("") }
+    val context = LocalContext.current
 
     LaunchedEffect(Unit) {
+        oauthClientId = runCatching { AppGraph.settings.readSecret(GitHubDeviceAuth.SECRET_CLIENT_ID).orEmpty() }.getOrDefault("")
         tokenSaved = try {
             !AppGraph.settings.readSecret(GitHubClient.SECRET_NAME).isNullOrBlank()
         } catch (e: CancellationException) {
@@ -1080,6 +1088,43 @@ private fun GitHubTab() {
         }
     }
 
+    fun connectWithDeviceFlow() {
+        if (oauthBusy) return
+        val clientId = oauthClientId.trim()
+        if (clientId.isBlank()) {
+            status = hubTr("Paste the client id of your GitHub OAuth App first.", "Cole primeiro o client id do seu GitHub OAuth App.")
+            return
+        }
+        oauthBusy = true
+        deviceUserCode = ""
+        status = hubTr("Starting official GitHub sign-in…", "Iniciando login oficial do GitHub…")
+        scope.launch {
+            try {
+                val auth = GitHubDeviceAuth(AppGraph.http)
+                val session = auth.start(clientId)
+                AppGraph.settings.writeSecret(GitHubDeviceAuth.SECRET_CLIENT_ID, clientId)
+                deviceUserCode = session.userCode
+                status = hubTr("Confirm code ${session.userCode} in the browser. Waiting for GitHub authorization…", "Confirme o código ${session.userCode} no navegador. Aguardando autorização do GitHub…")
+                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(session.verificationUri))) }
+                val result = auth.awaitAuthorization(clientId, session)
+                AppGraph.settings.writeSecret(GitHubClient.SECRET_NAME, result.accessToken)
+                tokenSaved = true
+                deviceUserCode = ""
+                val accessible = AppGraph.github.listRepos(100)
+                repos = accessible
+                status = hubTr("GitHub connected without copying a token. ${accessible.size} repositories loaded.", "GitHub conectado sem copiar token. ${accessible.size} repositórios carregados.")
+            } catch (e: CancellationException) {
+                status = hubTr("GitHub sign-in was cancelled.", "Login do GitHub cancelado.")
+                throw e
+            } catch (e: Exception) {
+                deviceUserCode = ""
+                status = (e.message ?: e.javaClass.simpleName).replace(Regex("(?i)(access_token|token)=\\S+"), "$1=[redacted]").take(280)
+            } finally {
+                oauthBusy = false
+            }
+        }
+    }
+
     val shownRepos = repos.filter { repo -> repo.fullName.contains(filter.trim(), ignoreCase = true) }
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
@@ -1094,6 +1139,36 @@ private fun GitHubTab() {
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Text(hubTr("The test checks repository listing. Commits and workflows need additional permissions on the repository.", "O teste verifica a listagem de repositórios. Commits e GitHub Actions exigem permissões adicionais no repositório."), style = MaterialTheme.typography.bodySmall)
+                    HorizontalDivider()
+                    Text(hubTr("Official browser sign-in", "Login oficial pelo navegador"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(
+                        hubTr(
+                            "One-time setup: create a GitHub OAuth App in Developer settings, enable Device Flow, then paste only its public client id here. After that you authorize in the browser and NEXUS stores the resulting token encrypted; you never copy the token manually.",
+                            "Configuração única: crie um GitHub OAuth App nas configurações de desenvolvedor, ative Device Flow e cole aqui apenas o client id público. Depois você autoriza no navegador e o NEXUS guarda o token criptografado; não é preciso copiar o token manualmente.",
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    OutlinedButton(onClick = {
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/settings/developers"))) }
+                    }, modifier = Modifier.fillMaxWidth()) { Text(hubTr("Open GitHub Developer settings", "Abrir configurações de desenvolvedor do GitHub")) }
+                    OutlinedTextField(
+                        value = oauthClientId,
+                        onValueChange = { oauthClientId = it },
+                        label = { Text(hubTr("GitHub OAuth App client id", "Client id do GitHub OAuth App")) },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !oauthBusy,
+                        singleLine = true,
+                    )
+                    if (deviceUserCode.isNotBlank()) {
+                        Text(hubTr("Browser confirmation code: $deviceUserCode", "Código de confirmação no navegador: $deviceUserCode"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    }
+                    Button(
+                        enabled = oauthClientId.isNotBlank() && !oauthBusy,
+                        onClick = { connectWithDeviceFlow() },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(if (oauthBusy) hubTr("Waiting for GitHub…", "Aguardando GitHub…") else hubTr("Connect GitHub in browser", "Conectar GitHub pelo navegador")) }
+                    HorizontalDivider()
+                    Text(hubTr("Manual token fallback", "Alternativa com token manual"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     OutlinedTextField(
                         value = pat,
                         onValueChange = { pat = it },
@@ -1114,6 +1189,18 @@ private fun GitHubTab() {
                             onClick = { checkGitHub() },
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text(hubTr("Test the saved token", "Testar o token salvo")) }
+                        OutlinedButton(
+                            enabled = !busy && !oauthBusy,
+                            onClick = {
+                                scope.launch {
+                                    AppGraph.settings.writeSecret(GitHubClient.SECRET_NAME, null)
+                                    tokenSaved = false
+                                    repos = emptyList()
+                                    status = hubTr("GitHub disconnected locally. To revoke the authorization on GitHub, open GitHub Settings → Applications.", "GitHub desconectado localmente. Para revogar a autorização no GitHub, abra Configurações → Applications.")
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(hubTr("Disconnect GitHub", "Desconectar GitHub")) }
                     }
                     if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodyMedium)
                 }
