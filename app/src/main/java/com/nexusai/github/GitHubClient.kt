@@ -243,9 +243,6 @@ class GitHubClient(
             ?: throw GitHubApiException(500, "Could not resolve tree SHA for commit $baseCommitSha")
         val (_, baseTreeText) = request("GET", "/repos/$owner/$repo/git/trees/$baseTreeSha?recursive=1")
         val baseTreeRoot = json.parseToJsonElement(baseTreeText).jsonObject
-        if (baseTreeRoot["truncated"]?.jsonPrimitive?.contentOrNull == "true") {
-            throw IllegalStateException("Repository tree is too large for safe atomic commits: GitHub truncated the recursive tree, so existing executable/symlink modes cannot be verified")
-        }
         val existingModes = baseTreeRoot["tree"]?.jsonArray?.mapNotNull { el ->
             val o = el.jsonObject
             val path = o["path"]?.jsonPrimitive?.contentOrNull.orEmpty()
@@ -253,6 +250,12 @@ class GitHubClient(
             val mode = o["mode"]?.jsonPrimitive?.contentOrNull.orEmpty()
             if (path.isBlank() || type != "blob" || mode !in setOf("100644", "100755", "120000")) null else path to mode
         }.orEmpty().toMap()
+        if (baseTreeRoot["truncated"]?.jsonPrimitive?.contentOrNull == "true") {
+            val unverified = cleanFiles.map { it.first }.filter { it !in existingModes }
+            if (unverified.isNotEmpty()) {
+                throw IllegalStateException("Repository tree is too large for safe atomic commits: GitHub truncated the recursive tree, so existing executable/symlink modes cannot be verified for ${unverified.take(5).joinToString()}")
+            }
+        }
         val blobs = cleanFiles.map { (path, content) ->
             val blobPayload = buildJsonObject {
                 put("content", JsonPrimitive(content))

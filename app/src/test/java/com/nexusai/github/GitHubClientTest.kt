@@ -93,7 +93,7 @@ class GitHubClientTest {
                     path == "/repos/o/r/git/commits/basecommit123" && request.method == "GET" ->
                         MockResponse().setBody("""{"tree":{"sha":"basetree123"}}""")
                     path == "/repos/o/r/git/trees/basetree123?recursive=1" && request.method == "GET" ->
-                        MockResponse().setBody("""{"tree":[{"path":"src/A.kt","type":"blob","mode":"100755"},{"path":"docs/README.md","type":"blob","mode":"120000"}],"truncated":false}""")
+                        MockResponse().setBody("""{"tree":[{"path":"src/A.kt","type":"blob","mode":"100755"},{"path":"docs/README.md","type":"blob","mode":"120000"}],"truncated":true}""")
                     path == "/repos/o/r/git/blobs" && request.method == "POST" -> {
                         blobCount += 1
                         MockResponse().setBody("""{"sha":"blob$blobCount"}""")
