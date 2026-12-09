@@ -9,6 +9,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -24,6 +25,7 @@ data class SubagentRecord(
     val modelLabel: String = "primary",
     val teamId: String = "",
     val dependsOn: List<String> = emptyList(),
+    val teamTokenBudget: Int = 0,
     val status: SubagentStatus,
     val result: String = "",
     val error: String = "",
@@ -74,6 +76,7 @@ class SubagentCenter(
         modelLabel: String = "primary",
         teamId: String = "",
         dependsOn: List<String> = emptyList(),
+        teamTokenBudget: Int = 0,
     ): SubagentRecord {
         require(activeOrQueued() < MAX_ACTIVE_TOTAL) { "subagent limit reached; wait for one to finish or cancel one" }
         val t = now()
@@ -84,6 +87,7 @@ class SubagentCenter(
             modelLabel = modelLabel.take(120),
             teamId = teamId.take(80),
             dependsOn = dependsOn.map { it.take(40) }.distinct().take(4),
+            teamTokenBudget = teamTokenBudget.coerceIn(0, 1_000_000),
             status = SubagentStatus.QUEUED,
             createdAtMs = t,
             updatedAtMs = t,
@@ -154,10 +158,33 @@ class SubagentCenter(
             var inputTokens = 0
             var outputTokens = 0
             var toolError = ""
+            var budgetExceeded = false
             for (turnIndex in 1..MAX_TURNS) {
+                if (current.teamTokenBudget > 0) {
+                    val teamTokensBeforeTurn = _records.value
+                        .filter { it.teamId == current.teamId && it.id != id }
+                        .sumOf { it.inputTokens + it.outputTokens } + inputTokens + outputTokens
+                    if (teamTokensBeforeTurn >= current.teamTokenBudget) {
+                        budgetExceeded = true
+                        toolError = "team token budget reached before another model turn: provider-reported tokens $teamTokensBeforeTurn/${current.teamTokenBudget}; remaining team work was stopped"
+                        break
+                    }
+                }
                 val turn = model.next(INSTRUCTIONS, input, tooling?.specs.orEmpty())
                 inputTokens += turn.usage?.inputTokens ?: 0
                 outputTokens += turn.usage?.outputTokens ?: 0
+                update(id) { it.copy(inputTokens = inputTokens, outputTokens = outputTokens, updatedAtMs = now()) }
+                if (current.teamTokenBudget > 0) {
+                    val otherTeamTokens = _records.value
+                        .filter { it.teamId == current.teamId && it.id != id }
+                        .sumOf { it.inputTokens + it.outputTokens }
+                    val projectedTeamTokens = otherTeamTokens + inputTokens + outputTokens
+                    if (projectedTeamTokens > current.teamTokenBudget) {
+                        budgetExceeded = true
+                        toolError = "team token budget exceeded: provider-reported tokens $projectedTeamTokens/${current.teamTokenBudget}; remaining team work was stopped"
+                        break
+                    }
+                }
                 input += turn.reasoning
                 turn.text?.takeIf { it.isNotBlank() }?.let {
                     finalText = it.trim()
@@ -186,20 +213,22 @@ class SubagentCenter(
             val text = finalText.take(8_000)
             update(id) {
                 it.copy(
-                    status = if (text.isBlank()) SubagentStatus.FAILED else SubagentStatus.DONE,
+                    status = if (budgetExceeded || text.isBlank()) SubagentStatus.FAILED else SubagentStatus.DONE,
                     result = text,
-                    error = if (text.isBlank()) (toolError.ifBlank { "empty model response" }) else toolError,
+                    error = if (budgetExceeded) toolError else if (text.isBlank()) (toolError.ifBlank { "empty model response" }) else toolError,
                     inputTokens = inputTokens,
                     outputTokens = outputTokens,
                     updatedAtMs = now(),
                 )
             }
+            enforceTeamBudget(id)
             get(id)?.let { finished -> runCatching { onFinished(finished) } }
         } catch (e: kotlinx.coroutines.CancellationException) {
             update(id) { it.copy(status = SubagentStatus.CANCELLED, updatedAtMs = now()) }
             throw e
         } catch (e: Exception) {
             update(id) { it.copy(status = SubagentStatus.FAILED, error = (e.message ?: e.toString()).take(500), updatedAtMs = now()) }
+            enforceTeamBudget(id)
             get(id)?.let { finished -> runCatching { onFinished(finished) } }
         } finally {
             if (acquired) semaphore.release()
@@ -207,9 +236,21 @@ class SubagentCenter(
         }
     }
 
-    fun cancel(id: String): Boolean {
+    private fun enforceTeamBudget(finishedId: String) {
+        val finished = get(finishedId) ?: return
+        if (finished.teamId.isBlank() || finished.teamTokenBudget <= 0) return
+        val members = _records.value.filter { it.teamId == finished.teamId }
+        val used = members.sumOf { it.inputTokens + it.outputTokens }
+        if (used < finished.teamTokenBudget) return
+        members.filter { it.id != finishedId && (it.status == SubagentStatus.QUEUED || it.status == SubagentStatus.RUNNING) }.forEach {
+            cancel(it.id, "team token budget reached: provider-reported tokens $used/${finished.teamTokenBudget}")
+        }
+    }
+
+    fun cancel(id: String, reason: String = ""): Boolean {
         val rec = get(id) ?: return false
         if (rec.status == SubagentStatus.DONE || rec.status == SubagentStatus.FAILED || rec.status == SubagentStatus.CANCELLED) return false
+        if (reason.isNotBlank()) update(id) { it.copy(error = reason.take(500), updatedAtMs = now()) }
         jobs[id]?.cancel()
         if (rec.status == SubagentStatus.QUEUED) {
             update(id) { it.copy(status = SubagentStatus.CANCELLED, updatedAtMs = now()) }
@@ -220,11 +261,11 @@ class SubagentCenter(
     fun get(id: String): SubagentRecord? = _records.value.firstOrNull { it.id == id }
 
     private fun upsert(rec: SubagentRecord) {
-        _records.value = (_records.value.filterNot { it.id == rec.id } + rec).sortedByDescending { it.createdAtMs }.take(MAX_RECORDS)
+        _records.update { current -> (current.filterNot { it.id == rec.id } + rec).sortedByDescending { it.createdAtMs }.take(MAX_RECORDS) }
     }
 
     private fun update(id: String, transform: (SubagentRecord) -> SubagentRecord) {
-        _records.value = _records.value.map { if (it.id == id) transform(it) else it }
+        _records.update { current -> current.map { if (it.id == id) transform(it) else it } }
     }
 
     private fun roleInstruction(role: String): String = when (role.lowercase()) {

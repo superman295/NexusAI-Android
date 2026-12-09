@@ -134,6 +134,31 @@ class SubagentCenterTest {
     }
 
     @Test
+    fun teamTokenBudgetCancelsRemainingMembersAfterReportedUsageReachesLimit() = runTest {
+        var calls = 0
+        val client = object : ModelClient {
+            override suspend fun next(instructions: String, input: List<InputItem>, tools: List<ToolSpec>, onTextDelta: (String) -> Unit): ModelTurn {
+                calls++
+                val prompt = input.filterIsInstance<InputItem.UserText>().first().text
+                return if (prompt.contains("Role: planner")) ModelTurn("planner done", emptyList(), Usage(80, 30)) else ModelTurn("should not run", emptyList(), Usage(1, 1))
+            }
+        }
+        val center = SubagentCenter(backgroundScope)
+        val planner = center.start(client, "planner", "planejar", teamId = "team_budget", teamTokenBudget = 110)
+        val executor = center.start(client, "executor", "executar", teamId = "team_budget", dependsOn = listOf(planner.id), teamTokenBudget = 110)
+        val auditor = center.start(client, "auditor", "auditar", teamId = "team_budget", dependsOn = listOf(planner.id), teamTokenBudget = 110)
+        repeat(160) {
+            if (center.get(executor.id)?.status == SubagentStatus.CANCELLED && center.get(auditor.id)?.status == SubagentStatus.CANCELLED) return@repeat
+            delay(5)
+        }
+        assertEquals(SubagentStatus.DONE, center.get(planner.id)?.status)
+        assertEquals(SubagentStatus.CANCELLED, center.get(executor.id)?.status)
+        assertEquals(SubagentStatus.CANCELLED, center.get(auditor.id)?.status)
+        assertTrue(center.get(executor.id)?.error.orEmpty().contains("team token budget reached"))
+        assertEquals(1, calls)
+    }
+
+    @Test
     fun activeLimitRejectsTooManySubagents() = runTest {
         val blocking = object : ModelClient {
             override suspend fun next(instructions: String, input: List<InputItem>, tools: List<ToolSpec>, onTextDelta: (String) -> Unit): ModelTurn {

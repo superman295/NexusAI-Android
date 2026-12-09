@@ -147,6 +147,7 @@ class SubagentModuleWriteTest {
         val result = module.run(SubagentModule.DELEGATE_TEAM, buildJsonObject {
             put("objective", "implement and audit a scoped change")
             put("executor_write_paths", target.absolutePath)
+            put("team_token_budget", 1000)
         }, context)
         assertFalse(result.output.startsWith("ERROR"))
         assertTrue(result.output.contains("structured pipeline"))
@@ -171,6 +172,8 @@ class SubagentModuleWriteTest {
         assertFalse(consolidated.output.startsWith("ERROR"))
         assertTrue(consolidated.output.contains("team $teamId complete"))
         assertTrue(consolidated.output.contains("tokens=3/3"))
+        assertTrue(consolidated.output.contains("team_token_budget=1000 used=6"))
+        assertTrue(center.list().all { it.teamTokenBudget == 1000 })
         assertTrue(consolidated.output.contains("[planner/"))
         assertTrue(consolidated.output.contains("plan done"))
         assertTrue(consolidated.output.contains("[executor/"))

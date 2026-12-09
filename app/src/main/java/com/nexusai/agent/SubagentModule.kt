@@ -52,6 +52,7 @@ internal class SubagentModule(
                 "auditor_model" to str("Optional configured provider mode for auditor."),
                 "executor_write_paths" to str("Optional comma-separated exact files the executor may write. Maximum 8 files; never directories or broad roots. User confirmation is required."),
                 "pipeline" to prop("boolean", "Run planner→executor→auditor with structured dependency reports; default true. false starts independent parallel agents."),
+                "team_token_budget" to prop("integer", "Optional maximum combined provider-reported input+output tokens for the whole team. When reached, remaining members are cancelled. Providers that omit usage cannot be capped accurately."),
                 required = listOf("objective"),
             ),
         ),
@@ -126,6 +127,8 @@ internal class SubagentModule(
         if (!includeExecutor && executorPaths.isNotBlank()) return fail("executor_write_paths requires include_executor=true")
         val executorScope = writeScope(executorPaths, if (includeExecutor) "executor" else "")
         val pipeline = args.bool("pipeline") ?: true
+        val teamTokenBudget = args["team_token_budget"]?.jsonPrimitive?.intOrNull ?: 0
+        if (teamTokenBudget < 0 || teamTokenBudget > 1_000_000) return fail("team_token_budget must be between 0 and 1000000")
         val assignments = com.nexusai.app.SubagentOrchestrator.assignments(objective, includeExecutor, executorScope.isNotEmpty(), pipeline)
         val ownerToken = subagentOwner(context)
         val resolved = assignments.map { assignment ->
@@ -161,13 +164,14 @@ internal class SubagentModule(
                     "auditor" -> started.map { it.id }
                     else -> emptyList()
                 }
-                started += center.start(item.model, item.assignment.role, item.assignment.task, item.tooling, item.label, teamId = teamId, dependsOn = dependencies)
+                started += center.start(item.model, item.assignment.role, item.assignment.task, item.tooling, item.label, teamId = teamId, dependsOn = dependencies, teamTokenBudget = teamTokenBudget)
             }
         } catch (e: Exception) {
             started.forEach { center.cancel(it.id) }
             return fail("delegation rolled back after partial start failure: ${e.message}; started ids cancelled=${started.joinToString(",") { it.id }.ifBlank { "none" }}")
         }
-        return ok("delegated team $teamId (${if (pipeline) "structured pipeline" else "parallel"}): " + started.joinToString(", ") { "${it.role}=${it.id}(${it.status.name.lowercase()}, ${it.modelLabel})" } + "; use subagent_team_result with team_id=$teamId for consolidated evidence or subagent_result for each id")
+        val budgetNote = if (teamTokenBudget > 0) "; team_token_budget=$teamTokenBudget provider-reported input+output tokens" else ""
+        return ok("delegated team $teamId (${if (pipeline) "structured pipeline" else "parallel"}): " + started.joinToString(", ") { "${it.role}=${it.id}(${it.status.name.lowercase()}, ${it.modelLabel})" } + budgetNote + "; use subagent_team_result with team_id=$teamId for consolidated evidence or subagent_result for each id")
     }
 
     private fun writeScope(raw: String, role: String): List<String> {
@@ -296,7 +300,9 @@ internal class SubagentModule(
         val done = list.count { it.status == SubagentStatus.DONE }
         append("team ").append(teamId).append(if (active == 0 && failed == 0) " complete" else if (active == 0) " finished_with_failures" else " running")
         append(" members=").append(list.size).append(" done=").append(done).append(" failed_or_cancelled=").append(failed).append(" active=").append(active)
-        append(" tokens=").append(list.sumOf { it.inputTokens }).append('/').append(list.sumOf { it.outputTokens }).append('\n')
+        append(" tokens=").append(list.sumOf { it.inputTokens }).append('/').append(list.sumOf { it.outputTokens })
+        list.map { it.teamTokenBudget }.firstOrNull { it > 0 }?.let { budget -> append(" team_token_budget=").append(budget).append(" used=").append(list.sumOf { it.inputTokens + it.outputTokens }) }
+        append('\n')
         append("consolidated evidence below is not consensus; resolve contradictions and verify claims through the supervising agent.\n")
         val roleOrder = mapOf("planner" to 0, "executor" to 1, "auditor" to 2)
         list.sortedWith(compareBy({ roleOrder[it.role] ?: 9 }, { it.createdAtMs })).forEach { rec ->
