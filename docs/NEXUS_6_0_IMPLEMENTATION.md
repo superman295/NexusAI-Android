@@ -55,7 +55,7 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - Termux executa via ponte real. SSH executa via OpenSSH no Termux e SCP para transferência.
 - Seleção automática: trabalho normal prefere Termux; trabalho pesado/longo ou `preferRemote` prefere SSH configurado. GitHub Actions agora também aparece como runtime oficial para listar workflows/runs, disparar workflow_dispatch com inputs JSON validados e branch padrão real, correlacionar somente execuções `workflow_dispatch` criadas após o dispatch, aguardar conclusão/timeout, consultar jobs/logs/artifacts e solicitar cancelamento de run; ele não é tratado como shell arbitrário nem escolhido automaticamente para comandos genéricos.
 - Ferramentas `runtime_list`, `runtime_exec` e `runtime_transfer` exigem confirmação para execução/transferência; comandos destrutivos usam categoria DELETE sempre confirmada e runtimes GitHub/Termux/SSH respeitam os grupos de recursos desativados no painel do chat.
-- `runtime_processes`, `runtime_logs` e `runtime_cancel` expõem processos reais da ponte localhost autenticada do Termux; cancelamento exige confirmação DELETE. Processos ssh/scp são filtrados pelo alvo e pela porta configurados antes de inspeção/cancelamento e processos remotos destacados não são inventados.
+- `runtime_processes`, `runtime_logs` e `runtime_cancel` expõem processos reais da ponte localhost autenticada do Termux; cancelamento exige confirmação DELETE. Processos ssh/scp são filtrados pelo alvo e pela porta configurados antes de inspeção/cancelamento usando parsing de argumentos do comando, e processos remotos destacados não são inventados.
 - A aba Termux mostra capacidades/limitações dos runtimes reais.
 
 ### Multiagentes supervisionados
