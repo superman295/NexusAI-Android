@@ -249,7 +249,7 @@ class RemoteSshSupportTest {
             val badStopOutput = badStop.inputStream.readBytes().toString(Charsets.UTF_8)
             assertTrue("workerStopCommand failed on stale pid: $badStopOutput", badStop.waitFor() == 0)
             assertTrue(badStopOutput.contains("worker_not_running_stale_pid_removed"))
-            assertTrue("workerStopCommand killed a non-worker process", File("/proc/$wrongPid").exists())
+            assertTrue("workerStopCommand killed a non-worker process", File("/proc/$wrongPid/cmdline").readBytes().isNotEmpty())
         } finally {
             wrongProcess.destroy()
             if (!wrongProcess.waitFor(2, TimeUnit.SECONDS)) wrongProcess.destroyForcibly()
