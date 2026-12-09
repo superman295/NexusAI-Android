@@ -4,8 +4,8 @@
 - Containers NEXUS recebem isolamento conservador (`--cap-drop=ALL`, `no-new-privileges`, `--pids-limit=256`), limites opcionais de memória/CPU/rede e label `com.nexusai.managed=true`; volumes, flags arbitrárias, modo privilegiado e rede host são rejeitados.
 - Ciclo de vida de containers destacados exige nomes `nexus-*` e verifica a label de propriedade antes de `logs/stop/remove`; `remove` não usa `-f`, exigindo parada explícita.
 - Evidência local complementar: comandos Docker equivalentes foram executados contra daemon Docker real da VM, incluindo `run` efêmero, `start/logs/stop/remove` destacado e controle negativo sem label; isso valida semântica Docker, não o transporte SSH/Android.
-- Validação final completa será registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA16.md` após build/instalação/CI.
-- Estado: alpha16 em validação local neste ambiente; não é a versão final completa da plataforma 6.0.
+- Validação final completa registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA16.md`: 1.609 testes/flavor, 0 falhas/erros, lint/build/assinatura/zipalign aprovados, semântica Docker validada contra daemon real da VM e atualização alpha15→alpha16 preservada no emulador.
+- Estado: alpha16 validada localmente neste ambiente; não é a versão final completa da plataforma 6.0.
 
 ## 2026-12-09 — NEXUS 6.0.0-alpha15 validation candidate
 
