@@ -75,7 +75,9 @@ internal class GitHubModule(
                         path = args.requireStr("path"),
                         ref = args.str("ref"),
                     )
-                    ok("sha=$sha\n---\n${content.take(24_000)}")
+                    val shown = content.take(24_000)
+                    val truncation = if (content.length > shown.length) "\n[file truncated: showing ${shown.length} of ${content.length} characters; use narrower reads/patches rather than assuming this is the full file]" else ""
+                    ok("sha=$sha\n---\n$shown$truncation")
                 }
                 "github_put_file" -> {
                     val owner = args.requireStr("owner")
@@ -140,7 +142,7 @@ internal class GitHubModule(
                         }
                         "view" -> {
                             val pr = client.getPullRequest(owner, repo, args.int("number") ?: return fail("number is required for action=view"))
-                            ok("PR #${pr.number} [${pr.state}${if (pr.draft) "/draft" else ""}] ${pr.title}\n${pr.headBranch} -> ${pr.baseBranch}\nhead_sha=${pr.headSha}\nmergeable=${pr.mergeable.ifBlank { "unknown" }}\n${pr.htmlUrl}\n---\n${pr.body.take(4_000)}")
+                            ok("PR #${pr.number} [${pr.state}${if (pr.draft) "/draft" else ""}] ${pr.title}\n${pr.headBranch} -> ${pr.baseBranch}\nhead_sha=${pr.headSha}\nmergeable=${pr.mergeable.ifBlank { "unknown" }}\n${pr.htmlUrl}\n---\n${pr.body.take(4_000)}${if (pr.body.length > 4_000) "\n[body truncated: showing 4000 of ${pr.body.length} characters]" else ""}")
                         }
                         "checks" -> {
                             val explicitRef = args.str("ref").orEmpty()
