@@ -412,4 +412,22 @@ class SubagentModuleWriteTest {
     }
 
 
+    @Test
+    fun explicitZeroTeamBudgetIsRejectedInsteadOfBecomingUnlimited() = runTest {
+        val client = object : ModelClient {
+            override suspend fun next(instructions: String, input: List<InputItem>, tools: List<ToolSpec>, onTextDelta: (String) -> Unit) =
+                ModelTurn("should not run", emptyList(), Usage(1, 1))
+        }
+        val center = SubagentCenter(backgroundScope)
+        val module = SubagentModule(center, client, FakeUserGate())
+        val result = module.run(SubagentModule.DELEGATE_TEAM, buildJsonObject {
+            put("objective", "reject invalid budget")
+            put("team_token_budget", 0)
+        }, context)
+        assertTrue(result.output.startsWith("ERROR"))
+        assertTrue(result.output.contains("omit it to disable"))
+        assertTrue(center.list().isEmpty())
+    }
+
+
 }
