@@ -53,4 +53,10 @@ class SemanticFileLockStoreTest {
     fun filesystemRootOverlapsEveryNormalizedPath() {
         assertTrue(SemanticFileLockStore.overlaps("/", "/storage/emulated/0/project/file.txt"))
     }
+
+    @Test
+    fun relativeLockPathsUseSharedStorageLikeFileWriteTools() {
+        assertEquals("/storage/emulated/0/Documents/a.txt", SemanticFileLockStore.externalPath("Documents/a.txt"))
+        assertEquals("/storage/emulated/0/Documents/a.txt", SemanticFileLockStore.externalPath("/storage/emulated/0/Documents/a.txt"))
+    }
 }

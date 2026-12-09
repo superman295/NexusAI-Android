@@ -54,6 +54,29 @@ class SemanticFileLockExecutorTest {
         assertTrue(store.list().isEmpty())
     }
 
+
+    @Test
+    fun automaticWriteGuardDoesNotReleaseAnExplicitLongLock() = runBlocking {
+        val dir = Files.createTempDirectory("executor-locks").toFile()
+        val store = SemanticFileLockStore(File(dir, "locks.json"))
+        val target = File(dir, "shared.txt").absolutePath
+        val device = FakeDeviceController(listOf(ScreenSnapshot("com.app", 1080, 2400, emptyList())))
+        val executor = ToolExecutor(
+            device,
+            FakeUserGate(),
+            registry = { listOf(SlowWriteModule(CompletableDeferred())) },
+            runOwner = "owner-a",
+            semanticFileLocks = store,
+        )
+        val (explicit, _) = store.acquire("owner-a", target, "explicit long edit", 30 * 60_000)
+        val args = """{"path":${quoteJson(target)},"content":"x"}"""
+        val result = executor.execute(InputItem.FunctionCall("c1", "write_file", args), null)
+        assertEquals("written", result.output)
+        val remaining = store.list()
+        assertEquals(1, remaining.size)
+        assertEquals(explicit!!.id, remaining.first().id)
+    }
+
     private fun quoteJson(value: String): String = buildString {
         append('"')
         value.forEach { ch -> if (ch == '\\' || ch == '"') append('\\'); append(ch) }

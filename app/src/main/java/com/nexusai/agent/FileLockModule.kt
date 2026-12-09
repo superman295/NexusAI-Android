@@ -55,7 +55,7 @@ internal class FileLockModule(
                 ok(results.joinToString("\n"))
             }
             "file_lock_release" -> {
-                val idOrPath = args.requireStr("id_or_path")
+                val idOrPath = args.requireStr("id_or_path").let { if (it.startsWith("lock_")) it else SemanticFileLockStore.externalPath(it) }
                 val force = args.bool("force") == true
                 if (force && !gate.confirm(RiskCategory.SECURITY, "Force-release semantic file lock $idOrPath belonging to another owner? Only do this when that owner is stuck or finished.")) {
                     return ToolResult("DECLINED by user", null, null, null)
@@ -69,7 +69,12 @@ internal class FileLockModule(
         fail(e.message ?: "file lock operation failed")
     }
 
-    private fun paths(args: JsonObject): List<String> = args.requireStr("paths").split(',').map { it.trim() }.filter { it.isNotBlank() }.distinct().take(30)
+    private fun paths(args: JsonObject): List<String> = args.requireStr("paths").split(',')
+        .map { it.trim() }
+        .filter { it.isNotBlank() }
+        .map(SemanticFileLockStore::externalPath)
+        .distinct()
+        .take(30)
     private fun ok(text: String) = ToolResult(text, null, null, null)
     private fun fail(text: String) = ToolResult("ERROR: $text", null, null, null)
 }

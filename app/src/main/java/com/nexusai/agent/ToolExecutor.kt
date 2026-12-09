@@ -474,6 +474,7 @@ class ToolExecutor(
             }
             val acquired = mutableListOf<String>()
             for (path in pathsToLock) {
+                if (lockStore.coveringLock(runOwner, path) != null) continue
                 val (lock, msg) = lockStore.acquire(runOwner, path, "automatic write guard for ${call.name}", AUTO_LOCK_TTL_MS)
                 if (lock == null) {
                     acquired.forEach { runCatching { lockStore.release(runOwner, it) } }
@@ -532,7 +533,7 @@ class ToolExecutor(
             else -> emptyList()
         }
         return out.filter { it.isNotBlank() }
-            .map { if (it.startsWith("/")) it else "/storage/emulated/0/" + it.trimStart('/') }
+            .map(com.nexusai.projects.SemanticFileLockStore::externalPath)
             .distinct()
             .take(30)
     }

@@ -43,6 +43,14 @@ class SemanticFileLockStore(
         }
     }
 
+    /** An active lock already held by this owner that covers [path] exactly or through a parent directory. */
+    suspend fun coveringLock(ownerToken: String, path: String): SemanticFileLock? = mutex.withLock {
+        ensureLoadedLocked()
+        sweepExpiredLocked()
+        val normalized = normalizePath(path)
+        locks.firstOrNull { it.ownerToken == ownerToken && covers(it.path, normalized) }
+    }
+
     suspend fun acquire(ownerToken: String, path: String, label: String = "", ttlMs: Long = 30 * 60_000L): Pair<SemanticFileLock?, String> = mutex.withLock {
         ensureLoadedLocked()
         sweepExpiredLocked()
@@ -113,7 +121,20 @@ class SemanticFileLockStore(
         fun overlaps(a: String, b: String): Boolean {
             val aa = normalizePath(a)
             val bb = normalizePath(b)
-            return aa == bb || aa == "/" || bb == "/" || aa.startsWith("$bb/") || bb.startsWith("$aa/")
+            return aa == bb || covers(aa, bb) || covers(bb, aa)
+        }
+
+        /** Whether [lockPath] covers [targetPath] as the same file or a parent directory. */
+        fun covers(lockPath: String, targetPath: String): Boolean {
+            val lock = normalizePath(lockPath)
+            val target = normalizePath(targetPath)
+            return lock == target || lock == "/" || target.startsWith("$lock/")
+        }
+
+        /** User-facing relative file paths in this app refer to shared storage, not the JVM process cwd. */
+        fun externalPath(path: String): String {
+            val trimmed = path.trim()
+            return if (trimmed.startsWith("/")) trimmed else "/storage/emulated/0/" + trimmed.trimStart('/')
         }
     }
 }
