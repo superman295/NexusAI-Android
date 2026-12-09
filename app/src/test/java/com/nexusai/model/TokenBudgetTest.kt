@@ -173,6 +173,9 @@ class TokenBudgetTest {
         assertTrue(FeatureToggles.isDisabled("tap", setOf("device")))
         assertFalse(FeatureToggles.isDisabled("finish", setOf("device")))
         assertTrue(FeatureToggles.isDisabled("reasoning_benchmark", setOf("benchmark")))
+        assertTrue(FeatureToggles.isDisabled("subagent_delegate_team", setOf("agents")))
+        assertTrue(FeatureToggles.isDisabled("subagent_write_file", setOf("agents")))
+        assertFalse(FeatureToggles.isDisabled("subagent_delegate_team", setOf("device")))
     }
 }
 
