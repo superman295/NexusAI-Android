@@ -116,7 +116,7 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - `UniversalToolCatalogTest`
 - `AgentSkillMatcherTest`
 - `UniversalRuntimeCenterTest` ampliado para parsing procps/fallback `/proc`, integração de sonda/cancelamento via transporte SSH simulado, redaction de argumentos sensíveis/Bearer e validação/geração segura de `remote:<pid>`
-- `RemoteSshSupportTest` ampliado para protocolo de listagem/cancelamento/output ao vivo de worker e execução real local do script Python embutido cobrindo cancelamento antes do início, cancelamento em execução por grupo de processo, truncamento/encerramento por excesso de saída, recuperação após reinício com `recovered=true`, cancelamento de job recuperado e órfão legado sem metadata
+- `RemoteSshSupportTest` ampliado para protocolo de listagem/cancelamento/output ao vivo de worker e execução real local do script Python embutido cobrindo cancelamento antes do início, cancelamento em execução por grupo de processo, truncamento/encerramento por excesso de saída, recuperação após reinício com `recovered=true`, recuperação de job finalizado durante a reinicialização via exit code, cancelamento de job recuperado e órfão legado sem metadata
 - `SecurityTest` ampliado para redaction de valores sensíveis passados como argumentos separados em linhas de comando, inclusive Bearer como valor de opção sensível
 - `DynamicModelClientTest`
 - `SubagentOrchestratorTest`

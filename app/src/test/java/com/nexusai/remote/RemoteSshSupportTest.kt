@@ -184,6 +184,28 @@ class RemoteSshSupportTest {
             if (!worker.waitFor(2, TimeUnit.SECONDS)) worker.destroyForcibly()
         }
 
+        File(jobs, "job_finished_gap.sh").writeText("#!/bin/sh\nsleep 1\necho finished-in-gap\n")
+        worker = startWorker(workerFile, home)
+        try {
+            assertTrue("gap job did not enter running state", waitForFile(File(jobs, "job_finished_gap.running")))
+            assertTrue("gap job pid metadata was not written", waitForFile(File(jobs, "job_finished_gap.pid")))
+            worker.destroy()
+            if (!worker.waitFor(2, TimeUnit.SECONDS)) worker.destroyForcibly()
+            assertTrue("gap job exit code was not written", waitForFile(File(results, "job_finished_gap.exitcode")))
+
+            worker = startWorker(workerFile, home)
+            val finishedGapResult = File(results, "job_finished_gap.json")
+            assertTrue("finished-in-gap job result was not written", waitForFile(finishedGapResult, 10_000))
+            val finishedGapJson = finishedGapResult.readText()
+            assertTrue(finishedGapJson.contains("\"status\": \"completed\""))
+            assertTrue(finishedGapJson.contains("\"exit_code\": 0"))
+            assertTrue(finishedGapJson.contains("\"recovered\": true"))
+            assertTrue(finishedGapJson.contains("finished-in-gap\\n"))
+        } finally {
+            worker.destroy()
+            if (!worker.waitFor(2, TimeUnit.SECONDS)) worker.destroyForcibly()
+        }
+
         File(jobs, "job_recancel.sh").writeText("#!/bin/sh\necho recancel\nsleep 30\n")
         worker = startWorker(workerFile, home)
         try {

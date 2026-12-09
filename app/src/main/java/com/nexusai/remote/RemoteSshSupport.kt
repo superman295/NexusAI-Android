@@ -449,14 +449,35 @@ def recover_interrupted_jobs():
             continue
         pid, started = info
         if not pid_matches_job(pid, job_id):
-            orphan_legacy_running_job(
-                job_id,
-                running,
-                "worker restarted and the recorded process is no longer verifiably running; final exit code is unavailable",
-            )
-            remove_quiet(pid_path)
-            remove_quiet(RESULTS / (job_id + ".exitcode"))
-            remove_quiet(marker)
+            exit_code_path = RESULTS / (job_id + ".exitcode")
+            returncode = read_exit_code(exit_code_path)
+            if returncode is not None:
+                finish_job(
+                    job_id,
+                    running,
+                    marker,
+                    pid_path,
+                    exit_code_path,
+                    started,
+                    RESULTS / (job_id + ".stdout"),
+                    RESULTS / (job_id + ".stderr"),
+                    cancelled=False,
+                    timed_out=False,
+                    output_overflow=False,
+                    forced=False,
+                    stuck=False,
+                    returncode=returncode,
+                    recovered=True,
+                )
+            else:
+                orphan_legacy_running_job(
+                    job_id,
+                    running,
+                    "worker restarted and the recorded process is no longer verifiably running; final exit code is unavailable",
+                )
+                remove_quiet(pid_path)
+                remove_quiet(exit_code_path)
+                remove_quiet(marker)
             continue
         monitor_recovered_job(job_id, running, marker, pid, started)
 
@@ -496,6 +517,7 @@ def run_new_job(path):
     forced = False
     stuck = False
     returncode = None
+    proc = None
     try:
         with stdout_path.open("wb") as stdout_file, stderr_path.open("wb") as stderr_file:
             wrapper = "/bin/sh \"${'$'}1\"; code=${'$'}?; printf '%s' \"${'$'}code\" > \"${'$'}2\"; exit \"${'$'}code\""
@@ -529,6 +551,8 @@ def run_new_job(path):
         finish_job(job_id, running, marker, pid_path, exit_code_path, started, stdout_path, stderr_path,
                    cancelled, timed_out, output_overflow, forced, stuck, returncode)
     except Exception as exc:
+        if proc is not None and proc.poll() is None:
+            terminate_process_group(proc)
         payload = {
             "status": "failed",
             "job_id": job_id,
