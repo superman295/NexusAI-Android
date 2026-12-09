@@ -3,8 +3,8 @@ package com.nexusai.runtime
 import com.nexusai.remote.RemoteServerStore
 import com.nexusai.security.SecretRedactor
 
-internal data class DockerContainerRow(val id: String, val name: String, val image: String, val status: String) {
-    val manageable: Boolean get() = DockerRuntime.CONTAINER_NAME.matches(name)
+internal data class DockerContainerRow(val id: String, val name: String, val image: String, val status: String, val managedLabel: String = "") {
+    val manageable: Boolean get() = DockerRuntime.CONTAINER_NAME.matches(name) && managedLabel == "true"
 }
 
 internal data class DockerRunSpec(
@@ -90,11 +90,11 @@ internal object DockerCommandSupport {
     private fun q(value: String): String = RemoteServerStore.shellQuote(value)
 
     fun statusCommand(): String =
-        "if command -v docker >/dev/null 2>&1; then echo docker_binary=${'$'}(command -v docker); docker version --format ${q("client={{.Client.Version}} server={{.Server.Version}}")} 2>&1 || true; else echo 'ERROR: docker CLI not found on the remote host' >&2; exit 1; fi"
+        "if command -v docker >/dev/null 2>&1; then echo docker_binary=${'$'}(command -v docker); docker version --format ${q("client={{.Client.Version}} server={{.Server.Version}}")}; else echo 'ERROR: docker CLI not found on the remote host' >&2; exit 1; fi"
 
     fun imagesCommand(): String = "docker images --format ${q("{{.Repository}}|{{.Tag}}|{{.ID}}|{{.Size}}")}"
 
-    fun psCommand(): String = "docker ps -a --format ${q("{{.ID}}|{{.Names}}|{{.Image}}|{{.Status}}")}"
+    fun psCommand(): String = "docker ps -a --format ${q("{{.ID}}|{{.Names}}|{{.Image}}|{{.Status}}|{{.Label \"com.nexusai.managed\"}}")}"
 
     fun runCommand(spec: DockerRunSpec, detached: Boolean): String {
         validateImage(spec.image)
@@ -106,7 +106,7 @@ internal object DockerCommandSupport {
             args += "--rm"
         }
         // Containers created through this controlled surface get conservative isolation by default.
-        args += listOf("--cap-drop=ALL", "--security-opt", "no-new-privileges", "--pids-limit=256")
+        args += listOf("--cap-drop=ALL", "--security-opt", "no-new-privileges", "--pids-limit=256", "--label", "com.nexusai.managed=true")
         if (spec.memory.isNotBlank()) args += listOf("--memory", spec.memory)
         if (spec.cpus.isNotBlank()) args += listOf("--cpus", spec.cpus)
         if (spec.network.isNotBlank()) args += listOf("--network", spec.network)
@@ -114,29 +114,36 @@ internal object DockerCommandSupport {
         return args.joinToString(" ") { q(it) }
     }
 
+    private fun managedVerification(name: String): String {
+        validateName(name)
+        val template = q("""{{index .Config.Labels "com.nexusai.managed"}}""")
+        return "managed=${'$'}(docker inspect -f $template ${q(name)} 2>/dev/null || true); " +
+            "if [ \"${'$'}managed\" != 'true' ]; then echo 'ERROR: container is not labeled as NEXUS-managed; refusing lifecycle control' >&2; exit 1; fi; "
+    }
+
     fun logsCommand(name: String, tailLines: Int = 200): String {
         validateName(name)
         val tail = tailLines.coerceIn(1, 1000)
-        return "docker logs --tail $tail ${q(name)}"
+        return managedVerification(name) + "docker logs --tail $tail ${q(name)}"
     }
 
     fun stopCommand(name: String): String {
         validateName(name)
-        return "docker stop ${q(name)}"
+        return managedVerification(name) + "docker stop ${q(name)}"
     }
 
     fun removeCommand(name: String): String {
         validateName(name)
-        return "docker rm ${q(name)}"
+        return managedVerification(name) + "docker rm ${q(name)}"
     }
 
     fun parseContainerRows(output: String, limit: Int = 60): List<DockerContainerRow> = output.lineSequence()
         .map { it.trimEnd() }
         .filter { it.isNotBlank() }
         .mapNotNull { line ->
-            val parts = line.split('|', limit = 4)
+            val parts = line.split('|', limit = 5)
             if (parts.size < 4) return@mapNotNull null
-            DockerContainerRow(parts[0].trim(), parts[1].trim(), parts[2].trim(), parts[3].trim())
+            DockerContainerRow(parts[0].trim(), parts[1].trim(), parts[2].trim(), parts[3].trim(), parts.getOrNull(4)?.trim().orEmpty())
         }
         .take(limit)
         .toList()
@@ -218,7 +225,10 @@ class DockerRuntime(
         return try {
             DockerCommandSupport.validateName(name)
             val result = remoteExecute(DockerCommandSupport.logsCommand(name, tailLines), 30_000)
-            if (result.success) result.stdout.ifBlank { "container:$name produced no captured log output" } else {
+            if (result.success) {
+                val combined = result.stdout + if (result.stderr.isNotBlank()) (if (result.stdout.isBlank()) "" else "\n") + result.stderr else ""
+                combined.ifBlank { "container:$name produced no captured log output" }
+            } else {
                 "ERROR: docker logs failed for container:$name: ${SecretRedactor.redact(result.stderr.ifBlank { result.stdout }).take(500)}"
             }
         } catch (e: IllegalArgumentException) {

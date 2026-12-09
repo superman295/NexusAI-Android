@@ -36,6 +36,7 @@ class DockerRuntimeTest {
         assertTrue(remote.contains("'--cap-drop=ALL'"))
         assertTrue(remote.contains("'--security-opt' 'no-new-privileges'"))
         assertTrue(remote.contains("'--pids-limit=256'"))
+        assertTrue(remote.contains("'--label' 'com.nexusai.managed=true'"))
         assertTrue(remote.contains("'--memory' '512m'"))
         assertTrue(remote.contains("'--cpus' '1.5'"))
         assertTrue(remote.contains("'--network' 'none'"))
@@ -71,7 +72,7 @@ class DockerRuntimeTest {
 
     @Test
     fun processListingParsesContainersAndMarksOnlyNexusNamesManageable() = runTest {
-        val rows = "abc123|nexus-job|alpine:3.20|Up 2 minutes\ndef456|system-sidecar|nginx:latest|Up 3 hours\n"
+        val rows = "abc123|nexus-job|alpine:3.20|Up 2 minutes|true\ndef456|system-sidecar|nginx:latest|Up 3 hours|\n"
         val output = runtime(mutableListOf(), stdout = rows).listProcesses()
         assertTrue(output.contains("process=container:nexus-job"))
         assertTrue(output.contains("nexus_manageable=yes"))
@@ -84,9 +85,14 @@ class DockerRuntimeTest {
         val calls = mutableListOf<String>()
         val rt = runtime(calls, stdout = "line1\nline2\n")
         assertTrue(rt.processLogs("container:nexus-job", tailLines = 50).contains("line1"))
-        assertEquals("docker logs --tail 50 'nexus-job'", calls.removeAt(0))
+        val logCommand = calls.removeAt(0)
+        assertTrue(logCommand.startsWith("managed=$(docker inspect -f"))
+        assertTrue(logCommand.contains("com.nexusai.managed"))
+        assertTrue(logCommand.endsWith("docker logs --tail 50 'nexus-job'"))
         assertTrue(rt.cancelProcess("container:nexus-job").contains("stop requested"))
-        assertEquals("docker stop 'nexus-job'", calls.removeAt(0))
+        val stopCommand = calls.removeAt(0)
+        assertTrue(stopCommand.startsWith("managed=$(docker inspect -f"))
+        assertTrue(stopCommand.endsWith("docker stop 'nexus-job'"))
         assertTrue(rt.processLogs("container:system-sidecar").startsWith("ERROR:"))
         assertTrue(rt.cancelProcess("container:system-sidecar").startsWith("ERROR: refusing"))
         assertTrue(calls.isEmpty())
@@ -97,7 +103,8 @@ class DockerRuntimeTest {
         val calls = mutableListOf<String>()
         val rt = runtime(calls, stdout = "nexus-job\n")
         assertTrue(rt.execute(RuntimeExecutionRequest("remove nexus-job")).success)
-        assertEquals("docker rm 'nexus-job'", calls.single())
+        assertTrue(calls.single().startsWith("managed=$(docker inspect -f"))
+        assertTrue(calls.single().endsWith("docker rm 'nexus-job'"))
         calls.clear()
         assertFalse(rt.execute(RuntimeExecutionRequest("remove system-sidecar")).success)
         assertTrue(calls.isEmpty())
