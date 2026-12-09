@@ -823,9 +823,18 @@ class AgentRunner(
                             com.nexusai.agent.AdvancedFileModule(AppGraph.advancedFiles),
                             com.nexusai.agent.FileLockModule(AppGraph.semanticFileLocks, deps.confirming),
                             com.nexusai.agent.CodingModule(AppGraph.projects, AppGraph.codingEngine, AppGraph.termuxBridge),
-                            com.nexusai.agent.NexusCodeModule(AppGraph.projects, AppGraph.advancedFiles, AppGraph.codeIndex, AppGraph.codingEngine, deps.confirming) { cmd, wd, timeout ->
-                                AppGraph.termuxBridge.execute(com.nexusai.termux.TermuxCommandRequest(cmd, workingDir = wd.absolutePath, timeoutMs = timeout))
-                            },
+                            com.nexusai.agent.NexusCodeModule(
+                                AppGraph.projects,
+                                AppGraph.advancedFiles,
+                                AppGraph.codeIndex,
+                                AppGraph.codingEngine,
+                                deps.confirming,
+                                { cmd, wd, timeout ->
+                                    AppGraph.termuxBridge.execute(com.nexusai.termux.TermuxCommandRequest(cmd, workingDir = wd.absolutePath, timeoutMs = timeout))
+                                },
+                                AppGraph.semanticFileLocks,
+                                { group -> group in disabledFeatures },
+                            ),
                             com.nexusai.agent.GitHubModule(AppGraph.github, java.io.File(context.filesDir, "advanced/artifacts"), deps.confirming),
                             com.nexusai.agent.RemoteSshModule(AppGraph.remoteServers, AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
                             com.nexusai.agent.DocumentModule(AppGraph.advancedFiles, deps.confirming, AppGraph.audit),
@@ -901,7 +910,7 @@ class AgentRunner(
                             com.nexusai.agent.ReasoningControlModule(settings, deps.confirming, AppGraph.audit),
                             com.nexusai.agent.ModelGatewayModule(settings, http, deps.confirming, AppGraph.audit),
                             com.nexusai.agent.DoctorModule(AppGraph.doctor),
-                            com.nexusai.agent.RuntimeModule(AppGraph.runtimeCenter, deps.confirming),
+                            com.nexusai.agent.RuntimeModule(AppGraph.runtimeCenter, deps.confirming) { group -> group in disabledFeatures },
                             com.nexusai.agent.SelfEvolutionModule(AppGraph.selfEvolution, deps.confirming),
                             com.nexusai.agent.AutonomyControlModule(AppGraph.autonomy, deps.confirming),
                             com.nexusai.agent.SmartSetupAndStudioModule(AppGraph.smartSetup, AppGraph.socialConnectors, AppGraph.creativeStudio, deps.gate),

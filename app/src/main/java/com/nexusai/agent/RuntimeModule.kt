@@ -3,6 +3,7 @@ package com.nexusai.agent
 import com.nexusai.model.ToolSpec
 import com.nexusai.risk.RiskCategory
 import com.nexusai.runtime.RuntimeExecutionRequest
+import com.nexusai.runtime.RuntimeType
 import com.nexusai.runtime.UniversalRuntimeCenter
 import com.nexusai.termux.TermuxRiskClassifier
 import kotlinx.serialization.json.JsonObject
@@ -11,6 +12,7 @@ import kotlinx.serialization.json.JsonObject
 internal class RuntimeModule(
     private val center: UniversalRuntimeCenter,
     private val gate: UserGate,
+    private val isFeatureGroupDisabled: (String) -> Boolean = { false },
 ) : ToolModule {
     override val specs: List<ToolSpec> = listOf(
         ToolSpec(
@@ -69,6 +71,7 @@ internal class RuntimeModule(
             heavy = args.bool("heavy") == true,
         )
         val selected = center.select(request) ?: return fail("No shell-capable runtime is available. Android itself is not a shell; configure Termux or a trusted SSH server.")
+        featureBlock(selected.second.type)?.let { return fail(it) }
         val commandRisk = TermuxRiskClassifier.classify(command)
         val category = if (commandRisk == com.nexusai.termux.CommandRiskLevel.DESTRUCTIVE) RiskCategory.DELETE else RiskCategory.CHANGE
         val confirmText = "Run command on ${selected.second.label} (${selected.second.id})?\n$command"
@@ -82,6 +85,7 @@ internal class RuntimeModule(
         val selected = center.select(RuntimeExecutionRequest("true", runtimeId = runtimeId))
             ?: return fail("Runtime not found or not shell-capable: $runtimeId")
         if (!selected.second.canTransferFiles) return fail("Runtime $runtimeId does not support file transfer.")
+        featureBlock(selected.second.type)?.let { return fail(it) }
         val local = args.requireStr("local_path")
         val remote = args.requireStr("remote_path")
         val upload = args.bool("upload") ?: return fail("upload must be true or false")
@@ -89,6 +93,12 @@ internal class RuntimeModule(
         if (!gate.confirm(RiskCategory.CHANGE, "${if (upload) "Upload" else "Download"} file through ${selected.second.label}?\n$shownDirection")) return declined()
         val result = selected.first.transfer(local, remote, upload, (args.int("timeout_ms") ?: 60000).toLong())
         return ok(result.render())
+    }
+
+    private fun featureBlock(type: RuntimeType): String? = when (type) {
+        RuntimeType.GITHUB_ACTIONS -> if (isFeatureGroupDisabled("github")) "GitHub is disabled in the chat feature panel; enable GitHub before using GitHub Actions." else null
+        RuntimeType.TERMUX_LOCAL, RuntimeType.SSH_REMOTE -> if (isFeatureGroupDisabled("termux")) "Termux and SSH are disabled in the chat feature panel; enable that group before using this runtime." else null
+        else -> null
     }
 
     private fun ok(output: String) = ToolResult(output, null, null, null)
