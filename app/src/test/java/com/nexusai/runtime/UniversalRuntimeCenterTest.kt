@@ -1,6 +1,9 @@
 package com.nexusai.runtime
 
 import com.nexusai.github.GitHubClient
+import com.nexusai.remote.RemoteServerProfile
+import com.nexusai.termux.TermuxCommandBridge
+import com.nexusai.termux.TermuxCommandResult
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.Dispatcher
@@ -192,6 +195,52 @@ class UniversalRuntimeCenterTest {
         assertTrue(SshRemoteProcessSupport.LIST_USER_PROCESSES_COMMAND.contains("ps -u"))
         assertTrue(SshRemoteProcessSupport.LIST_USER_PROCESSES_COMMAND.contains("id -u"))
         assertTrue(SshRemoteProcessSupport.LIST_USER_PROCESSES_COMMAND.contains("head -80"))
+    }
+
+    @Test
+    fun sshRuntimeListsRemoteProcessesThroughSshProbe() = runTest {
+        val bridge = TermuxCommandBridge(null, OkHttpClient())
+        var transported = ""
+        val runtime = SshRuntime(
+            RemoteServerProfile(id = "srv1", name = "server", host = "example.com", port = 2222, username = "user"),
+            bridge,
+        ) { request ->
+            transported = request.command
+            TermuxCommandResult(
+                id = "t1", command = request.command, workingDir = request.workingDir, exitCode = 0,
+                stdout = " 421 1 Sl 03:14 python3 worker.py\n1024 421 R+ 00:02 ffmpeg -i input.mp4 output.mp4\n",
+                stderr = "", transport = "fake",
+            )
+        }
+        val output = runtime.listProcesses()
+        assertTrue(transported.contains("ps -u"))
+        assertTrue(transported.contains("ssh"))
+        assertTrue(output.contains("process=remote:421"))
+        assertTrue(output.contains("process=remote:1024"))
+        assertTrue(output.contains("bounded ps sample"))
+    }
+
+    @Test
+    fun sshRuntimeCancelsOnlyExplicitRemotePidThroughSsh() = runTest {
+        val bridge = TermuxCommandBridge(null, OkHttpClient())
+        var transported = ""
+        val runtime = SshRuntime(
+            RemoteServerProfile(id = "srv1", name = "server", host = "example.com", port = 2222, username = "user"),
+            bridge,
+        ) { request ->
+            transported = request.command
+            TermuxCommandResult(
+                id = "t2", command = request.command, workingDir = request.workingDir, exitCode = 0,
+                stdout = "remote:421 terminated or no longer exists after SIGTERM", stderr = "", transport = "fake",
+            )
+        }
+        val result = runtime.cancelProcess("remote:421")
+        assertTrue(result.contains("remote:421 terminated"))
+        assertTrue(transported.contains("kill -TERM 421"))
+        transported = ""
+        val invalid = runtime.cancelProcess("remote:abc")
+        assertTrue(invalid.contains("invalid remote process id"))
+        assertEquals("", transported)
     }
 
 }

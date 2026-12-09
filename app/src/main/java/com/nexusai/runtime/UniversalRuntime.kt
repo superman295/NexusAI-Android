@@ -4,6 +4,7 @@ import com.nexusai.remote.RemoteServerProfile
 import com.nexusai.remote.RemoteServerStore
 import com.nexusai.remote.RemoteSshSupport
 import com.nexusai.termux.TermuxCommandBridge
+import com.nexusai.termux.TermuxCommandResult
 import com.nexusai.termux.TermuxCommandRequest
 import com.nexusai.github.GitHubClient
 import com.nexusai.github.GitHubActionsRunCoordinator
@@ -276,7 +277,11 @@ internal object SshRemoteProcessSupport {
 }
 
 /** SSH runtime executed through the validated local Termux OpenSSH client; passwords are unsupported by design. */
-class SshRuntime(private val profile: RemoteServerProfile, private val termux: TermuxCommandBridge) : UniversalRuntime {
+class SshRuntime(
+    private val profile: RemoteServerProfile,
+    private val termux: TermuxCommandBridge,
+    private val termuxRunner: suspend (TermuxCommandRequest) -> TermuxCommandResult = { request -> termux.execute(request) },
+) : UniversalRuntime {
     override suspend fun capabilities(): RuntimeCapabilities {
         val termuxStatus = runCatching { termux.status() }.getOrNull()
         val termuxExecutable = termuxStatus?.let { it.httpBridgeReachable || (it.termuxInstalled && it.runCommandPermissionGranted) } == true
@@ -297,13 +302,13 @@ class SshRuntime(private val profile: RemoteServerProfile, private val termux: T
 
     override suspend fun execute(request: RuntimeExecutionRequest): RuntimeExecutionResult {
         val ssh = RemoteSshSupport.sshCommand(profile, request.command, request.workingDir)
-        val res = termux.execute(TermuxCommandRequest(ssh, timeoutMs = request.timeoutMs.coerceIn(1_000, TermuxCommandRequest.MAX_TIMEOUT_MS)))
+        val res = termuxRunner(TermuxCommandRequest(ssh, timeoutMs = request.timeoutMs.coerceIn(1_000, TermuxCommandRequest.MAX_TIMEOUT_MS)))
         return RuntimeExecutionResult("ssh:${profile.id}", request.command, res.exitCode, res.stdout, res.stderr, "termux-openssh")
     }
 
     override suspend fun transfer(localPath: String, remotePath: String, upload: Boolean, timeoutMs: Long): RuntimeExecutionResult {
         val scp = RemoteSshSupport.scpCommand(profile, localPath, remotePath, upload)
-        val res = termux.execute(TermuxCommandRequest(scp, timeoutMs = timeoutMs.coerceIn(1_000, TermuxCommandRequest.MAX_TIMEOUT_MS)))
+        val res = termuxRunner(TermuxCommandRequest(scp, timeoutMs = timeoutMs.coerceIn(1_000, TermuxCommandRequest.MAX_TIMEOUT_MS)))
         return RuntimeExecutionResult("ssh:${profile.id}", "scp", res.exitCode, res.stdout, res.stderr, "termux-scp")
     }
 
