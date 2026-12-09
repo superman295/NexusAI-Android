@@ -28,6 +28,9 @@ class SecurityTest {
         assertFalse(clean.contains("supersecretvalue123"))
         assertFalse(clean.contains("hunter2pass"))
         assertTrue(clean.contains("--mode fast"))
+        val header = SecretRedactor.redactProcessCommand("curl -H Authorization: Bearer bearersecretvalue123 https://example.test")
+        assertTrue(header.contains("Authorization: Bearer [REDACTED]"))
+        assertFalse(header.contains("bearersecretvalue123"))
     }
 
     @Test fun promptInjectionGuardFlagsMaliciousPayload() {

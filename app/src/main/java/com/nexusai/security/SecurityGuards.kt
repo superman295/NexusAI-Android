@@ -40,6 +40,7 @@ object SecretRedactor {
      */
     fun redactProcessCommand(input: String): String {
         var redactNext = false
+        var authorizationSchemeNext = false
         return input.trim().split(Regex("\\s+"))
             .filter { it.isNotBlank() }
             .joinToString(" ") { piece ->
@@ -48,7 +49,16 @@ object SecretRedactor {
                         redactNext = false
                         "[REDACTED]"
                     }
-                    sensitiveCliOption.matches(piece) -> {
+                    authorizationSchemeNext -> {
+                        authorizationSchemeNext = false
+                        redactNext = true
+                        piece
+                    }
+                    piece.equals("Authorization:", ignoreCase = true) -> {
+                        authorizationSchemeNext = true
+                        piece
+                    }
+                    piece.equals("Bearer", ignoreCase = true) || sensitiveCliOption.matches(piece) -> {
                         redactNext = true
                         piece
                     }
