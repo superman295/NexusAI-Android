@@ -114,7 +114,8 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - `NexusDoctorReportTest`
 - `UniversalToolCatalogTest`
 - `AgentSkillMatcherTest`
-- `UniversalRuntimeCenterTest` ampliado para parsing de tabela `ps` remota, integração de sonda/cancelamento via transporte SSH simulado e validação/geração segura de `remote:<pid>`
+- `UniversalRuntimeCenterTest` ampliado para parsing procps/BusyBox, integração de sonda/cancelamento via transporte SSH simulado, redaction de argumentos sensíveis e validação/geração segura de `remote:<pid>`
+- `SecurityTest` ampliado para redaction de valores sensíveis passados como argumentos separados em linhas de comando
 - `DynamicModelClientTest`
 - `SubagentOrchestratorTest`
 - `SubagentCenterTest`
