@@ -981,6 +981,9 @@ private fun CompatibleServerFields(settings: SettingsStore, account: AccountInfo
     var keyText by rememberSaveable { mutableStateOf("") }
     var saved by remember { mutableStateOf(false) }
     var urlError by remember { mutableStateOf<String?>(null) }
+    var testing by remember { mutableStateOf(false) }
+    var testResult by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
     LaunchedEffect(Unit) {
         urlText = settings.compatibleBaseUrl.first()
         keyText = settings.providerKey(AuthMode.COMPATIBLE).first()
@@ -1010,19 +1013,33 @@ private fun CompatibleServerFields(settings: SettingsStore, account: AccountInfo
                         urlText = p.baseUrl
                         saved = false
                         urlError = null
+                        testResult = null
                     }
                     .padding(horizontal = 12.dp, vertical = 7.dp),
                 fontSize = 13.5.sp, color = if (on) c.accentText else c.text2,
             )
         }
     }
-    CompatibleField(urlText, { urlText = it; saved = false; urlError = null }, "https://…/v1", secret = false)
+    CompatibleField(urlText, { urlText = it; saved = false; urlError = null; testResult = null }, "https://…/v1", secret = false)
     CompatibleField(
-        keyText, { keyText = it; saved = false },
+        keyText, { keyText = it; saved = false; testResult = null },
         if (preset?.needsKey == false) tr("API key (leave empty for a local server)", "API 키 (로컬 서버는 비워 두세요)") else tr("API key", "API 키"),
         secret = true,
     )
     urlError?.let { Text(it, fontSize = 12.5.sp, color = c.danger) }
+    com.nexusai.app.UniversalModelGateway.detectCompatibleProvider(urlText.trim())?.let { gateway ->
+        Text(gateway.setupSummary, fontSize = 12.5.sp, lineHeight = 17.sp, color = c.textSub)
+        if (gateway.keyPageUrl.isNotBlank()) {
+            Text(
+                tr("Open the official key page", "공식 키 페이지 열기", "Abrir a página oficial da chave"),
+                Modifier.clickable(role = Role.Button) {
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(gateway.keyPageUrl))) }
+                },
+                fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.accentText,
+            )
+        }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     PuButton(if (saved) tr("Saved", "저장됨") else tr("Save", "저장"), {
         when (val parsed = com.nexusai.app.CompatibleEndpoints.parse(urlText)) {
             is com.nexusai.app.CompatibleEndpoints.Parsed.Ok -> scope.launch {
@@ -1039,7 +1056,28 @@ private fun CompatibleServerFields(settings: SettingsStore, account: AccountInfo
             com.nexusai.app.CompatibleEndpoints.Parsed.Invalid -> urlError =
                 tr("Enter the server address, e.g. https://openrouter.ai/api/v1", "서버 주소를 넣어 주세요. 예: https://openrouter.ai/api/v1")
         }
-    }, Modifier.fillMaxWidth(), height = 44.dp, radius = 12.dp, fontSize = 14)
+    }, Modifier.weight(1f), height = 44.dp, radius = 12.dp, fontSize = 14)
+        PuButton(if (testing) tr("Testing…", "테스트 중…", "Testando…") else tr("Validate key", "키 확인", "Validar chave"), {
+            testing = true
+            testResult = null
+            scope.launch {
+                testResult = try {
+                    val parsed = com.nexusai.app.CompatibleEndpoints.parse(urlText)
+                    val base = (parsed as? com.nexusai.app.CompatibleEndpoints.Parsed.Ok)?.baseUrl ?: error("invalid endpoint")
+                    if (keyText.isBlank() && com.nexusai.app.CompatibleEndpoints.PRESETS.firstOrNull { it.baseUrl == base }?.needsKey != false) {
+                        tr("Paste the API key first", "먼저 API 키를 넣어 주세요", "Cole a chave da API primeiro")
+                    } else {
+                        val models = com.nexusai.app.ModelProviders.listModels(com.nexusai.app.AuthMode.COMPATIBLE, keyText, com.nexusai.app.AppGraph.http, base)
+                        tr("Key valid; ${models.size} model(s) discovered", "키 확인됨; 모델 ${models.size}개 발견", "Chave válida; ${models.size} modelo(s) descobertos")
+                    }
+                } catch (e: Exception) {
+                    (e.message ?: e.javaClass.simpleName).replace(Regex("(?i)bearer\\s+\\S+"), "Bearer [redacted]").take(240)
+                }
+                testing = false
+            }
+        }, Modifier.weight(1f), kind = ButtonKind.OUTLINE, height = 44.dp, radius = 12.dp, enabled = !testing && urlText.isNotBlank(), fontSize = 14)
+    }
+    testResult?.let { Text(it, fontSize = 12.5.sp, lineHeight = 17.sp, color = if (it.contains("valid", true) || it.contains("válida", true) || it.contains("확인됨")) c.textSub else c.danger) }
     if (account.compatibleBaseUrl.isNotBlank() && !account.hasModel) {
         Text(
             tr("Next, choose a model from the model menu on the chat screen.", "이제 대화 화면의 모델 메뉴에서 모델을 골라 주세요."),

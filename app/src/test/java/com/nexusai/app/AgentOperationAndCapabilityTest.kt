@@ -14,9 +14,11 @@ class AgentOperationAndCapabilityTest {
 
     @Test fun compatibleModelsUseConservativeCapabilities() {
         val p = ModelCapabilityAdapter.profile(AuthMode.COMPATIBLE, "qwen-local")
-        assertEquals(128, p.maxTools)
+        assertEquals(64, p.maxTools) // unknown custom endpoints are more conservative than recognized providers
         assertFalse(p.supportsWebSearch)
         assertEquals(ReasoningEffort.LOW, ModelCapabilityAdapter.adaptEffort(ReasoningEffort.HIGH, p))
+        val groq = ModelCapabilityAdapter.profile(AuthMode.COMPATIBLE, "llama-3.3-70b-versatile", "https://api.groq.com/openai/v1/")
+        assertEquals(128, groq.maxTools)
     }
 
     @Test fun openAiAccountAndApiRemainSeparateButCapable() {
