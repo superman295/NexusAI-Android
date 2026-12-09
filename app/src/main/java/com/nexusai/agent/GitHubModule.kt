@@ -47,16 +47,18 @@ internal class GitHubModule(
                     if (!gate.confirm(RiskCategory.CHANGE, summary)) declined() else ok(client.createBranch(owner, repo, branch, from))
                 }
                 "github_list_files" -> {
-                    val (files, truncated) = client.listFiles(
+                    val (allFiles, truncated) = client.listFiles(
                         owner = args.requireStr("owner"),
                         repo = args.requireStr("repo"),
                         ref = args.str("ref") ?: "main",
                         maxEntries = args.int("max_entries") ?: 500,
                     )
-                    if (files.isEmpty()) ok("No files found in this repository/ref.")
+                    val prefix = args.str("path_prefix").orEmpty().trim().trim('/')
+                    val files = if (prefix.isBlank()) allFiles else allFiles.filter { it.path.startsWith("$prefix/") || it.path == prefix }
+                    if (files.isEmpty()) ok("No files found in this repository/ref/path prefix.")
                     else ok(buildString {
                         append("files: ").append(files.size)
-                        if (truncated) append(" (truncated; narrow the ref/path scope or raise max_entries)")
+                        if (truncated) append(" (truncated; use path_prefix or raise max_entries)")
                         append('\n')
                         files.forEach { append(it.path).append(" (").append(it.size).append(" bytes)\n") }
                     }.trimEnd())
@@ -229,6 +231,7 @@ internal class GitHubModule(
                     "repo" to str("Repo name."),
                     "ref" to str("Branch, tag or commit SHA (default main)."),
                     "max_entries" to intProp("Maximum file entries to return, default 500."),
+                    "path_prefix" to str("Optional repository-relative directory/file prefix used to focus the returned list."),
                     required = listOf("owner", "repo"),
                 ),
             ),
