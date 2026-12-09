@@ -722,6 +722,7 @@ class AgentRunner(
                             com.nexusai.agent.AdvancedFileModule(AppGraph.advancedFiles),
                             com.nexusai.agent.ScopedMemoryModule(AppGraph.scopedMemory, deps.gate),
                             com.nexusai.agent.SelfAwarenessModule(AppGraph.selfAwareness, deps.confirming),
+                            com.nexusai.agent.DoctorModule(AppGraph.doctor),
                             com.nexusai.agent.CodeIndexModule(AppGraph.advancedFiles, AppGraph.codeIndex, deps.confirming, AppGraph.audit),
                         )
                         val subagentReadOnlyTools = setOf(

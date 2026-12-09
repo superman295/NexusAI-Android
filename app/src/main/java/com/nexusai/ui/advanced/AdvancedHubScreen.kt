@@ -86,6 +86,7 @@ import java.io.File
 
 private enum class HubTab(val en: String, val pt: String) {
     STATUS("Model and diagnostics", "Modelo e diagnóstico"),
+    DOCTOR("NEXUS Doctor", "NEXUS Doctor"),
     SETUP("Setup & status", "Configuração e status"),
     CONNECTORS("Google & MCP", "Google e MCP"),
     VOICE("Voice", "Voz"),
@@ -112,7 +113,7 @@ private enum class HubTab(val en: String, val pt: String) {
 
 
 private enum class HubSection(val en: String, val pt: String, val tabs: List<HubTab>) {
-    START("NEXUS controls", "Controles do NEXUS", listOf(HubTab.STATUS, HubTab.VOICE, HubTab.SECURITY)),
+    START("NEXUS controls", "Controles do NEXUS", listOf(HubTab.STATUS, HubTab.DOCTOR, HubTab.VOICE, HubTab.SECURITY)),
     CONNECTIONS("Integrations", "Integrações", listOf(HubTab.SETUP, HubTab.CONNECTORS, HubTab.GITHUB, HubTab.PLUGINS, HubTab.SOCIAL, HubTab.API)),
     PROJECTS("Projects and code", "Projetos e código", listOf(HubTab.WORKSPACE, HubTab.STUDIO, HubTab.PROJECTS, HubTab.IDE, HubTab.TERMUX, HubTab.REMOTE)),
     AUTOMATION("Tasks and routines", "Tarefas e rotinas", listOf(HubTab.ROUTINES, HubTab.WORKFLOWS, HubTab.BACKGROUND, HubTab.PERSISTENT)),
@@ -124,6 +125,7 @@ private enum class HubSection(val en: String, val pt: String, val tabs: List<Hub
 
 private fun tabPurpose(tab: HubTab): String = when (tab) {
     HubTab.STATUS -> hubTr("Choose how the AI works. Check the model, reasoning effort, permissions and recent activity.", "Ajuste como a IA trabalha. Veja o modelo, o esforço de raciocínio, as permissões e a atividade recente.")
+    HubTab.DOCTOR -> hubTr("Run a unified health check across internet, models, GitHub, Termux, MCP, Android permissions, storage and background execution.", "Execute uma verificação unificada de internet, modelos, GitHub, Termux, MCP, permissões Android, armazenamento e segundo plano.")
     HubTab.WORKSPACE -> hubTr("See projects, checkpoints, workflows and running jobs together, then send a project back to chat with context.", "Veja projetos, checkpoints, workflows e jobs em execução juntos e retome um projeto no chat com contexto.")
     HubTab.SECURITY -> hubTr("Review blocked/allowed actions, encrypted credential protections and audit history.", "Revise ações permitidas/bloqueadas, proteção de credenciais e histórico de auditoria.")
     HubTab.SETUP -> hubTr("Check what the model, Termux, GitHub, MCP and local API still need.", "Confira o que falta configurar no modelo, Termux, GitHub, MCP e API local.")
@@ -161,6 +163,7 @@ private fun scopeLabel(scope: MemoryScope): String = when (scope) {
 
 private fun HubTab.searchTerms(): String = when (this) {
     HubTab.STATUS -> "modelo provedor api key raciocínio esforço tokens consumo acessibilidade modo nível autonomia subagentes"
+    HubTab.DOCTOR -> "doctor diagnóstico saúde erro 401 internet github termux mcp permissões armazenamento bateria segundo plano recuperação"
     HubTab.WORKSPACE -> "workspace painel operacional projeto checkpoint workflow jobs tarefas contexto retomar resumo"
     HubTab.SETUP -> "assistente setup conta configuração permissões diagnóstico instalação"
     HubTab.CONNECTORS -> "google gmail e-mail email drive notion mcp ferramenta externa conta oauth conector"
@@ -243,6 +246,7 @@ fun AdvancedHubScreen(
                     }
                     when (selected) {
                         HubTab.STATUS -> StatusTab()
+                        HubTab.DOCTOR -> DoctorTab()
                         HubTab.SETUP -> SetupTab(::openTab, onOpenSettings)
                         HubTab.WORKSPACE -> WorkspaceTab(onRunPromptInChat)
                         HubTab.PROJECTS -> ProjectsTab(onRunPromptInChat)
@@ -2221,6 +2225,68 @@ private fun IdeTab() {
                         }) { Text(hubTr("Close tab", "Fechar aba")) }
                     }
                     if (output.isNotBlank()) Text(output.take(4000), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DoctorTab() {
+    val scope = rememberCoroutineScope()
+    var reportText by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var deep by rememberSaveable { mutableStateOf(false) }
+
+    fun scan(runDeep: Boolean) {
+        if (busy) return
+        busy = true
+        deep = runDeep
+        reportText = hubTr("Running NEXUS Doctor…", "Executando NEXUS Doctor…")
+        scope.launch {
+            reportText = try {
+                AppGraph.doctor.run(deep = runDeep).render()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                hubTr("Doctor failed before completing all checks: ", "O Doctor falhou antes de concluir todas as verificações: ") + (e.message ?: e.javaClass.simpleName).take(240)
+            }
+            busy = false
+        }
+    }
+
+    LaunchedEffect(Unit) { scan(false) }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        contentPadding = PaddingValues(vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(hubTr("Unified diagnostics", "Diagnóstico unificado"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(hubTr("Deep validation performs live API checks and can take longer or count against provider rate limits. Credentials are never shown.", "A validação profunda faz testes reais de API, pode demorar e pode contar nos limites dos provedores. Credenciais nunca são exibidas."), style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(enabled = !busy, onClick = { scan(false) }, modifier = Modifier.weight(1f)) {
+                            Text(hubTr("Quick scan", "Verificação rápida"))
+                        }
+                        OutlinedButton(enabled = !busy, onClick = { scan(true) }, modifier = Modifier.weight(1f)) {
+                            Text(hubTr("Deep validation", "Validação profunda"))
+                        }
+                    }
+                    if (busy) Text(hubTr("Checking…", "Verificando…"), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        if (reportText.isNotBlank()) {
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        reportText,
+                        modifier = Modifier.padding(14.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                    )
                 }
             }
         }

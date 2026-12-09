@@ -158,6 +158,10 @@ object AppGraph {
     lateinit var selfAwareness: com.nexusai.selfawareness.NexusSelfAwarenessEngine
         private set
 
+    /** Unified NEXUS Doctor diagnostics and recovery guidance. */
+    lateinit var doctor: com.nexusai.doctor.NexusDoctor
+        private set
+
     /** NEXUS 5.0 Self-Evolution Engine (dynamic extensions + rollback + guarded native GitHub updates). */
     lateinit var selfEvolution: com.nexusai.evolution.SelfEvolutionEngine
         private set
@@ -347,6 +351,15 @@ object AppGraph {
             autonomy = autonomy,
             termuxBridge = termuxBridge,
             hasGitHubToken = { !settings.readSecret(GitHubClient.SECRET_NAME).isNullOrBlank() },
+        )
+        doctor = com.nexusai.doctor.NexusDoctor(
+            context = app,
+            settings = settings,
+            github = github,
+            termux = termuxBridge,
+            connectors = connectors,
+            selfAwareness = selfAwareness,
+            http = http,
         )
         val termuxSharedRoot = (app.getExternalFilesDir("nexus_workspace") ?: advDir).apply { mkdirs() }
         val termuxCmdRunner: suspend (String, File) -> Pair<Int, String> = { cmd, wd ->
