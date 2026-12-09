@@ -83,6 +83,15 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - Ferramentas explícitas `file_lock_list/check/acquire/release` permitem coordenação mais longa entre agentes; liberação forçada de trava de outro dono exige confirmação de segurança.
 - Conflitos são avaliados por caminho exato e hierarquia de diretório; comandos shell arbitrários continuam fora dessa garantia porque seus alvos não são estruturalmente conhecidos.
 
+
+### Interface 6.0 reorganizada e pt-BR ampliado
+
+- A Central NEXUS agora abre com ações guiadas (“comece por aqui”) que explicam o resultado de cada área: diagnóstico, conexões, projeto de código, equipe de agentes e automação.
+- A seleção de idioma ficou visível na página inicial da Central, além das Configurações, e aplica Português imediatamente.
+- As seções foram reorganizadas para áreas compreensíveis: começar/diagnosticar, conexões, agentes/voz, projetos/arquivos, terminal/execução, tarefas/automação, ferramentas/criação e memória/segurança.
+- Nova área “Agentes” mostra status real dos subagentes, tokens, erros, cancelamento e delegação planner/executor/auditor sem fingir que subagentes executam escritas.
+- O catálogo offline pt-BR foi ampliado e dezenas de textos dinâmicos legados receberam tradução explícita no chat, cartões, memória, rotinas, conectores, configurações, permissões e fluxos de confirmação. Nomes próprios, IDs de modelos, endereços, comandos e mensagens técnicas retornadas por provedores permanecem no formato original por segurança/precisão.
+
 ## Testes adicionados/alterados nesta etapa
 
 - `AgenticCenterContinuityTest`
@@ -100,6 +109,7 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - `NexusCodeModuleTest`
 - `SemanticFileLockStoreTest`
 - `SemanticFileLockExecutorTest`
+- `PtTranslationsTest` ampliado para cobrir fallback pt-BR de rótulos centrais
 
 ## Cenários de aceitação: estado honesto
 

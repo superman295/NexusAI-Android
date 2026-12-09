@@ -97,7 +97,7 @@ internal fun rememberAttachActions(vm: ChatViewModel, paneState: ChatPaneState):
                     val extra = vm.attachTo(draft, added)
                     if (extra.isNotEmpty()) {
                         store.discard(extra)
-                        if (visible) toast(tr("Up to ${Attachment.MAX_PER_MESSAGE} at a time, so ${extra.size} left out", "한 번에 ${Attachment.MAX_PER_MESSAGE}개까지라 ${extra.size}개는 빠졌어요"))
+                        if (visible) toast(tr("Up to ${Attachment.MAX_PER_MESSAGE} at a time, so ${extra.size} left out", "한 번에 ${Attachment.MAX_PER_MESSAGE}개까지라 ${extra.size}개는 빠졌어요", "Até ${Attachment.MAX_PER_MESSAGE} por vez; ${extra.size} ficaram de fora"))
                     }
                 }
             } catch (e: CancellationException) {
@@ -219,7 +219,7 @@ private fun <I, O> rememberAttachmentPicker(
     }
 }
 
-private val FULL get() = tr("You can attach up to ${Attachment.MAX_PER_MESSAGE} at a time", "한 번에 ${Attachment.MAX_PER_MESSAGE}개까지 붙일 수 있어요")
+private val FULL get() = tr("You can attach up to ${Attachment.MAX_PER_MESSAGE} at a time", "한 번에 ${Attachment.MAX_PER_MESSAGE}개까지 붙일 수 있어요", "Você pode anexar até ${Attachment.MAX_PER_MESSAGE} por vez")
 
 private val DOCUMENT_TYPES = arrayOf(
     "text/*", "application/pdf", "application/json", "application/xml", "application/octet-stream",

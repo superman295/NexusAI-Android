@@ -65,7 +65,7 @@ fun RouteCardView(card: RouteCard, onAction: (CardAction) -> Unit, modifier: Mod
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val reminder = CardActions.routeReminder(card)
-            CardButton(tr("Remind me to get ready at ${CardActions.prepareAt(card.departAt)}", "${CardActions.prepareAt(card.departAt)}에 나갈 준비 알림"), { onAction(reminder) }, Modifier.fillMaxWidth(), primary = true, height = 48.dp)
+            CardButton(tr("Remind me to get ready at ${CardActions.prepareAt(card.departAt)}", "${CardActions.prepareAt(card.departAt)}에 나갈 준비 알림", "Lembre-me de me preparar às ${CardActions.prepareAt(card.departAt)}"), { onAction(reminder) }, Modifier.fillMaxWidth(), primary = true, height = 48.dp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CardButton(tr("Open in maps app", "지도 앱에서 열기"), { onAction(CardActions.openRoute(card)) }, Modifier.weight(1f))
                 CardButton(tr("Share arrival time", "도착 시간 보내기"), { onAction(CardActions.shareArrival(card)) }, Modifier.weight(1f))

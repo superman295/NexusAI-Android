@@ -266,7 +266,7 @@ fun SettingsScreen(
             Group {
                 SubRow(
                     tr("Manage memory", "메모리 관리"),
-                    if (memory.enabled) tr("${memory.count} things remembered", "기억하고 있는 것 ${memory.count}개") else tr("Off · ${memory.count} things remembered", "꺼짐 · 기억하고 있는 것 ${memory.count}개"),
+                    if (memory.enabled) tr("${memory.count} things remembered", "기억하고 있는 것 ${memory.count}개", "${memory.count} lembranças salvas") else tr("Off · ${memory.count} things remembered", "꺼짐 · 기억하고 있는 것 ${memory.count}개", "Desativado · ${memory.count} lembranças salvas"),
                     onClick = onOpenMemory,
                     first = true,
                 )
@@ -286,7 +286,7 @@ fun SettingsScreen(
                 val missing = permissions.count { !it.granted }
                 ValueRow(
                     tr("Phone permissions", "폰 권한"),
-                    if (missing == 0) tr("All allowed", "모두 허용") else tr("$missing needed", "${missing}개 필요"),
+                    if (missing == 0) tr("All allowed", "모두 허용") else tr("$missing needed", "${missing}개 필요", "$missing pendente(s)"),
                     onClick = { permissionsOpen = true },
                     sub = tr("Accessibility, files, notifications, location", "접근성, 파일, 알림, 위치"),
                     dot = if (missing == 0) c.success else c.accentText,
@@ -345,7 +345,7 @@ fun SettingsScreen(
                             exporting = true
                             scope.launch {
                                 val message = try {
-                                    tr("Saved to Downloads · ${onExport()}", "다운로드 폴더에 저장했어요 · ${onExport()}")
+                                    tr("Saved to Downloads · ${onExport()}", "다운로드 폴더에 저장했어요 · ${onExport()}", "Salvo em Downloads · ${onExport()}")
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (e: Exception) {
@@ -472,10 +472,10 @@ fun SettingsScreen(
             onDismissRequest = { shorten = null },
             containerColor = c.surface,
             shape = RoundedCornerShape(22.dp),
-            title = { Text(tr("Delete $count chats?", "대화 ${count}개를 지울까요?"), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = c.text) },
+            title = { Text(tr("Delete $count chats?", "대화 ${count}개를 지울까요?", "Excluir $count conversas?"), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = c.text) },
             text = {
                 Text(
-                    tr("Shortening the retention to ‘${label(RETENTION_LABELS, days)}’ deletes $count older chats right away. This can't be undone.", "보관 기간을 ‘${label(RETENTION_LABELS, days)}’로 줄이면 그보다 오래된 대화 ${count}개가 바로 지워져요. 되돌릴 수 없어요."),
+                    tr("Shortening the retention to ‘${label(RETENTION_LABELS, days)}’ deletes $count older chats right away. This can't be undone.", "보관 기간을 ‘${label(RETENTION_LABELS, days)}’로 줄이면 그보다 오래된 대화 ${count}개가 바로 지워져요. 되돌릴 수 없어요.", "Reduzir a retenção para ‘${label(RETENTION_LABELS, days)}’ exclui imediatamente $count conversas mais antigas. Isso não pode ser desfeito."),
                     fontSize = 14.sp, lineHeight = 20.sp, color = c.textSub,
                 )
             },
@@ -1355,7 +1355,7 @@ private fun PermissionRow(p: PermissionStatus, first: Boolean, onOpen: () -> Uni
             Column(Modifier.weight(1f)) {
                 Text(p.title, fontSize = 15.sp, color = c.text)
                 Text(
-                    if (p.granted) tr("Allowed · ${p.purpose}", "허용됨 · ${p.purpose}") else p.purpose,
+                    if (p.granted) tr("Allowed · ${p.purpose}", "허용됨 · ${p.purpose}", "Permitido · ${p.purpose}") else p.purpose,
                     fontSize = 12.5.sp,
                     lineHeight = 17.sp,
                     color = c.textSub,

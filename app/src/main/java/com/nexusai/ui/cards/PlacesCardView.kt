@@ -89,7 +89,7 @@ fun PlacesCardView(card: PlacesCard, onAction: (CardAction) -> Unit, modifier: M
                 Modifier
                     .fillMaxSize()
                     .clickable(onClickLabel = tr("Enlarge map", "지도 크게 보기")) { full = true }
-                    .semantics { contentDescription = tr("${card.title} map, ${card.items.size} place${if (card.items.size == 1) "" else "s"}", "${card.title} 지도, ${card.items.size}곳") },
+                    .semantics { contentDescription = tr("${card.title} map, ${card.items.size} place${if (card.items.size == 1) "" else "s"}", "${card.title} 지도, ${card.items.size}곳", "Mapa de ${card.title}, ${card.items.size} ${if (card.items.size == 1) "local" else "locais"}") },
             )
             OsmAttribution(Modifier.align(Alignment.BottomStart))
             Box(
@@ -124,7 +124,7 @@ private fun PlaceRow(index: Int, place: Place, selected: Boolean, onSelect: () -
             Modifier
                 .fillMaxWidth()
                 .background(if (selected) pu.accentSoft.copy(alpha = 0.45f).compositeOver(pu.surface) else pu.surface)
-                .clickable(onClickLabel = tr("Select ${place.name}", "${place.name} 선택"), onClick = onSelect)
+                .clickable(onClickLabel = tr("Select ${place.name}", "${place.name} 선택", "Selecionar ${place.name}"), onClick = onSelect)
                 .padding(horizontal = 14.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -154,7 +154,7 @@ private fun PlaceRow(index: Int, place: Place, selected: Boolean, onSelect: () -
                                 .background(pu.surface)
                                 .border(1.dp, pu.inputBorder, RoundedCornerShape(12.dp))
                                 .clickable(role = Role.Button) { onAction(action) }
-                                .semantics { contentDescription = tr("Call ${place.name}", "${place.name}에 전화") },
+                                .semantics { contentDescription = tr("Call ${place.name}", "${place.name}에 전화", "Ligar para ${place.name}") },
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(PuIcons.Phone, null, tint = pu.text, modifier = Modifier.size(19.dp))

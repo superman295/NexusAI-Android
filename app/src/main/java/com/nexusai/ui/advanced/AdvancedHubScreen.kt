@@ -90,18 +90,19 @@ private enum class HubTab(val en: String, val pt: String) {
     SETUP("Setup & status", "Configuração e status"),
     CONNECTORS("Google & MCP", "Google e MCP"),
     VOICE("Voice", "Voz"),
+    AGENTS("Agents", "Agentes"),
     WORKSPACE("Workspace", "Workspace"),
     PROJECTS("Projects", "Projetos"),
     STUDIO("Creative Studio", "Creative Studio"),
-    IDE("IDE", "IDE"),
-    TERMUX("Termux", "Termux"),
-    REMOTE("Remote SSH", "Servidor SSH"),
+    IDE("Files and IDE", "Arquivos e IDE"),
+    TERMUX("Local terminal", "Terminal local"),
+    REMOTE("Remote terminal", "Terminal remoto"),
     BACKGROUND("Background jobs", "Tarefas em segundo plano"),
     ROUTINES("Scheduled routines", "Rotinas agendadas"),
     WORKFLOWS("Workflow Builder", "Workflow Builder"),
     PERSISTENT("Persistent objectives", "Objetivos persistentes"),
     GITHUB("GitHub", "GitHub"),
-    PLUGINS("Plugins", "Plugins"),
+    PLUGINS("Tools and skills", "Ferramentas e skills"),
     SOCIAL("Social APIs", "APIs sociais"),
     API("Local API", "API local"),
     MEMORY("Memory", "Memória"),
@@ -113,11 +114,14 @@ private enum class HubTab(val en: String, val pt: String) {
 
 
 private enum class HubSection(val en: String, val pt: String, val tabs: List<HubTab>) {
-    START("NEXUS controls", "Controles do NEXUS", listOf(HubTab.STATUS, HubTab.DOCTOR, HubTab.VOICE, HubTab.SECURITY)),
-    CONNECTIONS("Integrations", "Integrações", listOf(HubTab.SETUP, HubTab.CONNECTORS, HubTab.GITHUB, HubTab.PLUGINS, HubTab.SOCIAL, HubTab.API)),
-    PROJECTS("Projects and code", "Projetos e código", listOf(HubTab.WORKSPACE, HubTab.STUDIO, HubTab.PROJECTS, HubTab.IDE, HubTab.TERMUX, HubTab.REMOTE)),
-    AUTOMATION("Tasks and routines", "Tarefas e rotinas", listOf(HubTab.ROUTINES, HubTab.WORKFLOWS, HubTab.BACKGROUND, HubTab.PERSISTENT)),
-    MEMORY("Assistant memory", "Memória do assistente", listOf(HubTab.MEMORY)),
+    START("Start and diagnose", "Começar e diagnosticar", listOf(HubTab.STATUS, HubTab.DOCTOR, HubTab.SETUP)),
+    CONNECTIONS("Connections", "Conexões", listOf(HubTab.CONNECTORS, HubTab.GITHUB, HubTab.SOCIAL, HubTab.API)),
+    AGENTS("Agents and voice", "Agentes e voz", listOf(HubTab.AGENTS, HubTab.VOICE)),
+    PROJECTS("Projects and files", "Projetos e arquivos", listOf(HubTab.WORKSPACE, HubTab.PROJECTS, HubTab.IDE)),
+    TERMINAL("Terminal and execution", "Terminal e execução", listOf(HubTab.TERMUX, HubTab.REMOTE)),
+    AUTOMATION("Tasks and automation", "Tarefas e automação", listOf(HubTab.ROUTINES, HubTab.WORKFLOWS, HubTab.BACKGROUND, HubTab.PERSISTENT)),
+    TOOLS("Tools and creation", "Ferramentas e criação", listOf(HubTab.PLUGINS, HubTab.STUDIO)),
+    MEMORY("Memory and security", "Memória e segurança", listOf(HubTab.MEMORY, HubTab.SECURITY)),
     ;
 
     fun label(): String = hubTr(en, pt)
@@ -131,6 +135,7 @@ private fun tabPurpose(tab: HubTab): String = when (tab) {
     HubTab.SETUP -> hubTr("Check what the model, Termux, GitHub, MCP and local API still need.", "Confira o que falta configurar no modelo, Termux, GitHub, MCP e API local.")
     HubTab.CONNECTORS -> hubTr("Connect Gmail, Drive or an MCP server to use its tools in chat.", "Conecte Gmail, Drive ou um servidor MCP para usar as ferramentas dele no chat.")
     HubTab.VOICE -> hubTr("Talk to NEXUS or preview the JARVIS, NOVA and ATLAS voices.", "Converse com o NEXUS ou ouça as vozes JARVIS, NOVA e ATLAS.")
+    HubTab.AGENTS -> hubTr("Coordinate planner, executor and auditor agents, watch their real status and cancel supervised work.", "Coordene agentes planejador, executor e auditor, acompanhe o status real e cancele trabalhos supervisionados.")
     HubTab.PLUGINS -> hubTr("Install, enable, test and remove extensions without rebuilding the app.", "Instale, ative, teste e remova extensões sem recompilar o app.")
     HubTab.API -> hubTr("Control local API and webhook access for authorized external automation.", "Controle a API local e webhooks para automações externas autorizadas.")
     HubTab.SOCIAL -> hubTr("Configure official social API credentials, inspect supported capabilities and test reads without pretending unsupported networks exist.", "Configure credenciais oficiais de redes sociais, veja capacidades suportadas e teste leituras sem fingir suporte a redes indisponíveis.")
@@ -168,6 +173,7 @@ private fun HubTab.searchTerms(): String = when (this) {
     HubTab.SETUP -> "assistente setup conta configuração permissões diagnóstico instalação"
     HubTab.CONNECTORS -> "google gmail e-mail email drive notion mcp ferramenta externa conta oauth conector"
     HubTab.VOICE -> "jarvis nova atlas tts microfone voz speech reconhecimento ativação live"
+    HubTab.AGENTS -> "agentes subagentes equipe planner executor auditor delegar coordenar revisão tokens cancelar multiagente"
     HubTab.STUDIO -> "estúdio vídeo filme edição áudio timeline narração fotografia legenda reels mp4"
     HubTab.PROJECTS -> "minecraft bedrock addon build projeto checkpoint plano"
     HubTab.IDE -> "editor json xml código índice semântico arquivo sintaxe"
@@ -248,6 +254,7 @@ fun AdvancedHubScreen(
                         HubTab.STATUS -> StatusTab()
                         HubTab.DOCTOR -> DoctorTab()
                         HubTab.SETUP -> SetupTab(::openTab, onOpenSettings)
+                        HubTab.AGENTS -> AgentsTab(onRunPromptInChat)
                         HubTab.WORKSPACE -> WorkspaceTab(onRunPromptInChat)
                         HubTab.PROJECTS -> ProjectsTab(onRunPromptInChat)
                         HubTab.STUDIO -> com.nexusai.ui.studio.StudioScreen(onRunPromptInChat)
@@ -286,6 +293,33 @@ private fun HubDirectory(query: String, onQuery: (String) -> Unit, onOpen: (HubT
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(hubTr("Start here", "Comece por aqui"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(hubTr("Choose the outcome you want. Each area says exactly what it controls; use search only when you already know the tool name.", "Escolha o resultado desejado. Cada área explica exatamente o que controla; use a busca quando já souber o nome da ferramenta."), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                QuickActionCard(
+                    hubTr("Check whether everything is working", "Verificar se tudo está funcionando"),
+                    hubTr("Tests internet, AI provider, GitHub, Termux, MCP, permissions and storage.", "Testa internet, provedor de IA, GitHub, Termux, MCP, permissões e armazenamento."),
+                ) { onOpen(HubTab.DOCTOR) }
+                QuickActionCard(
+                    hubTr("Connect accounts and AI providers", "Conectar contas e provedores de IA"),
+                    hubTr("Guides missing setup without exposing tokens or inventing unsupported login methods.", "Guia a configuração que falta sem expor tokens nem inventar métodos de login não suportados."),
+                ) { onOpen(HubTab.SETUP) }
+                LanguageQuickCard()
+                QuickActionCard(
+                    hubTr("Work on a code project", "Trabalhar em um projeto de código"),
+                    hubTr("Open projects, inspect diffs, run tests and continue coding with evidence.", "Abra projetos, inspecione diffs, execute testes e continue código com evidências."),
+                ) { onOpen(HubTab.PROJECTS) }
+                QuickActionCard(
+                    hubTr("Coordinate a team of agents", "Coordenar uma equipe de agentes"),
+                    hubTr("Delegate planner, executor and auditor roles while the main NEXUS agent stays responsible.", "Delegue papéis de planejador, executor e auditor enquanto o agente principal do NEXUS continua responsável."),
+                ) { onOpen(HubTab.AGENTS) }
+                QuickActionCard(
+                    hubTr("Create an automation", "Criar uma automação"),
+                    hubTr("Build durable workflows with schedules, events, checkpoints and recovery.", "Monte workflows duráveis com agendas, eventos, checkpoints e recuperação."),
+                ) { onOpen(HubTab.WORKFLOWS) }
+            }
+        }
+        item {
             OutlinedTextField(
                 value = query,
                 onValueChange = onQuery,
@@ -315,6 +349,33 @@ private fun HubDirectory(query: String, onQuery: (String) -> Unit, onOpen: (HubT
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun LanguageQuickCard() {
+    val scope = rememberCoroutineScope()
+    val appLanguage by AppGraph.settings.appLanguage.collectAsState(initial = "auto")
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(hubTr("Interface language", "Idioma da interface"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(hubTr("Choose the language here; Portuguese is applied immediately across the translated interface.", "Escolha o idioma aqui; o português é aplicado imediatamente nas partes traduzidas da interface."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("auto" to hubTr("Automatic", "Automático"), "pt" to "Português", "en" to "English").forEach { (value, label) ->
+                    FilterChip(selected = appLanguage == value, onClick = { scope.launch { AppGraph.settings.setAppLanguage(value) } }, label = { Text(label) })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickActionCard(title: String, description: String, onClick: () -> Unit) {
+    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -795,6 +856,58 @@ private fun WorkspaceTab(onRunPromptInChat: (String) -> Unit) {
                                 AppGraph.projects.addCheckpoint(project.id, hubTr("Manual workspace review", "Revisão manual do workspace"), hubTr("User opened the integrated workspace and requested a durable context checkpoint.", "Usuário abriu o workspace integrado e solicitou um checkpoint durável de contexto."))
                             }
                         }) { Text(hubTr("Checkpoint", "Checkpoint"), style = MaterialTheme.typography.labelSmall) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AgentsTab(onRunPromptInChat: (String) -> Unit) {
+    val subagents by AppGraph.subagents.records.collectAsState()
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(hubTr("What this area does", "O que esta área faz"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(hubTr("Use a team only for complex work. The planner organizes, the executor analyzes implementation details and the auditor independently demands evidence. They are supervised, read-only workers; the main NEXUS agent performs real writes and asks before sensitive actions.", "Use uma equipe apenas para trabalho complexo. O planejador organiza, o executor analisa detalhes de implementação e o auditor exige evidências independentemente. Eles são trabalhadores supervisionados e somente leitura; o agente principal do NEXUS executa escritas reais e pede confirmação antes de ações sensíveis."), style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = {
+                            onRunPromptInChat("Use subagent_delegate_team for this objective, wait for planner/executor/auditor evidence with subagent_result, consolidate conflicts, and only then implement through the main agent. Objective: continue the highest-priority unfinished project task safely.")
+                        }) { Text(hubTr("Delegate team", "Delegar equipe")) }
+                        OutlinedButton(onClick = {
+                            onRunPromptInChat("Use subagent_list, inspect active agents, cancel duplicates or stale work when appropriate, and report the real state in Portuguese.")
+                        }) { Text(hubTr("Review agents", "Revisar agentes")) }
+                    }
+                }
+            }
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(hubTr("Real agent status", "Status real dos agentes"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    if (subagents.isEmpty()) {
+                        Text(hubTr("No supervised subagent has run in this app process.", "Nenhum subagente supervisionado executou neste processo do aplicativo."), style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        subagents.sortedByDescending { it.createdAtMs }.forEach { sub ->
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("${sub.role} · ${sub.status.name.lowercase()}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                    Text("${sub.id} · ${sub.modelLabel} · tokens ${sub.inputTokens}/${sub.outputTokens}", style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
+                                }
+                                if (sub.status == com.nexusai.app.SubagentStatus.QUEUED || sub.status == com.nexusai.app.SubagentStatus.RUNNING) {
+                                    TextButton(onClick = { AppGraph.subagents.cancel(sub.id) }) { Text(hubTr("Cancel", "Cancelar")) }
+                                }
+                            }
+                            Text(sub.task.take(220), style = MaterialTheme.typography.bodySmall)
+                            if (sub.result.isNotBlank()) Text(sub.result.take(500), style = MaterialTheme.typography.bodySmall)
+                            if (sub.error.isNotBlank()) Text(sub.error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                            HorizontalDivider()
+                        }
                     }
                 }
             }

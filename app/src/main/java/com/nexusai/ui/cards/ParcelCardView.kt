@@ -35,7 +35,7 @@ fun ParcelCardView(card: ParcelCard, onAction: (CardAction) -> Unit, modifier: M
     val stage = card.stage()
     val current = (BAR.indexOf(stage).takeIf { it >= 0 } ?: if (stage == ParcelStage.PICKUP_READY) BAR.lastIndex else 0)
     val stageText = stage?.label() ?: card.status
-    CardBox(modifier, label = tr("Delivery status: ${card.title}, $stageText", "배송 상태: ${card.title}, $stageText")) {
+    CardBox(modifier, label = tr("Delivery status: ${card.title}, $stageText", "배송 상태: ${card.title}, $stageText", "Status da entrega: ${card.title}, $stageText")) {
         Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.Bottom) {
             Text(card.title, Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = c.text, maxLines = 1)
             val sub = card.source?.takeIf { it.isNotBlank() } ?: listOfNotNull(card.carrier, card.tracking).joinToString(" ").takeIf { it.isNotBlank() }

@@ -200,7 +200,7 @@ private fun RequestsCard(days: List<DayUsage>) {
     CardColumn(tr("Last 7 days", "최근 7일")) {
         Row(verticalAlignment = Alignment.Bottom) {
             Text(tr("Requests, last 7 days", "최근 7일 요청"), Modifier.weight(1f), fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = c.textSub)
-            Text(tr("Total $total", "합계 $total"), style = MonoStyle, fontSize = 13.sp, color = c.textSub)
+            Text(tr("Total $total", "합계 $total", "Total $total"), style = MonoStyle, fontSize = 13.sp, color = c.textSub)
         }
         if (days.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

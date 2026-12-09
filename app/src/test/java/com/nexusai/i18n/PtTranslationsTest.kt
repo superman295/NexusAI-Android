@@ -13,6 +13,9 @@ class PtTranslationsTest {
             Lang.korean = false
             assertEquals("Pergunte-me qualquer coisa", tr("Ask me anything", "무엇이든 물어보세요"))
             assertNotEquals("Accessibility service", tr("Accessibility service", "접근성 서비스"))
+            assertEquals("Integrações", tr("Integrations", "커넥터"))
+            assertEquals("Automático", tr("Automatic", "자동"))
+            assertEquals("Pergunte qualquer coisa", tr("Ask anything", "무엇이든 물어보세요"))
         } finally {
             Lang.portuguese = oldPt
             Lang.korean = oldKo
