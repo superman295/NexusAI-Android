@@ -142,7 +142,7 @@ internal class RuntimeModule(
         val selected = selectedRuntime(runtimeId) ?: return fail("Runtime not found or not shell-capable: $runtimeId")
         featureBlock(selected.second.type)?.let { return fail(it) }
         if (!selected.second.canCancel) return fail("Runtime ${selected.second.id} does not expose real process cancellation.")
-        val remoteWarning = if (processId.startsWith("remote:")) "\nThis sends SIGTERM to that numeric PID on the remote server; verify the command shown in runtime_processes because the OS may reuse PIDs and child processes are not guaranteed to exit." else ""
+        val remoteWarning = if (processId.trim().startsWith("remote:")) "\nThis sends SIGTERM to that numeric PID on the remote server; verify the command shown in runtime_processes because the OS may reuse PIDs and child processes are not guaranteed to exit." else ""
         if (!gate.confirm(RiskCategory.DELETE, "Cancel process $processId on ${selected.second.label} (${selected.second.id})? This can interrupt incomplete work.$remoteWarning")) return declined()
         return ok(selected.first.cancelProcess(processId))
     }

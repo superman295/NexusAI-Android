@@ -321,7 +321,7 @@ class SshRuntime(private val profile: RemoteServerProfile, private val termux: T
         val sections = mutableListOf<String>()
         if (local.isNotEmpty()) {
             sections += local.joinToString("\n") { p ->
-                "process=${p.id} running=${p.running} pid=${p.pid ?: "-"} exit=${p.exitCode ?: "-"} transport=termux-openssh command=${p.command.take(220)}"
+                "process=${p.id} running=${p.running} pid=${p.pid ?: "-"} exit=${p.exitCode ?: "-"} transport=termux-openssh command=${SecretRedactor.redact(p.command).take(220)}"
             }
         } else {
             sections += "No local ssh/scp process for $target is currently known to the authenticated Termux bridge."
