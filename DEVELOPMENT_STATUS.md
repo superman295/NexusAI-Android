@@ -1,3 +1,10 @@
+## 2026-12-09 — NEXUS 6.0.0-alpha7 validation candidate
+
+- Implementada multi edição transacional para executor/coder supervisionado, limitada aos arquivos exatos aprovados e com rollback completo quando qualquer edição é inválida/falha.
+- Locks semânticos multiarquivo são adquiridos em ordem estável e liberados mesmo em falha; auditoria registra metadados sem conteúdo dos arquivos.
+- Validação final completa será registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA7.md`.
+- Estado: alpha7 em validação local neste ambiente; não é a versão final completa da plataforma 6.0.
+
 ## 2026-12-09 — NEXUS 6.0.0-alpha6 validation candidate
 
 - Implementadas correções guiadas reais do NEXUS Doctor na ferramenta interna e na aba Doctor, sempre limitadas a abrir superfícies oficiais para ação explícita do usuário.

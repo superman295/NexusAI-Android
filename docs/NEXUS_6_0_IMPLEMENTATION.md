@@ -64,7 +64,7 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - `SubagentOrchestrator` cria papéis distintos planner/executor/auditor com escopo não sobreposto, agora com limite real de até 3 subagentes ativos/paralelos e instruções de papel injetadas no prompt.
 - Tarefas ativas duplicadas são rejeitadas.
 - Ferramenta `subagent_delegate_team` cria equipe supervisionada com confirmação de custo.
-- Executor/coder pode receber `write_paths`/`executor_write_paths` com no máximo 8 arquivos exatos aprovados pelo usuário; esse escopo usa sempre o gate estrito de aprovação, mesmo quando confirmações configuráveis estão desligadas. Planner/auditor continuam somente leitura. As escritas do executor são exclusivamente de arquivos, limitadas a 12 operações, confinadas às raízes autorizadas, com backup, locks semânticos e auditoria; argumentos obrigatórios omitidos são rejeitados sem alterar o arquivo; shell, segredos, mensagens e controle do dispositivo continuam indisponíveis; desativar Arquivos avançados no painel de recursos também bloqueia esse escopo.
+- Executor/coder pode receber `write_paths`/`executor_write_paths` com no máximo 8 arquivos exatos aprovados pelo usuário; esse escopo usa sempre o gate estrito de aprovação, mesmo quando confirmações configuráveis estão desligadas. Planner/auditor continuam somente leitura. As escritas do executor são exclusivamente de arquivos, limitadas a 12 operações, confinadas às raízes autorizadas, com backup, locks semânticos e auditoria; `subagent_multi_edit` aplica múltiplas substituições exatas transacionalmente com rollback e locks multiarquivo; argumentos obrigatórios omitidos são rejeitados sem alterar o arquivo; shell, segredos, mensagens e controle do dispositivo continuam indisponíveis; desativar Arquivos avançados no painel de recursos também bloqueia esse escopo.
 - Limite honesto: o executor não executa shell/builds nem recebe escopo amplo de diretórios; o agente principal continua responsável por verificação, comandos e efeitos externos mais sensíveis.
 - O painel de recursos do chat possui o grupo Colaboração multiagente, que desativa centralmente ferramentas `subagent_*` quando o usuário não quer delegação.
 
@@ -124,6 +124,8 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - `RuntimeModuleFeatureGateTest`
 - `RuntimeProcessModuleTest`
 - `DoctorFixPlannerTest`
+- `SubagentWriteExecutorTest` ampliado para multi edição transacional/rollback/locks
+- `SubagentModuleWriteTest` ampliado para escopo exato e uso de `subagent_multi_edit`
 - `GitHubClientTest` ampliado para commits atômicos com remoção, modos explícitos, branches idempotentes/exclusão, PRs e check-runs
 - `GitHubModuleTest` para branch padrão real do repositório e confirmações DELETE/SEND antes de remoções/atualizações de PR
 - `UniversalRuntimeCenterTest` ampliado para inputs `workflow_dispatch` com espaços internos, JSON citado e resolução do branch padrão quando a ref é omitida
@@ -153,7 +155,7 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - A validação Bedrock padrão agora exige UUIDs válidos, versões de três inteiros e campos de módulo, mas ainda não substitui testes dentro do Minecraft/LeviLauncher.
 - Devin/cloud agents/containers externos não foram integrados porque não há API/credencial configurada no aplicativo.
 - Desktop/Windows/Linux não existe ainda; só há protocolo e separação inicial.
-- Subagentes não executam shell/comandos independentes e não recebem escopo amplo de diretório; escritas de executor são limitadas a arquivos exatos aprovados e a verificação/build continua supervisionada pelo agente principal. Múltiplas escritas não são transacionais como um único commit local: cada arquivo recebe backup próprio e o supervisor deve inspecionar/verificar o resultado.
+- Subagentes não executam shell/comandos independentes e não recebem escopo amplo de diretório; escritas de executor são limitadas a arquivos exatos aprovados e a verificação/build continua supervisionada pelo agente principal. Escritas individuais separadas continuam não sendo transacionais entre si; o executor deve usar `subagent_multi_edit` para substituições exatas dependentes, que recebe backup único e rollback. O supervisor deve inspecionar/verificar o resultado.
 - A tradução pt-BR da navegação principal foi preservada/ampliada, mas mensagens dinâmicas/técnicas de provedores ainda podem aparecer em inglês.
 - Creative Studio, integrações sociais e escritório virtual não foram expandidos nesta etapa; o núcleo teve prioridade conforme o roadmap.
 
