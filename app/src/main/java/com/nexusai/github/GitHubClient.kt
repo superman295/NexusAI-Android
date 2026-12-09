@@ -571,6 +571,11 @@ class GitHubClient(
     }
 
     suspend fun triggerWorkflow(owner: String, repo: String, workflowFile: String, ref: String = "main", inputs: JsonObject? = null): String {
+        if (inputs != null) {
+            require(inputs.all { (_, value) -> value is JsonPrimitive && value != JsonNull }) {
+                "workflow_dispatch inputs must contain only string, number or boolean values"
+            }
+        }
         val payload = buildJsonObject {
             put("ref", JsonPrimitive(ref))
             inputs?.let { put("inputs", it) }
