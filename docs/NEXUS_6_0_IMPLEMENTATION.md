@@ -101,10 +101,14 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 ### Interface 6.0 reorganizada e pt-BR ampliado
 
 - A Central NEXUS agora abre com ações guiadas (“comece por aqui”) que explicam o resultado de cada área: diagnóstico, conexões, projeto de código, equipe de agentes e automação.
-- A seleção de idioma ficou visível na página inicial da Central, além das Configurações, e aplica Português imediatamente.
-- As seções foram reorganizadas para áreas compreensíveis: começar/diagnosticar, conexões, agentes/voz, projetos/arquivos, terminal/execução, tarefas/automação, ferramentas/criação e memória/segurança.
+- A seleção de idioma ficou visível na tela inicial do chat e na página inicial da Central, além das Configurações, e aplica Português imediatamente.
+- As seções foram reorganizadas para áreas compreensíveis: começar/diagnosticar, conexões, agentes/voz, projetos/arquivos, terminal/execução, tarefas/automação, ferramentas/criação e memória/segurança. A home/menu lateral usam o nome explícito “Central de ferramentas” para tornar o destino descobrível.
 - Nova área “Agentes” mostra status real dos subagentes, tokens, erros, cancelamento, equipe/dependências do pipeline e delegação planner/executor/auditor com escopo explícito de escrita quando aprovado.
 - O catálogo offline pt-BR foi ampliado e dezenas de textos dinâmicos legados receberam tradução explícita no chat, cartões, memória, rotinas, conectores, configurações, permissões e fluxos de confirmação. Nomes próprios, IDs de modelos, endereços, comandos e mensagens técnicas retornadas por provedores permanecem no formato original por segurança/precisão.
+
+### Infraestrutura de release
+
+- O workflow manual `release.yml` agora usa os caminhos reais `app-lite-release.apk`/`app-full-release.apk`, valida assinatura/versão/zipalign dos dois flavors e cria draft com quatro assets (`apk`/`sha256` lite e full), eliminando a referência obsoleta a um APK único sem flavor.
 
 ## Testes adicionados/alterados nesta etapa
 
