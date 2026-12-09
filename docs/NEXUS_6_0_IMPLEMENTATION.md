@@ -29,7 +29,8 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - A Central NEXUS permite guardar o client ID público de um OAuth App do próprio usuário, iniciar login no navegador, receber o token e listar repositórios.
 - Limitação real: o GitHub exige um OAuth App com Device Flow habilitado; não é legítimo embutir ou tomar emprestado o client ID de outro aplicativo. PAT manual continua como fallback.
 - Nenhum cookie, senha ou client secret é capturado.
-- O fluxo de código remoto agora inclui seleção de repositório na Central, `github_list_files` pela Git Tree API, leitura de arquivos, criação de branch, `github_commit_files` atômico multiarquivo pela Git Data API com preservação de modos `100755`/`120000` e fallback seguro para árvores grandes, comparação e criação de PR; ações externas continuam atrás do risk gate.
+- O fluxo de código remoto agora inclui seleção de repositório na Central, `github_list_files` pela Git Tree API, leitura de arquivos, criação de branch idempotente/recuperável, exclusão de branch com confirmação DELETE, `github_commit_files` atômico multiarquivo pela Git Data API com preservação/escolha de modos `100644`/`100755`/`120000`, remoção atômica de arquivos e fallback seguro para árvores grandes, comparação, criação/listagem/visualização/atualização de PR e consulta de check-runs; ações externas continuam atrás do risk gate.
+- Ferramentas GitHub que omitem branch/ref consultam o branch padrão real do repositório em vez de presumir `main`; conteúdo truncado de arquivos/PRs é marcado explicitamente para evitar que o agente trate leitura parcial como arquivo completo.
 
 ### NEXUS Doctor
 
@@ -51,7 +52,7 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - Nova abstração `UniversalRuntime` com capacidades reais: Android sandbox, Termux local e servidores SSH configurados.
 - Android não é fingido como shell; ele reporta `canShell=false`.
 - Termux executa via ponte real. SSH executa via OpenSSH no Termux e SCP para transferência.
-- Seleção automática: trabalho normal prefere Termux; trabalho pesado/longo ou `preferRemote` prefere SSH configurado. GitHub Actions agora também aparece como runtime oficial para listar workflows/runs, disparar workflow_dispatch, consultar jobs/logs/artifacts e solicitar cancelamento de run; ele não é tratado como shell arbitrário nem escolhido automaticamente para comandos genéricos.
+- Seleção automática: trabalho normal prefere Termux; trabalho pesado/longo ou `preferRemote` prefere SSH configurado. GitHub Actions agora também aparece como runtime oficial para listar workflows/runs, disparar workflow_dispatch com inputs JSON validados e branch padrão real, consultar jobs/logs/artifacts e solicitar cancelamento de run; ele não é tratado como shell arbitrário nem escolhido automaticamente para comandos genéricos.
 - Ferramentas `runtime_list`, `runtime_exec` e `runtime_transfer` exigem confirmação para execução/transferência; comandos destrutivos usam categoria DELETE sempre confirmada e runtimes GitHub/Termux/SSH respeitam os grupos de recursos desativados no painel do chat.
 - A aba Termux mostra capacidades/limitações dos runtimes reais.
 
@@ -115,6 +116,8 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - `SemanticFileLockStoreTest`
 - `SemanticFileLockExecutorTest`
 - `RuntimeModuleFeatureGateTest`
+- `GitHubClientTest` ampliado para commits atômicos com remoção, modos explícitos, branches idempotentes/exclusão, PRs e check-runs
+- `GitHubModuleTest` para branch padrão real do repositório
 - `PtTranslationsTest` ampliado para cobrir fallback pt-BR de rótulos centrais
 
 ## Cenários de aceitação: estado honesto
@@ -137,7 +140,7 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - OAuth simplificado de OpenAI/Anthropic/Gemini nem sempre existe para API; chaves continuam necessárias quando o provedor exige.
 - O Device Flow do GitHub não pode ser zero-config sem um OAuth App controlado pelo projeto/usuário.
 - GitHub Actions não virou runtime shell arbitrário: ele executa operações de workflows/runs/artifacts por API oficial, não comandos genéricos sem workflow configurado.
-- `github_commit_files` ainda não oferece escolha explícita de modo para arquivos novos nem conversão arquivo↔symlink; ele preserva modos existentes verificáveis e usa `100644` para arquivos novos.
+- `github_commit_files` valida modos Git explícitos (`100644`, `100755`, `120000`), mas não executa validação semântica do alvo de symlinks nem das consequências de converter arquivo↔symlink; a operação permanece atrás de confirmação explícita.
 - A validação Bedrock padrão agora exige UUIDs válidos, versões de três inteiros e campos de módulo, mas ainda não substitui testes dentro do Minecraft/LeviLauncher.
 - Devin/cloud agents/containers externos não foram integrados porque não há API/credencial configurada no aplicativo.
 - Desktop/Windows/Linux não existe ainda; só há protocolo e separação inicial.

@@ -1,3 +1,12 @@
+## [6.0.0-alpha4] - 2026-12-09
+
+### Universal Agent Platform alpha 4
+- Pull requests agora podem ser listados, inspecionados e atualizados; check-runs de CI podem ser consultados por SHA/PR para orientar correções.
+- `github_commit_files` agora remove arquivos atomicamente no mesmo commit Git Data, exige confirmação DELETE para remoções e aceita modos Git explícitos `100644`/`100755`/`120000`, incluindo executáveis e symlinks.
+- Branches GitHub tornaram-se recuperáveis: criar uma branch já existente no mesmo commit é idempotente, divergência é bloqueada com erro claro e exclusão de branch exige confirmação DELETE.
+- Workflows `workflow_dispatch` aceitam inputs JSON validados e usam o branch padrão real do repositório quando ref é omitida, inclusive no runtime universal.
+- Leituras truncadas de arquivos/PRs agora são marcadas explicitamente para impedir que o agente confunda conteúdo parcial com arquivo completo.
+
 ## [6.0.0-alpha3] - 2026-12-09
 
 ### Universal Agent Platform alpha 3
