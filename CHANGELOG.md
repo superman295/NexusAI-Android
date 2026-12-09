@@ -1,5 +1,14 @@
 # Changelog — NEXUS AI
 
+## [6.0.0-alpha16] - 2026-12-09
+
+### Universal Agent Platform alpha 16
+- Cada servidor SSH confiável configurado agora registra também um runtime `docker:<server-id>` para containers Docker reais, sem fingir uma máquina virtual local ou transformar Docker em shell automático.
+- A superfície controlada aceita `status`, `images`, `ps`, `run`, `start`, `logs`, `stop` e `remove`; comandos dentro do container são passados como argumento único para `sh -lc`, com rejeição de sintaxe inválida antes de tocar no transporte SSH.
+- Containers criados pelo NEXUS recebem `--cap-drop=ALL`, `no-new-privileges`, `--pids-limit=256` e label `com.nexusai.managed=true`; opções controladas permitem `mem=...`, `cpus=...` e `network=none|bridge`, enquanto volumes, flags arbitrárias, modo privilegiado e rede host continuam bloqueados.
+- Containers destacados gerenciáveis precisam usar nomes `nexus-*`; `logs`, `stop` e `remove` verificam a label de propriedade antes do controle de ciclo de vida, e `remove` usa `docker rm` sem `-f` para exigir parada explícita.
+- `runtime_processes`, `runtime_logs` e `runtime_cancel` agora entendem containers reais como `container:<nome>`; Docker continua fora da seleção automática e exige `runtime_id` explícito.
+
 ## [6.0.0-alpha15] - 2026-12-09
 
 ### Interface simplificada e revisão pt-BR

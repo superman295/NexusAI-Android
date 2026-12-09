@@ -50,14 +50,14 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 
 ### Runtime universal real
 
-- Nova abstração `UniversalRuntime` com capacidades reais: Android sandbox, Termux local e servidores SSH configurados.
+- Nova abstração `UniversalRuntime` com capacidades reais: Android sandbox, Termux local, servidores SSH configurados e superfícies Docker controladas nesses servidores.
 - Android não é fingido como shell; ele reporta `canShell=false`.
-- Termux executa via ponte real. SSH executa via OpenSSH no Termux e SCP para transferência.
+- Termux executa via ponte real. SSH executa via OpenSSH no Termux e SCP para transferência. Docker não é simulado como computador local: cada servidor SSH configurado ganha um runtime `docker:<server-id>` com operações controladas reais `status/images/ps/run/start/logs/stop`.
 - Seleção automática: trabalho normal prefere Termux; trabalho pesado/longo ou `preferRemote` prefere SSH configurado. GitHub Actions agora também aparece como runtime oficial para listar workflows/runs, disparar workflow_dispatch com inputs JSON validados e branch padrão real, correlacionar somente execuções `workflow_dispatch` criadas após o dispatch, aguardar conclusão/timeout, consultar jobs/logs/artifacts e solicitar cancelamento de run; ele não é tratado como shell arbitrário nem escolhido automaticamente para comandos genéricos.
-- Ferramentas `runtime_list`, `runtime_exec` e `runtime_transfer` exigem confirmação para execução/transferência; comandos destrutivos usam categoria DELETE sempre confirmada e runtimes GitHub/Termux/SSH respeitam os grupos de recursos desativados no painel do chat.
+- Ferramentas `runtime_list`, `runtime_exec` e `runtime_transfer` exigem confirmação para execução/transferência; comandos destrutivos usam categoria DELETE sempre confirmada e runtimes GitHub/Termux/SSH/Docker respeitam os grupos de recursos desativados no painel do chat.
 - `runtime_processes`, `runtime_logs` e `runtime_cancel` expõem processos reais da ponte localhost autenticada do Termux e, em runtimes SSH, também consultam uma amostra limitada de processos remotos pertencentes ao usuário SSH por `ps` sobre OpenSSH. Processos remotos recebem identificadores explícitos `remote:<pid>`; cancelamento remoto exige confirmação DELETE e envia SIGTERM com verificação posterior. Processos ssh/scp são filtrados pelo alvo e pela porta configurados antes de inspeção/cancelamento usando parsing de argumentos do comando. Logs de processos remotos destacados não são inventados: stdout/stderr só existe quando o trabalho usa worker/results ou redirecionamento explícito para arquivo.
 - O worker persistente SSH agora possui ciclo de vida de jobs: submissão atômica por temporário+rename sem sobrescrever ID existente, `ssh_worker_jobs` para listar fila/execução/órfãos/pedidos de cancelamento com estado de PID, `ssh_worker_output` para cauda limitada ao vivo, `ssh_worker_result` para resultados e `ssh_worker_cancel` para cancelamento confirmado. Jobs enfileirados são removidos antes de executar; jobs em execução recebem SIGTERM no grupo de processo, com observação do grupo mesmo se o wrapper direto morrer primeiro e SIGKILL somente após graça; descendentes fora do grupo continuam sem garantia. Captura de saída é limitada e jobs que inundam stdout/stderr são encerrados/truncados em vez de encher disco. O worker grava PID/início e usa wrapper que registra código de saída; após reinício ele recupera jobs `.running` cuja identidade seja verificável por `/proc`, continua timeout/cancelamento/limite e finaliza com `recovered=true`, inclusive lendo código de saída de job finalizado durante a reinicialização quando o arquivo íntegro existe. Jobs legados sem metadata viram `.orphaned` com resultado `interrupted` explícito. O cancelamento também compara versão/PID e cmdline do worker via `/proc` para reduzir confiança em PID reutilizado. Start/status/stop distinguem worker verificado, versão antiga, PID não verificável e PID reutilizado; stop falha fechado ou remove pidfile stale sem matar processo estranho e não declara encerramento quando o worker ignora SIGTERM. Parar o worker não promete matar um job já em execução.
-- A aba Termux mostra capacidades/limitações dos runtimes reais.
+- A aba Termux mostra capacidades/limitações dos runtimes reais. Docker nunca é escolhido automaticamente como shell genérico; o uso exige `runtime_id` explícito e a disponibilidade real do daemon é sondada por `status`.
 
 ### Multiagentes supervisionados
 
@@ -153,6 +153,7 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - `DevinCloudClientTest`
 - `DevinCloudModuleTest`
 - `DevinCloudRuntimeTest`
+- `DockerRuntimeTest` para comandos controlados Docker, isolamento/limites, rejeição de entradas perigosas, parsing de containers e logs/stop somente `nexus-*`; `UniversalRuntimeCenterTest`/`RuntimeModuleFeatureGateTest` ampliados para seleção explícita e bloqueio por grupo de recursos
 
 ## Cenários de aceitação: estado honesto
 
@@ -175,6 +176,20 @@ A Central NEXUS abre primeiro em modo simples orientado a objetivos. As ações 
 
 Rótulos visíveis em português foram revistos nas áreas principais, e os prompts guiados de projetos/agentes enviados ao chat agora possuem versão pt-BR. Mensagens técnicas dinâmicas, valores de provedores e identificadores de ferramentas permanecem inalterados quando são dados operacionais, não literais fixos de interface.
 
+
+## Execução Docker controlada alpha16
+
+A plataforma passa a tratar containers como um ambiente real, mas delimitado, em vez de fingir uma máquina virtual inexistente. Para cada servidor SSH confiável configurado, o registry cria `docker:<server-id>` como runtime `CONTAINER` independente de shell automático.
+
+A superfície aceita apenas operações controladas:
+
+- `status`, `images` e `ps` sondam o daemon Docker remoto real.
+- `run <image> [mem=...] [cpus=...] [network=none|bridge] -- <comando>` executa um container efêmero com `sh -lc`, `--cap-drop=ALL`, `no-new-privileges` e `--pids-limit=256`.
+- `start <nexus-nome> <image> ... -- <comando>` cria container destacado gerenciável com label `com.nexusai.managed=true`; `logs`, `stop` e `remove` só aceitam nomes `nexus-*` validados e verificam a label antes do controle de ciclo de vida. `remove` usa `docker rm` sem `-f`, exigindo parada explícita antes da remoção.
+- `runtime_processes` lista containers reais como `container:<nome>`, marcando containers sem label/gerenciamento NEXUS como não gerenciáveis; `runtime_logs` usa `docker logs`; `runtime_cancel` usa `docker stop` somente após confirmação DELETE.
+
+Volumes, flags arbitrárias, modo privilegiado e rede `host` são intencionalmente rejeitados. Transferência de arquivos continua pertencendo ao runtime SSH subjacente; não há `docker cp` nem montagem de diretórios do host nesta superfície inicial. Nenhum servidor Docker live estava disponível no emulador, portanto a validação local cobre construção de comandos, rejeição de entrada perigosa, parsing, seleção explícita e gates; comportamento live depende de um servidor SSH real com Docker instalado/autorizado.
+
 ## Limitações conhecidas
 
 - OAuth simplificado de OpenAI/Anthropic/Gemini nem sempre existe para API; chaves continuam necessárias quando o provedor exige.
@@ -182,7 +197,7 @@ Rótulos visíveis em português foram revistos nas áreas principais, e os prom
 - GitHub Actions não virou runtime shell arbitrário: ele executa operações de workflows/runs/artifacts por API oficial, não comandos genéricos sem workflow configurado.
 - `github_commit_files` valida modos Git explícitos (`100644`, `100755`, `120000`), mas não executa validação semântica do alvo de symlinks nem das consequências de converter arquivo↔symlink; a operação permanece atrás de confirmação explícita.
 - A validação Bedrock padrão agora exige UUIDs válidos, versões de três inteiros e campos de módulo, mas ainda não substitui testes dentro do Minecraft/LeviLauncher.
-- Devin Cloud agora tem integração oficial real, mas nenhuma chamada live foi validada neste ambiente por ausência de credencial organizacional; anexos/upload/download, playbooks, structured output, knowledge, secret ids e políticas avançadas da API ainda não são expostos. Containers externos genéricos continuam sem integração configurada.
+- Devin Cloud agora tem integração oficial real, mas nenhuma chamada live foi validada neste ambiente por ausência de credencial organizacional; anexos/upload/download, playbooks, structured output, knowledge, secret ids e políticas avançadas da API ainda não são expostos. Docker externo agora possui integração controlada sobre SSH confiável, mas sem volumes, flags arbitrárias, modo privilegiado, rede host ou validação live de daemon neste ambiente.
 - O cancelamento remoto SSH usa SIGTERM e depende do sistema operacional/permissões reais; um processo pode ignorar o sinal ou permanecer como zumbi até reaping, e stdout/stderr de processos destacados não pode ser recuperado retroativamente sem redirecionamento/worker.
 - A recuperação de worker SSH e a validação de identidade do worker para cancelamento dependem de `/proc` e de metadata PID gravada após o spawn; uma falha numa janela mínima antes da gravação, PID reutilizado com linha de comando indistinguível ou sistemas sem `/proc` falham fechado/viram órfãos em vez de inventar controle. Jobs legados sem metadata podem continuar executando fora do controle do worker e exigem inspeção manual.
 - Desktop/Windows/Linux não existe ainda; só há protocolo e separação inicial.
@@ -195,6 +210,7 @@ Rótulos visíveis em português foram revistos nas áreas principais, e os prom
 1. Validar no Galaxy A54 com credenciais reais: GitHub Device Flow, dois provedores para troca de modelo, Termux, MCP e SSH.
 2. Validar no aparelho a superfície integrada NEXUS Code com um projeto real, diff Git e comandos de teste no Termux.
 3. Validar GitHub Actions com um repositório real contendo `workflow_dispatch`, artifact e cancelamento de run.
-4. Validar Devin Cloud com credencial organizacional real e depois avaliar anexos/artifact flows quando necessários.
-5. Continuar revisão editorial pt-BR dos textos técnicos restantes e dividir arquivos Compose grandes somente com testes de regressão de UI.
-6. Validar o fluxo GitHub ponta a ponta com conta real: selecionar repositório, inspecionar árvore, criar branch, commit multiarquivo atômico, Actions e PR.
+4. Validar Docker controlado em um servidor SSH real autorizado com daemon Docker: `status`, `run` efêmero, `start`, `logs`, `stop` e `remove` de um container `nexus-*`.
+5. Validar Devin Cloud com credencial organizacional real e depois avaliar anexos/artifact flows quando necessários.
+6. Continuar revisão editorial pt-BR dos textos técnicos restantes e dividir arquivos Compose grandes somente com testes de regressão de UI.
+7. Validar o fluxo GitHub ponta a ponta com conta real: selecionar repositório, inspecionar árvore, criar branch, commit multiarquivo atômico, Actions e PR.
