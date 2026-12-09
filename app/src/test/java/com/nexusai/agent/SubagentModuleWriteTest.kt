@@ -372,4 +372,44 @@ class SubagentModuleWriteTest {
     }
 
 
+    @Test
+    fun teamConsolidationDoesNotCallPartialHistoryComplete() = runTest {
+        var tick = 0L
+        val center = SubagentCenter(backgroundScope, now = { ++tick })
+        val client = object : ModelClient {
+            override suspend fun next(instructions: String, input: List<InputItem>, tools: List<ToolSpec>, onTextDelta: (String) -> Unit) =
+                ModelTurn("done", emptyList(), Usage(1, 1))
+        }
+        val module = SubagentModule(center, client, FakeUserGate())
+        suspend fun waitTerminal(id: String) {
+            repeat(240) {
+                val status = center.get(id)?.status
+                if (status == com.nexusai.app.SubagentStatus.DONE || status == com.nexusai.app.SubagentStatus.FAILED || status == com.nexusai.app.SubagentStatus.CANCELLED) return
+                delay(1)
+            }
+        }
+        val delegated = module.run(SubagentModule.DELEGATE_TEAM, buildJsonObject {
+            put("objective", "create a bounded team")
+        }, context)
+        assertFalse(delegated.output.startsWith("ERROR"))
+        val teamId = Regex("delegated team (team_[a-z0-9]+)").find(delegated.output)!!.groupValues[1]
+        center.list().filter { it.teamId == teamId }.forEach { waitTerminal(it.id) }
+        repeat(18) { index ->
+            val extra = center.start(client, "extra$index", "extra task $index")
+            waitTerminal(extra.id)
+            assertEquals(com.nexusai.app.SubagentStatus.DONE, center.get(extra.id)?.status)
+        }
+        assertEquals(20, center.list().size)
+        val consolidated = module.run(SubagentModule.TEAM_RESULT, buildJsonObject {
+            put("team_id", teamId)
+            put("wait_seconds", 0)
+        }, context)
+        assertFalse(consolidated.output.startsWith("ERROR"))
+        assertTrue(consolidated.output.contains("team $teamId partial_history"))
+        assertTrue(consolidated.output.contains("expected_members=3"))
+        assertTrue(consolidated.output.contains("missing_reports=1"))
+        assertFalse(consolidated.output.contains("team $teamId complete"))
+    }
+
+
 }

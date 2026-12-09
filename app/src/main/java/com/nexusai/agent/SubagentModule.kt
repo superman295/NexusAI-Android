@@ -166,7 +166,7 @@ internal class SubagentModule(
                     "auditor" -> started.map { it.id }
                     else -> emptyList()
                 }
-                started += center.start(item.model, item.assignment.role, item.assignment.task, item.tooling, item.label, teamId = teamId, dependsOn = dependencies, teamTokenBudget = teamTokenBudget)
+                started += center.start(item.model, item.assignment.role, item.assignment.task, item.tooling, item.label, teamId = teamId, dependsOn = dependencies, teamTokenBudget = teamTokenBudget, teamExpectedSize = resolved.size)
             }
         } catch (e: Exception) {
             started.forEach { center.cancel(it.id) }
@@ -300,8 +300,12 @@ internal class SubagentModule(
         val active = list.count { it.status == SubagentStatus.QUEUED || it.status == SubagentStatus.RUNNING }
         val failed = list.count { it.status == SubagentStatus.FAILED || it.status == SubagentStatus.CANCELLED }
         val done = list.count { it.status == SubagentStatus.DONE }
-        append("team ").append(teamId).append(if (active == 0 && failed == 0) " complete" else if (active == 0) " finished_with_failures" else " running")
+        val expected = list.map { it.teamExpectedSize }.firstOrNull { it > 0 } ?: 0
+        val missing = if (expected > 0) (expected - list.size).coerceAtLeast(0) else 0
+        val state = if (missing > 0) " partial_history" else if (active == 0 && failed == 0) " complete" else if (active == 0) " finished_with_failures" else " running"
+        append("team ").append(teamId).append(state)
         append(" members=").append(list.size).append(" done=").append(done).append(" failed_or_cancelled=").append(failed).append(" active=").append(active)
+        if (expected > 0) append(" expected_members=").append(expected).append(" missing_reports=").append(missing)
         append(" tokens=").append(list.sumOf { it.inputTokens }).append('/').append(list.sumOf { it.outputTokens })
         list.map { it.teamTokenBudget }.firstOrNull { it > 0 }?.let { budget -> append(" team_token_budget=").append(budget).append(" used=").append(list.sumOf { it.inputTokens + it.outputTokens }) }
         append('\n')

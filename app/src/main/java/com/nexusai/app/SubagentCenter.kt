@@ -26,6 +26,7 @@ data class SubagentRecord(
     val teamId: String = "",
     val dependsOn: List<String> = emptyList(),
     val teamTokenBudget: Int = 0,
+    val teamExpectedSize: Int = 0,
     val status: SubagentStatus,
     val result: String = "",
     val error: String = "",
@@ -77,6 +78,7 @@ class SubagentCenter(
         teamId: String = "",
         dependsOn: List<String> = emptyList(),
         teamTokenBudget: Int = 0,
+        teamExpectedSize: Int = 0,
     ): SubagentRecord {
         require(activeOrQueued() < MAX_ACTIVE_TOTAL) { "subagent limit reached; wait for one to finish or cancel one" }
         val t = now()
@@ -88,6 +90,7 @@ class SubagentCenter(
             teamId = teamId.take(80),
             dependsOn = dependsOn.map { it.take(40) }.distinct().take(4),
             teamTokenBudget = teamTokenBudget.coerceIn(0, 1_000_000),
+            teamExpectedSize = teamExpectedSize.coerceIn(0, 20),
             status = SubagentStatus.QUEUED,
             createdAtMs = t,
             updatedAtMs = t,
