@@ -102,6 +102,7 @@ object RemoteSshSupport {
         require(JOB_ID.matches(jobId)) { "invalid job id" }
         return "mkdir -p $WORKER_DIR/cancel; " +
             "if ! grep -q 'CANCEL = ' $WORKER_DIR/worker.py 2>/dev/null; then echo 'ERROR: installed worker does not support cancellation; reinstall and restart the worker' >&2; exit 1; fi; " +
+            "if [ -f $WORKER_DIR/worker.pid ]; then wpid=\"${'$'}(cat $WORKER_DIR/worker.pid 2>/dev/null)\"; if [ -n \"${'$'}wpid\" ] && kill -0 \"${'$'}wpid\" 2>/dev/null; then expected=\"2 pid=${'$'}wpid\"; actual=\"${'$'}(cat $WORKER_DIR/worker.version 2>/dev/null)\"; if [ \"${'$'}actual\" != \"${'$'}expected\" ]; then echo 'ERROR: running worker is an older process; restart it before cancellation' >&2; exit 1; fi; fi; fi; " +
             "if [ -f $WORKER_DIR/results/$jobId.json ]; then echo 'cancel_too_late:$jobId result already exists'; exit 1; fi; " +
             "if [ ! -f $WORKER_DIR/jobs/$jobId.sh ] && [ ! -f $WORKER_DIR/jobs/$jobId.running ]; then echo 'cancel_not_found:$jobId'; exit 1; fi; " +
             "printf 'cancel requested\\n' > $WORKER_DIR/cancel/$jobId; " +
@@ -141,6 +142,7 @@ OUTPUT_KEEP_BYTES = 64 * 1024
 JOBS.mkdir(parents=True, exist_ok=True)
 RESULTS.mkdir(parents=True, exist_ok=True)
 CANCEL.mkdir(parents=True, exist_ok=True)
+(ROOT / "worker.version").write_text("2 pid=" + str(os.getpid()), encoding="utf-8")
 
 
 def remove_quiet(path):

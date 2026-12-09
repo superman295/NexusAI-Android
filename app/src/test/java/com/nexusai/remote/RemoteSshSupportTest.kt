@@ -40,6 +40,7 @@ class RemoteSshSupportTest {
         assertTrue(RemoteSshSupport.WORKER_SCRIPT.contains("os.killpg"))
         assertTrue(RemoteSshSupport.WORKER_SCRIPT.contains("OUTPUT_LIMIT_BYTES"))
         assertTrue(RemoteSshSupport.WORKER_SCRIPT.contains("cap_output_file"))
+        assertTrue(RemoteSshSupport.WORKER_SCRIPT.contains("worker.version"))
         assertTrue(RemoteSshSupport.workerInstallCommand().contains("base64 -d"))
         assertFalse(RemoteSshSupport.workerStartCommand().contains("\\$"))
         assertTrue(RemoteSshSupport.workerStartCommand().contains("$(cat"))
@@ -52,6 +53,7 @@ class RemoteSshSupportTest {
         assertTrue(RemoteSshSupport.workerJobsCommand().contains("running_begin"))
         assertTrue(RemoteSshSupport.workerCancelCommand("job_1").contains("cancel/job_1"))
         assertTrue(RemoteSshSupport.workerCancelCommand("job_1").contains("does not support cancellation"))
+        assertTrue(RemoteSshSupport.workerCancelCommand("job_1").contains("running worker is an older process"))
         assertTrue(RemoteSshSupport.workerCancelCommand("job_1").contains("cancellation_requested:job_1 state=running"))
     }
 
