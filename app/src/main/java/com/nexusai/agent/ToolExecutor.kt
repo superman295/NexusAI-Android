@@ -22,6 +22,8 @@ import com.nexusai.screen.TreeCompressor
 import com.nexusai.screen.UiNode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -241,7 +243,7 @@ class ToolExecutor(
     private val userText: Set<String> = modules.flatMapTo(HashSet()) { it.userText }
 
     private val baseSpecs: List<ToolSpec> = ToolSelection.dedupe(
-        modules.flatMap { m -> m.offered.let { offered -> m.specs.filter { it.name in offered } } } + ToolSelection.searchSpec,
+        modules.flatMap { m -> m.offered.let { offered -> m.specs.filter { it.name in offered } } } + ToolSelection.searchSpec + ToolSelection.catalogSpec,
     )
     private val runtimeSpecs = ArrayList<ToolSpec>()
 
@@ -308,6 +310,12 @@ class ToolExecutor(
             "tool diagnostics: registered=${specs.size} selected_before=$beforeSelection cap=$dynamicToolLimit; loaded_on_demand=${fresh.size}; activated=${hits.take(20).size}: $names. Use one of these exact names in the next step; ask again with different keywords if the capability is absent.",
             null, null, null,
         )
+    }
+
+    private fun catalogTools(args: JsonObject): ToolResult {
+        val query = args.str("query").orEmpty()
+        val limit = args.int("limit") ?: 80
+        return ToolResult(UniversalToolCatalog.render(specs, query, limit), null, null, null)
     }
 
     /** [DeviceController.interruptions] when the screen was last read; a newer count makes indices stale. */
@@ -405,6 +413,7 @@ class ToolExecutor(
                 return error("tool ${call.name} is disabled in the chat feature panel")
             }
             if (call.name == ToolSelection.SEARCH_TOOL) return discoverTools(args)
+            if (call.name == ToolSelection.CATALOG_TOOL) return catalogTools(args)
             val screen = current ?: if (call.name in SCREEN_TOOLS) refresh() else null
             // An app that hides its screen from capture is never operated (see PROTECTED); leaving it is still allowed.
             if (screen != null && call.name in SCREEN_TOOLS &&
@@ -451,7 +460,14 @@ class ToolExecutor(
     /** Routes the call to the first module that takes it (a module refuses a tool this run does not offer). */
     private suspend fun dispatch(call: InputItem.FunctionCall, args: JsonObject, current: CompressedScreen?): ToolResult {
         val module = modules.firstOrNull { it.handles(call.name) } ?: return error("unknown tool ${call.name}")
-        return module.run(call.name, args, CallContext(current))
+        val descriptor = specs.firstOrNull { it.name == call.name }?.let(UniversalToolCatalog::descriptor)
+        return try {
+            withTimeout(descriptor?.timeoutMs ?: 60_000L) {
+                module.run(call.name, args, CallContext(current))
+            }
+        } catch (e: TimeoutCancellationException) {
+            error("tool timed out after ${descriptor?.timeoutMs ?: 60_000L} ms; cancellation was requested and no result is claimed")
+        }
     }
 
     private inner class CallContext(override val screen: CompressedScreen?) : ToolContext {

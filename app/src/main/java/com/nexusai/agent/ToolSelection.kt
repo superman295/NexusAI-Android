@@ -17,15 +17,22 @@ object ToolSelection {
         return q in simple || q.startsWith("oi ") && q.length <= 20 || q.startsWith("olá ") && q.length <= 20
     }
     const val SEARCH_TOOL = "search_tools"
+    const val CATALOG_TOOL = "nexus_tool_catalog"
 
     private val CORE = setOf(
-        "finish", "ask_user", "update_plan", "agent_plan", "agent_step", "agent_review", "agent_status", "subagent_start", "subagent_list", "subagent_result", SEARCH_TOOL, "remember",
+        "finish", "ask_user", "update_plan", "agent_plan", "agent_step", "agent_review", "agent_status", "subagent_start", "subagent_list", "subagent_result", SEARCH_TOOL, CATALOG_TOOL, "remember",
     )
 
     val searchSpec = ToolSpec(
         SEARCH_TOOL,
         "Discover and activate additional registered tools relevant to a need without sending every tool to the model. Use before saying a capability is unavailable. Returns activated tool names and diagnostics.",
         schema(required = listOf("query"), props = mapOf("query" to prop("string", "Capability or keywords needed, e.g. ssh, Minecraft, OCR, MCP server, browser, documents."))),
+    )
+
+    val catalogSpec = ToolSpec(
+        CATALOG_TOOL,
+        "Inspect the NEXUS-owned universal tool registry: environment, permissions, dependencies, timeout, risk and execution policy. Use for auditing capabilities; it does not activate tools.",
+        schema(props = mapOf("query" to prop("string", "Optional filter by name, capability, environment or risk."), "limit" to prop("integer", "Maximum entries, default 80."))),
     )
 
     fun dedupe(specs: List<ToolSpec>): List<ToolSpec> = specs.distinctBy { it.name }
