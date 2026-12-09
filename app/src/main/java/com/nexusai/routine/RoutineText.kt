@@ -36,29 +36,29 @@ object RoutineText {
     /** The "when" line: "23:00 · 매일", "회사에 도착하면", "충전 시작하면", "일정 1시간 전". [appName] names a package. */
     fun whenText(t: Trigger, appName: (String) -> String? = { null }): String = when (t) {
         is Trigger.Time -> "${clock(t.hour, t.minute)} · ${days(t.days)}"
-        is Trigger.Place -> if (t.on == PlaceEdge.ENTER) tr("When I arrive at ${t.name}", "${t.name}에 도착하면") else tr("When I leave ${t.name}", "${t.name}${objectParticle(t.name)} 떠나면")
+        is Trigger.Place -> if (t.on == PlaceEdge.ENTER) tr("When I arrive at ${t.name}", "${t.name}에 도착하면", "Quando eu chegar em ${t.name}") else tr("When I leave ${t.name}", "${t.name}${objectParticle(t.name)} 떠나면", "Quando eu sair de ${t.name}")
         is Trigger.Notification -> {
             val app = t.packageName?.let { appName(it) ?: it }
             when {
-                app != null && t.keyword != null -> tr("$app notification · '${t.keyword}'", "$app 알림 · '${t.keyword}'")
-                app != null -> tr("When a $app notification arrives", "$app 알림이 오면")
-                else -> tr("When a '${t.keyword}' notification arrives", "'${t.keyword}' 알림이 오면")
+                app != null && t.keyword != null -> tr("$app notification · '${t.keyword}'", "$app 알림 · '${t.keyword}'", "notificação de $app · '${t.keyword}'")
+                app != null -> tr("When a $app notification arrives", "$app 알림이 오면", "Quando chegar uma notificação de $app")
+                else -> tr("When a '${t.keyword}' notification arrives", "'${t.keyword}' 알림이 오면", "Quando chegar uma notificação com '${t.keyword}'")
             }
         }
         is Trigger.Device -> when (t.kind) {
             DeviceKind.CHARGER_CONNECTED -> tr("When charging starts", "충전 시작하면")
-            DeviceKind.BLUETOOTH_CONNECTED -> if (t.detail != null) tr("When '${t.detail}' connects", "'${t.detail}' 연결되면") else tr("When a Bluetooth device connects", "블루투스 기기 연결되면")
+            DeviceKind.BLUETOOTH_CONNECTED -> if (t.detail != null) tr("When '${t.detail}' connects", "'${t.detail}' 연결되면", "Quando '${t.detail}' conectar") else tr("When a Bluetooth device connects", "블루투스 기기 연결되면")
             DeviceKind.HEADSET_PLUGGED -> tr("When earphones connect", "이어폰 연결하면")
-            DeviceKind.WIFI_CONNECTED -> if (t.detail != null) tr("When Wi-Fi '${t.detail}' connects", "Wi-Fi '${t.detail}' 연결되면") else tr("When Wi-Fi connects", "Wi-Fi 연결되면")
+            DeviceKind.WIFI_CONNECTED -> if (t.detail != null) tr("When Wi-Fi '${t.detail}' connects", "Wi-Fi '${t.detail}' 연결되면", "Quando o Wi-Fi '${t.detail}' conectar") else tr("When Wi-Fi connects", "Wi-Fi 연결되면")
         }
-        is Trigger.BeforeEvent -> tr("${minutes(t.minutes)} before an event with a location", "장소 있는 일정 ${minutes(t.minutes)} 전")
+        is Trigger.BeforeEvent -> tr("${minutes(t.minutes)} before an event with a location", "장소 있는 일정 ${minutes(t.minutes)} 전", "${minutes(t.minutes)} antes de um evento com local")
     }
 
     /** "30분", "1시간", "1시간 30분". */
     fun minutes(m: Int): String = when {
-        m < 60 -> tr("$m min", "${m}분")
-        m % 60 == 0 -> tr(if (m / 60 == 1) "1 hour" else "${m / 60} hours", "${m / 60}시간")
-        else -> tr("${m / 60} h ${m % 60} min", "${m / 60}시간 ${m % 60}분")
+        m < 60 -> tr("$m min", "${m}분", "$m min")
+        m % 60 == 0 -> tr(if (m / 60 == 1) "1 hour" else "${m / 60} hours", "${m / 60}시간", if (m / 60 == 1) "1 hora" else "${m / 60} horas")
+        else -> tr("${m / 60} h ${m % 60} min", "${m / 60}시간 ${m % 60}분", "${m / 60} h ${m % 60} min")
     }
 
     /** Chips for the conditions; the default cooldown is not shown. */
@@ -69,17 +69,17 @@ object RoutineText {
         when {
             c.cooldownMin >= Conditions.ONCE_A_DAY -> add(tr("Once a day", "하루 한 번"))
             c.cooldownMin == 0 -> add(tr("Every time", "매번"))
-            c.cooldownMin != Conditions.DEFAULT_COOLDOWN_MIN -> add(tr("Once every ${minutes(c.cooldownMin)}", "${minutes(c.cooldownMin)}에 한 번"))
+            c.cooldownMin != Conditions.DEFAULT_COOLDOWN_MIN -> add(tr("Once every ${minutes(c.cooldownMin)}", "${minutes(c.cooldownMin)}에 한 번", "Uma vez a cada ${minutes(c.cooldownMin)}"))
         }
     }
 
     /** The step list: the action's steps, or one line describing it. */
     fun steps(a: RoutineAction, appName: (String) -> String? = { null }): List<RoutineStep> = when (a) {
         is RoutineAction.Ask -> a.steps.ifEmpty { listOf(RoutineStep(short(a.prompt), a.needsDevice)) }
-        is RoutineAction.Notify -> listOf(RoutineStep(tr("Notify: ${short(a.text)}", "알림: ${short(a.text)}")))
+        is RoutineAction.Notify -> listOf(RoutineStep(tr("Notify: ${short(a.text)}", "알림: ${short(a.text)}", "Notificar: ${short(a.text)}")))
         is RoutineAction.OpenApp -> {
             val app = a.label ?: appName(a.packageName) ?: a.packageName
-            listOf(RoutineStep(tr("Open $app", "$app 열기"), device = true))
+            listOf(RoutineStep(tr("Open $app", "$app 열기", "Abrir $app"), device = true))
         }
     }
 

@@ -87,7 +87,7 @@ private fun MemoryContent(memories: List<Memory>?, on: Boolean) {
                     Text(m.text, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.5.sp), maxLines = 1, modifier = GlanceModifier.padding(bottom = 4.dp))
                 }
             }
-            if (count != null) WidgetSub(tr("$count saved", "${count}개 저장됨"), size = 12.5f)
+            if (count != null) WidgetSub(tr("$count saved", "${count}개 저장됨", "$count salva(s)"), size = 12.5f)
         }
     }
 }

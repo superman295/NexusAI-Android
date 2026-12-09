@@ -107,8 +107,8 @@ class NotificationTool(private val source: NotificationSource, private val now: 
         val clock = now()
         val shown = targets.take(MAX_SHOWN).joinToString(", ") { "${it.appLabel.take(MAX_SHOWN_CHARS)} ${clockText(it.postedAt, clock)}" }
         val extra = targets.size - MAX_SHOWN
-        val more = if (extra > 0) tr(" (+$extra more)", " (외 ${extra}개)") else ""
-        if (!confirm(tr("Clear ${targets.size} notifications: $shown$more", "알림 ${targets.size}개 지우기: $shown$more"))) return MessagingReply.Cancelled
+        val more = if (extra > 0) tr(" (+$extra more)", " (외 ${extra}개)", " (+$extra a mais)") else ""
+        if (!confirm(tr("Clear ${targets.size} notifications: $shown$more", "알림 ${targets.size}개 지우기: $shown$more", "Limpar ${targets.size} notificações: $shown$more"))) return MessagingReply.Cancelled
         source.dismiss(targets.map { it.key })
         return MessagingReply.Ok("OK: 알림 ${targets.size}개를 지웠어요.")
     }

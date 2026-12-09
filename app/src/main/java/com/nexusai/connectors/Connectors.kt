@@ -214,8 +214,8 @@ class Connectors(
             } catch (e: AuthException) {
                 log("MCP ${server.name}: token refresh failed (${e.status})")
                 val status = e.status
-                if (status == null || status >= 500) throw McpException(tr("Couldn't refresh the ${server.name} token. Please try again in a moment", "${server.name} 토큰을 갱신하지 못했어요. 잠시 뒤 다시 해 주세요"))
-                throw McpException(tr("You need to sign in to ${server.name} again (Connectors › Manage)", "${server.name}에 다시 로그인해야 해요 (커넥터 › 관리)"), 401)
+                if (status == null || status >= 500) throw McpException(tr("Couldn't refresh the ${server.name} token. Please try again in a moment", "${server.name} 토큰을 갱신하지 못했어요. 잠시 뒤 다시 해 주세요", "Não foi possível atualizar o token de ${server.name}. Tente novamente em instantes"))
+                throw McpException(tr("You need to sign in to ${server.name} again (Connectors › Manage)", "${server.name}에 다시 로그인해야 해요 (커넥터 › 관리)", "Você precisa entrar em ${server.name} novamente (Conectores › Gerenciar)"), 401)
             }
         }
     }
@@ -377,11 +377,11 @@ class Connectors(
             val keys = args.keys.joinToString(", ") { McpRegistry.clean(it).take(NAME_PREVIEW) }
             val all = McpRegistry.clean(args.toString())
             val body = if (all.length > ARGS_PREVIEW) {
-                all.take(ARGS_PREVIEW) + tr("… (${all.length - ARGS_PREVIEW} more characters)", "… (${all.length - ARGS_PREVIEW}자 더 있음)")
+                all.take(ARGS_PREVIEW) + tr("… (${all.length - ARGS_PREVIEW} more characters)", "… (${all.length - ARGS_PREVIEW}자 더 있음)", "… (mais ${all.length - ARGS_PREVIEW} caracteres)")
             } else {
                 all
             }
-            return if (keys.isEmpty()) body else tr("[fields: $keys] $body", "[항목: $keys] $body")
+            return if (keys.isEmpty()) body else tr("[fields: $keys] $body", "[항목: $keys] $body", "[campos: $keys] $body")
         }
 
         /** Remote MCP servers require https; local loopback servers (localhost, 127.0.0.1) may use http. */

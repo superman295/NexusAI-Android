@@ -533,7 +533,7 @@ class OpenAiResponsesClient(
             return when (e.code) {
                 ModelException.PLAN_USAGE_LIMIT -> ModelException(
                     // The limit may be the plan's or just this app's, so neither is claimed; no reset time is known.
-                    429, tr("Usage limit reached for your ChatGPT plan or this app. See $manage", "ChatGPT 요금제 또는 이 앱의 사용량 한도에 도달했어요. $manage 에서 확인해 주세요"),
+                    429, tr("Usage limit reached for your ChatGPT plan or this app. See $manage", "ChatGPT 요금제 또는 이 앱의 사용량 한도에 도달했어요. $manage 에서 확인해 주세요", "Limite de uso do seu plano ChatGPT ou deste app atingido. Veja $manage"),
                     code = e.code, retryable = false,
                 )
                 "subscription_sharing_user_not_eligible" -> ModelException(
@@ -541,7 +541,7 @@ class OpenAiResponsesClient(
                     code = e.code, retryable = false,
                 )
                 "subscription_sharing_route_not_supported", "chatpass_v2_scope_not_authorized", "chatpass_v2_invalid_authorization_context" -> ModelException(
-                    403, tr("The ChatGPT plan sign-in isn't set up right (${e.code}). Please sign in again", "ChatGPT 요금제 로그인 설정에 문제가 있어요 (${e.code}). 다시 로그인해 주세요"),
+                    403, tr("The ChatGPT plan sign-in isn't set up right (${e.code}). Please sign in again", "ChatGPT 요금제 로그인 설정에 문제가 있어요 (${e.code}). 다시 로그인해 주세요", "O login do plano ChatGPT não está configurado corretamente (${e.code}). Entre novamente"),
                     code = e.code, retryable = false,
                 )
                 "subscription_sharing_usage_unavailable", "subscription_sharing_user_unavailable" -> ModelException(

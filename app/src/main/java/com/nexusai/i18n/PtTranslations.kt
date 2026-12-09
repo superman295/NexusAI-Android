@@ -16,6 +16,8 @@ object PtTranslations {
         " selected" to " selecionado",
         " things, and I'll cut back on what you keep skipping." to " As coisas, e eu vou cortar o que tu continuas a saltar.",
         "(no title)" to "(sem título)",
+        " · at " to " · às ",
+        "Parcel" to "Encomenda",
         ", selected" to ", selecionado",
         "1 hour before an event with a location · route and departure time" to "1 hora antes de um evento com uma localização · rota e hora de partida",
         "1 year" to "1 ano",

@@ -198,8 +198,8 @@ object Notifier {
         }
         if (shown < 2) return
         val summary = builder(context, Channel.RESULTS, quiet)
-            .setContentTitle(tr("$shown results", "결과 ${shown}개"))
-            .setContentText(tr("$shown tasks finished", "작업 ${shown}개가 끝났어요"))
+            .setContentTitle(tr("$shown results", "결과 ${shown}개", "$shown resultados"))
+            .setContentText(tr("$shown tasks finished", "작업 ${shown}개가 끝났어요", "$shown tarefas concluídas"))
             .setStyle(Notification.InboxStyle().setSummaryText(tr("Results", "작업 결과")))
             .setCategory(Notification.CATEGORY_STATUS)
             .setContentIntent(open(context, Tap.Screen(AppScreen.HOME)))
@@ -303,7 +303,7 @@ object Notifier {
         val builder = builder(context, Channel.PROGRESS)
             .setContentTitle(NotifyText.title(title, tr("Working", "작업 중")))
             .setContentText(NotifyText.clip(NotifyText.plain(line), NotifyText.LINE_CHARS))
-            .setSubText(if (steps > 0) tr("Step $steps", "${steps}단계") else null)
+            .setSubText(if (steps > 0) tr("Step $steps", "${steps}단계", "Etapa $steps") else null)
             .setProgress(0, 0, true)
             .setWhen(startedAtWall)
             .setUsesChronometer(true)

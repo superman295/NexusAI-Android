@@ -107,7 +107,7 @@ class LoopbackServer(
         if (error != null) {
             respond(client, 400, page(tr("Sign-in failed. Please try again in the app", "로그인에 실패했어요. 앱에서 다시 시도해 주세요")))
             val reason = error.lowercase().filter { it in 'a'..'z' || it == '_' }.take(40)
-            throw AuthException(tr("Sign-in was cancelled or failed ($reason)", "로그인이 취소되었거나 실패했어요 ($reason)"), code = reason)
+            throw AuthException(tr("Sign-in was cancelled or failed ($reason)", "로그인이 취소되었거나 실패했어요 ($reason)", "O login foi cancelado ou falhou ($reason)"), code = reason)
         }
         val code = url.queryParameter("code")
         if (code.isNullOrEmpty()) {

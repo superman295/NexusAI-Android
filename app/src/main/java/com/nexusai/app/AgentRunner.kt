@@ -393,8 +393,8 @@ class AgentRunner(
         if (finishing || job?.isActive != true) return false
         val queue = steering ?: return false
         if (!queue.post(text)) return false
-        steps?.let { publishStep(it, tr("Me: $text", "나: $text")) }
-        session?.addLine(tr("Me: $text", "나: $text"))
+        steps?.let { publishStep(it, tr("Me: $text", "나: $text", "Eu: $text")) }
+        session?.addLine(tr("Me: $text", "나: $text", "Eu: $text"))
         return true
     }
 
@@ -456,7 +456,7 @@ class AgentRunner(
         suspend fun engage(): Boolean {
             if (overlay.active) return true
             val id = st.conversation ?: return false
-            if (!overlay.engage(id, tr("Start: $text", "시작: $text"))) return false
+            if (!overlay.engage(id, tr("Start: $text", "시작: $text", "Início: $text"))) return false
             // A routine never turns the screen on by itself (it may fire at 3 a.m.); it only keeps a lit one on.
             awake.hold(wakeUp = source != Source.ROUTINE)
             st.watcher = scope.launch {
@@ -1346,7 +1346,7 @@ class AgentRunner(
         mainHandler.post { Toast.makeText(context, message, Toast.LENGTH_SHORT).show() }
     }
 
-    private fun routineTitle(routine: RoutineRun?): String? = routine?.let { tr("Routine · ${it.title}", "루틴 · ${it.title}") }
+    private fun routineTitle(routine: RoutineRun?): String? = routine?.let { tr("Routine · ${it.title}", "루틴 · ${it.title}", "Rotina · ${it.title}") }
 
     /** make_routine: place names from memories or a geocode; Play services decides whether places work at all. */
     private fun routineAccess(): RoutineAccess {

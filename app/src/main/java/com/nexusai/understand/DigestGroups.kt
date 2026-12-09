@@ -67,7 +67,7 @@ object DigestGroups {
         !analysisOn -> tr("Notification analysis is off", "알림 분석이 꺼져 있어요")
         !hasModel -> tr("Connect an AI model to sort your notifications", "AI 모델을 연결하면 알림을 정리해 드려요")
         limitReached -> tr("Today's analysis limit is reached", "오늘 분석 한도에 도달했어요")
-        pending > 0 -> tr("Sorting $pending", "${pending}개 정리 중")
+        pending > 0 -> tr("Sorting $pending", "${pending}개 정리 중", "Organizando $pending")
         else -> null
     }
 }

@@ -90,10 +90,10 @@ internal object ModelRetry {
         e.failure == ModelFailure.STREAM_ENDED -> tr("The model's answer was cut off. Please try again.", "모델 응답이 중간에 끊겼어요. 다시 시도해 주세요.")
         e.failure == ModelFailure.STOPPED_EARLY -> {
             val why = e.code?.removePrefix("incomplete:")?.let { " ($it)" }.orEmpty()
-            tr("The model stopped before finishing its answer$why. Please try again.", "모델이 답을 끝내기 전에 멈췄어요$why. 다시 시도해 주세요.")
+            tr("The model stopped before finishing its answer$why. Please try again.", "모델이 답을 끝내기 전에 멈췄어요$why. 다시 시도해 주세요.", "O modelo parou antes de terminar a resposta$why. Tente novamente.")
         }
         e.failure == ModelFailure.BAD_RESPONSE -> tr("The model's answer couldn't be read. Please try again.", "모델 응답을 읽지 못했어요. 다시 시도해 주세요.")
-        else -> tr("Model call failed: ${e.message}", "모델 호출 실패: ${e.message}")
+        else -> tr("Model call failed: ${e.message}", "모델 호출 실패: ${e.message}", "Falha na chamada do modelo: ${e.message}")
     }
 
     private val USAGE_CODES = setOf("usage_limit_reached", "usage_not_included", "insufficient_quota")

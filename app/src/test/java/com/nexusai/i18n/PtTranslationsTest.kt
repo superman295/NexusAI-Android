@@ -16,6 +16,8 @@ class PtTranslationsTest {
             assertEquals("Integrações", tr("Integrations", "커넥터"))
             assertEquals("Automático", tr("Automatic", "자동"))
             assertEquals("Pergunte qualquer coisa", tr("Ask anything", "무엇이든 물어보세요"))
+            assertEquals("Encomenda", tr("Parcel", "택배"))
+            assertEquals(" · às ", tr(" · at ", " · "))
         } finally {
             Lang.portuguese = oldPt
             Lang.korean = oldKo

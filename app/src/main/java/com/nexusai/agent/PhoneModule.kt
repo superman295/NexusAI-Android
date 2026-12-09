@@ -247,7 +247,7 @@ internal class PhoneModule(
         }
         // In a run that read third-party text, the user sees the text before it becomes our own notification.
         if ((tainted() || historyTainted) &&
-            gate?.confirm(RiskCategory.CHANGE, tr("Schedule reminder: ${ReminderTime.describe(at, now)} \"${text.take(MAX_TEXT)}\"", "알림 예약: ${ReminderTime.describe(at, now)} \"${text.take(MAX_TEXT)}\"")) == false
+            gate?.confirm(RiskCategory.CHANGE, tr("Schedule reminder: ${ReminderTime.describe(at, now)} \"${text.take(MAX_TEXT)}\"", "알림 예약: ${ReminderTime.describe(at, now)} \"${text.take(MAX_TEXT)}\"", "Agendar lembrete: ${ReminderTime.describe(at, now)} \"${text.take(MAX_TEXT)}\"")) == false
         ) {
             return ToolResult("CANCELLED by user", null, null, null)
         }

@@ -294,8 +294,8 @@ class PhotosTool(
         if (!source.canRead()) return readPermission()
         // Name the photo as the user sees it: its number on the latest photo card that has it.
         val card = priorCards().filterIsInstance<PhotosCard>().lastOrNull { uri in it.uris }
-        val which = card?.let { tr("photo ${it.uris.indexOf(uri) + 1} on the '${albumLabel(it.title) ?: "Photos"}' card", tr("photo ${it.uris.indexOf(uri) + 1} on the '${albumLabel(it.title) ?: "Photos"}' card", "'${albumLabel(it.title) ?: "사진"}' 카드의 사진 ${it.uris.indexOf(uri) + 1}번")) } ?: tr("a photo not on a card", "카드에 없는 사진")
-        if (!confirm(tr("Change home screen wallpaper: $which", "홈 화면 배경화면 바꾸기: $which"))) return PhoneReply.Cancelled
+        val which = card?.let { tr("photo ${it.uris.indexOf(uri) + 1} on the '${albumLabel(it.title) ?: "Photos"}' card", "'${albumLabel(it.title) ?: "사진"}' 카드의 사진 ${it.uris.indexOf(uri) + 1}번", "foto ${it.uris.indexOf(uri) + 1} no cartão '${albumLabel(it.title) ?: "Fotos"}'") } ?: tr("a photo not on a card", "카드에 없는 사진", "uma foto fora de um cartão")
+        if (!confirm(tr("Change home screen wallpaper: $which", "홈 화면 배경화면 바꾸기: $which", "Trocar papel de parede da tela inicial: $which"))) return PhoneReply.Cancelled
         return if (source.setWallpaper(uri)) PhoneReply.Ok("OK: 홈 화면 배경화면을 바꿨어요.") else PhoneReply.Failed("배경화면을 바꾸지 못했어요")
     }
 

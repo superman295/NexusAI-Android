@@ -362,7 +362,7 @@ private fun whenRan(at: Long): String {
     val today = Instant.now().atZone(zone).toLocalDate()
     val clock = RoutineText.clock(t.hour, t.minute)
     return when (t.toLocalDate()) {
-        today -> tr("Today $clock", "오늘 $clock", "Hoje $clock")
+        today -> tr("Today $clock", "오늘 $clock", "Hoje às $clock")
         today.minusDays(1) -> tr("Yesterday $clock", "어제 $clock", "Ontem $clock")
         else -> tr("${t.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)} ${t.dayOfMonth} $clock", "${t.monthValue}월 ${t.dayOfMonth}일 $clock", "${t.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)} ${t.dayOfMonth} $clock")
     }

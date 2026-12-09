@@ -392,7 +392,7 @@ class RoutineSystem private constructor(private val app: Context) : RoutineHost 
                     false
                 }
                 val label = a.label ?: a.packageName
-                val result = if (opened) tr("Opened $label", "$label 열었어요") else tr("Couldn't open $label", "$label 앱을 열지 못했어요")
+                val result = if (opened) tr("Opened $label", "$label 열었어요", "$label aberto") else tr("Couldn't open $label", "$label 앱을 열지 못했어요", "Não foi possível abrir $label")
                 if (!opened) post(r, result)
                 record(r, result)
             }
@@ -403,7 +403,7 @@ class RoutineSystem private constructor(private val app: Context) : RoutineHost 
     private suspend fun ask(r: Routine, a: RoutineAction.Ask, event: RoutineEvent) {
         val chats = AppGraph.chats
         val existing = r.conversationId?.takeIf { id -> chats.conversations().first().any { it.id == id } }
-        val conversation = existing ?: chats.createConversation(tr("Routine · ${r.title}", "루틴 · ${r.title}").take(TITLE_CHARS))
+        val conversation = existing ?: chats.createConversation(tr("Routine · ${r.title}", "루틴 · ${r.title}", "Rotina · ${r.title}").take(TITLE_CHARS))
         if (r.id != 0L && existing == null) store.update(r.id) { it.copy(conversationId = conversation) }
         val run = RoutineRun.of(r, event) { reply -> record(r, reply ?: tr("No result", "결과 없음")) }
         val text = RoutinePrompt.build(r, a.prompt, event, fixedSend = run.fixedSend)
@@ -472,7 +472,7 @@ class RoutineSystem private constructor(private val app: Context) : RoutineHost 
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val n = Notifier.builder(app, Notifier.Channel.ROUTINES, quietNow())
-            .setContentTitle(tr("Runs after unlock · ${r.title}", "잠금 해제 후 실행 · ${r.title}"))
+            .setContentTitle(tr("Runs after unlock · ${r.title}", "잠금 해제 후 실행 · ${r.title}", "Executa após desbloqueio · ${r.title}"))
             .setOnlyAlertOnce(true)
             .setContentText(tr("This routine operates the phone, so it will run once you unlock. Tap to run", "폰을 조작하는 루틴이라 잠금을 풀면 실행할게요. 눌러서 실행"))
             .setCategory(Notification.CATEGORY_REMINDER)
