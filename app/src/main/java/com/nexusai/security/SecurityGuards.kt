@@ -15,6 +15,10 @@ object SecretRedactor {
         Regex("""(?i)((?:api[_-]?key|token|secret|password)\s*[:=]\s*["']?)[A-Za-z0-9._\-+/=]{8,}"""),
     )
 
+    private val sensitiveCliOption = Regex(
+        """(?i)^--?(?:password|passwd|passphrase|pass|token|secret|api[-_]?key|access[-_]?token|client[-_]?secret|private[-_]?key|auth(?:entication)?|credential(?:s)?)$""",
+    )
+
     fun redact(input: String): String {
         var out = input
         for (rx in patterns) {
@@ -27,6 +31,30 @@ object SecretRedactor {
             }
         }
         return out
+    }
+
+    /**
+     * Best-effort redaction for command lines shown to a model. `/proc` process output does not preserve
+     * shell quoting, so this intentionally redacts the next whitespace-separated argument after known
+     * sensitive long options without claiming that every possible custom CLI convention is covered.
+     */
+    fun redactProcessCommand(input: String): String {
+        var redactNext = false
+        return input.trim().split(Regex("\\s+"))
+            .filter { it.isNotBlank() }
+            .joinToString(" ") { piece ->
+                when {
+                    redactNext -> {
+                        redactNext = false
+                        "[REDACTED]"
+                    }
+                    sensitiveCliOption.matches(piece) -> {
+                        redactNext = true
+                        piece
+                    }
+                    else -> redact(piece)
+                }
+            }
     }
 }
 

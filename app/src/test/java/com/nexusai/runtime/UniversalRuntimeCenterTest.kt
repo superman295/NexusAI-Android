@@ -208,7 +208,7 @@ class UniversalRuntimeCenterTest {
             transported = request.command
             TermuxCommandResult(
                 id = "t1", command = request.command, workingDir = request.workingDir, exitCode = 0,
-                stdout = " 421 1 Sl 03:14 python3 worker.py\n1024 421 R+ 00:02 ffmpeg -i input.mp4 output.mp4\n",
+                stdout = " 421 1 Sl 03:14 python3 worker.py --token supersecretvalue123\n1024 421 R+ 00:02 ffmpeg -i input.mp4 output.mp4\n",
                 stderr = "", transport = "fake",
             )
         }
@@ -218,6 +218,8 @@ class UniversalRuntimeCenterTest {
         assertTrue(output.contains("process=remote:421"))
         assertTrue(output.contains("process=remote:1024"))
         assertTrue(output.contains("bounded ps sample"))
+        assertTrue(output.contains("--token [REDACTED]"))
+        assertFalse(output.contains("supersecretvalue123"))
     }
 
     @Test

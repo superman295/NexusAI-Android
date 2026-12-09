@@ -326,7 +326,7 @@ class SshRuntime(
         val sections = mutableListOf<String>()
         if (local.isNotEmpty()) {
             sections += local.joinToString("\n") { p ->
-                "process=${p.id} running=${p.running} pid=${p.pid ?: "-"} exit=${p.exitCode ?: "-"} transport=termux-openssh command=${SecretRedactor.redact(p.command).take(220)}"
+                "process=${p.id} running=${p.running} pid=${p.pid ?: "-"} exit=${p.exitCode ?: "-"} transport=termux-openssh command=${SecretRedactor.redactProcessCommand(p.command).take(220)}"
             }
         } else {
             sections += "No local ssh/scp process for $target is currently known to the authenticated Termux bridge."
@@ -339,7 +339,7 @@ class SshRuntime(
             } else {
                 "Remote processes owned by ${profile.username} on $target (bounded ps sample; up to 40 shown; use exact remote:<pid> for cancellation after confirmation):\n" +
                     remote.joinToString("\n") { p ->
-                        "process=remote:${p.pid} ppid=${p.ppid} state=${p.state} elapsed=${p.elapsed} command=${SecretRedactor.redact(p.command).take(220)}"
+                        "process=remote:${p.pid} ppid=${p.ppid} state=${p.state} elapsed=${p.elapsed} command=${SecretRedactor.redactProcessCommand(p.command).take(220)}"
                     }
             }
         } else {
