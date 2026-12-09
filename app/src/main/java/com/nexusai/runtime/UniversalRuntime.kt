@@ -12,7 +12,7 @@ import com.nexusai.security.SecretRedactor
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 
-enum class RuntimeType { ANDROID_LOCAL, TERMUX_LOCAL, SSH_REMOTE, GITHUB_ACTIONS, CUSTOM_REMOTE }
+enum class RuntimeType { ANDROID_LOCAL, TERMUX_LOCAL, SSH_REMOTE, GITHUB_ACTIONS, CLOUD_AGENT, CUSTOM_REMOTE }
 
 data class RuntimeCapabilities(
     val id: String,

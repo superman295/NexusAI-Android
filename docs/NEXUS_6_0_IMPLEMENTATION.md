@@ -72,6 +72,13 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - Limite honesto: o executor não executa shell/builds nem recebe escopo amplo de diretórios; o agente principal continua responsável por verificação, comandos e efeitos externos mais sensíveis.
 - O painel de recursos do chat possui o grupo Colaboração multiagente, que desativa centralmente ferramentas `subagent_*` quando o usuário não quer delegação.
 
+### Devin Cloud / agente externo oficial
+
+- Novo `DevinCloudClient` usa exclusivamente a API pública Devin v3 com Bearer token: `/v3/self`, criação, listagem cursor-based de sessões, listagem de repositórios disponíveis, status, mensagens, follow-up, archive/delete de sessões. A serialização usa os campos oficiais `first`/`after`; não há scraping, cookies, shell arbitrário ou computador de nuvem inventado.
+- Ferramentas `devin_cloud_*` expõem status, teste, listagem de sessões/repositórios, criação, consulta, mensagens, follow-up, encerramento e desconexão local. Criação/follow-up/encerramento/desconexão passam por confirmação explícita; prompts são truncados/redigidos contra padrões de segredos, memória externa e `resumable` podem ser controlados explicitamente, e custo máximo usa `max_acu_limit` inteiro positivo quando informado.
+- `DevinCloudRuntime` registra a superfície como `CLOUD_AGENT` real: pode persistir após o telefone dormir e ser cancelada, mas declara `canShell=false`, `canTransferFiles=false` e ausência de VM arbitrária. `runtime_exec` bloqueia uso indevido como shell e `runtime_processes`/`runtime_cancel` operam sessões reais listadas pela API.
+- A aba “Agentes na nuvem” orienta permissões, valida credencial antes de salvar no Keystore/DataStore criptografado, permite testar/desconectar localmente, lista sessões reais e delega pelo chat com instruções que exigem evidência via status/mensagens.
+
 ### Preparação multiplataforma
 
 - `DeviceBridgeProtocol` implementa envelope/hello autenticado por HMAC-SHA256 com timestamp, nonce e capacidades para um futuro computador real.
@@ -106,6 +113,7 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - Nova área “Agentes” mostra status real dos subagentes, tokens, erros, cancelamento, equipe/dependências do pipeline e delegação planner/executor/auditor com escopo explícito de escrita quando aprovado.
 - O catálogo offline pt-BR foi ampliado e dezenas de textos dinâmicos legados receberam tradução explícita no chat, cartões, memória, rotinas, conectores, configurações, permissões e fluxos de confirmação. Nomes próprios, IDs de modelos, endereços, comandos e mensagens técnicas retornadas por provedores permanecem no formato original por segurança/precisão.
 - A alpha13 corrigiu textos visíveis da home/menu para pt-BR mais claro e brasileiro (“Perto de mim”, “Quando sair?”, “Organizar arquivos”, prompts das sugestões e mensagem inicial de conversas).
+- A alpha14 adicionou a aba “Agentes na nuvem” dentro de Conexões e diagnóstico de configuração criptografada na aba Status.
 
 ### Infraestrutura de release
 
@@ -142,6 +150,9 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - `GitHubModuleTest` para branch padrão real do repositório e confirmações DELETE/SEND antes de remoções/atualizações de PR
 - `UniversalRuntimeCenterTest` ampliado para inputs `workflow_dispatch` com espaços internos, JSON citado e resolução do branch padrão quando a ref é omitida
 - `PtTranslationsTest` ampliado para cobrir fallback pt-BR de rótulos centrais
+- `DevinCloudClientTest`
+- `DevinCloudModuleTest`
+- `DevinCloudRuntimeTest`
 
 ## Cenários de aceitação: estado honesto
 
@@ -153,7 +164,7 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 | Trocar de modelo durante tarefa | Implementado com `DynamicModelClient` + handoff; depende de dois provedores realmente configurados para validação live. |
 | Interromper/recuperar tarefa | Checkpoints/plano/background existentes preservados; não houve teste físico novo no A54. |
 | MCP/Termux | Integrações existentes preservadas; Doctor/runtime reportam estado real. |
-| Diagnosticar conexão inválida | Doctor implementado; testes unitários cobrem renderização/severidade, live exige credenciais inválidas/reais controladas. |
+| Diagnosticar conexão inválida | Doctor implementado; a aba Cloud Agents também valida credencial/organização antes de salvar. Testes unitários cobrem renderização/severidade e erros HTTP; live exige credenciais inválidas/reais controladas. |
 | Segurança de credenciais | Keystore existente preservado; nenhuma credencial nova em código/logs intencionalmente. |
 | Segundo plano Android | Infraestrutura existente preservada; limitações Doze/OEM continuam. |
 | Não regressão | Suite unitária completa executada nesta branch; resultado final documentado na release/validação. |
@@ -165,7 +176,7 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - GitHub Actions não virou runtime shell arbitrário: ele executa operações de workflows/runs/artifacts por API oficial, não comandos genéricos sem workflow configurado.
 - `github_commit_files` valida modos Git explícitos (`100644`, `100755`, `120000`), mas não executa validação semântica do alvo de symlinks nem das consequências de converter arquivo↔symlink; a operação permanece atrás de confirmação explícita.
 - A validação Bedrock padrão agora exige UUIDs válidos, versões de três inteiros e campos de módulo, mas ainda não substitui testes dentro do Minecraft/LeviLauncher.
-- Devin/cloud agents/containers externos não foram integrados porque não há API/credencial configurada no aplicativo.
+- Devin Cloud agora tem integração oficial real, mas nenhuma chamada live foi validada neste ambiente por ausência de credencial organizacional; anexos/upload/download, playbooks, structured output, knowledge, secret ids e políticas avançadas da API ainda não são expostos. Containers externos genéricos continuam sem integração configurada.
 - O cancelamento remoto SSH usa SIGTERM e depende do sistema operacional/permissões reais; um processo pode ignorar o sinal ou permanecer como zumbi até reaping, e stdout/stderr de processos destacados não pode ser recuperado retroativamente sem redirecionamento/worker.
 - A recuperação de worker SSH e a validação de identidade do worker para cancelamento dependem de `/proc` e de metadata PID gravada após o spawn; uma falha numa janela mínima antes da gravação, PID reutilizado com linha de comando indistinguível ou sistemas sem `/proc` falham fechado/viram órfãos em vez de inventar controle. Jobs legados sem metadata podem continuar executando fora do controle do worker e exigem inspeção manual.
 - Desktop/Windows/Linux não existe ainda; só há protocolo e separação inicial.
@@ -178,5 +189,6 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 1. Validar no Galaxy A54 com credenciais reais: GitHub Device Flow, dois provedores para troca de modelo, Termux, MCP e SSH.
 2. Validar no aparelho a superfície integrada NEXUS Code com um projeto real, diff Git e comandos de teste no Termux.
 3. Validar GitHub Actions com um repositório real contendo `workflow_dispatch`, artifact e cancelamento de run.
-4. Continuar revisão editorial pt-BR dos textos técnicos restantes e dividir arquivos Compose grandes somente com testes de regressão de UI.
-5. Validar o fluxo GitHub ponta a ponta com conta real: selecionar repositório, inspecionar árvore, criar branch, commit multiarquivo atômico, Actions e PR.
+4. Validar Devin Cloud com credencial organizacional real e depois avaliar anexos/artifact flows quando necessários.
+5. Continuar revisão editorial pt-BR dos textos técnicos restantes e dividir arquivos Compose grandes somente com testes de regressão de UI.
+6. Validar o fluxo GitHub ponta a ponta com conta real: selecionar repositório, inspecionar árvore, criar branch, commit multiarquivo atômico, Actions e PR.

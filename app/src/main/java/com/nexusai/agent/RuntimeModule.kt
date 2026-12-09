@@ -17,7 +17,7 @@ internal class RuntimeModule(
     override val specs: List<ToolSpec> = listOf(
         ToolSpec(
             "runtime_list",
-            "List real execution environments (Android sandbox, Termux, configured SSH servers, GitHub Actions) with verified/available capabilities and limitations. Use before choosing where to run shell/build/workflow work.",
+            "List real execution environments (Android sandbox, Termux, configured SSH servers, GitHub Actions, configured cloud coding agents) with verified/available capabilities and limitations. Use before choosing where to run shell/build/workflow/agent work.",
             schema(),
         ),
         ToolSpec(
@@ -97,6 +97,9 @@ internal class RuntimeModule(
         )
         val selected = center.select(request) ?: return fail("No shell-capable runtime is available. Android itself is not a shell; configure Termux or a trusted SSH server.")
         featureBlock(selected.second.type)?.let { return fail(it) }
+        if (selected.second.type == RuntimeType.CLOUD_AGENT) {
+            return fail("Runtime ${selected.second.id} is a managed cloud coding agent, not a shell. Use devin_cloud_create/devin_cloud_send for external agent work.")
+        }
         val commandRisk = TermuxRiskClassifier.classify(command)
         val category = if (commandRisk == com.nexusai.termux.CommandRiskLevel.DESTRUCTIVE) RiskCategory.DELETE else RiskCategory.CHANGE
         val confirmText = "Run command on ${selected.second.label} (${selected.second.id})?\n$command"
@@ -149,6 +152,7 @@ internal class RuntimeModule(
 
     private fun featureBlock(type: RuntimeType): String? = when (type) {
         RuntimeType.GITHUB_ACTIONS -> if (isFeatureGroupDisabled("github")) "GitHub is disabled in the chat feature panel; enable GitHub before using GitHub Actions." else null
+        RuntimeType.CLOUD_AGENT -> if (isFeatureGroupDisabled("agents")) "Cloud agents are disabled in the chat feature panel; enable multi-agent collaboration before using this runtime." else null
         RuntimeType.TERMUX_LOCAL, RuntimeType.SSH_REMOTE -> if (isFeatureGroupDisabled("termux")) "Termux and SSH are disabled in the chat feature panel; enable that group before using this runtime." else null
         else -> null
     }

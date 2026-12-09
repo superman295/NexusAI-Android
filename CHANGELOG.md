@@ -1,5 +1,13 @@
 # Changelog — NEXUS AI
 
+## [6.0.0-alpha14] - 2026-12-09
+
+### Universal Agent Platform alpha 14
+- Implementada integração oficial inicial com Devin Cloud pela API v3: validação de credencial/organização, listagem cursor-based de sessões, listagem de repositórios disponíveis, criação, status, mensagens, follow-up, encerramento e desconexão local.
+- Nova aba “Agentes na nuvem” em Conexões orienta permissões, valida antes de salvar no armazenamento criptografado e lista sessões reais com ACU/status/PRs.
+- Novo runtime `devin-cloud` registra corretamente a superfície como agente de código gerenciado, sem fingir shell arbitrário, transferência de arquivos ou computador de nuvem inexistente.
+- Criação/follow-up/encerramento/desconexão exigem confirmação explícita; prompts e mensagens passam por redaction de segredos, memória externa/`resumable` podem ser controlados e `max_acu_limit` usa inteiro positivo conforme a API.
+
 ## [6.0.0-alpha13] - 2026-12-09
 
 ### Universal Agent Platform alpha 13

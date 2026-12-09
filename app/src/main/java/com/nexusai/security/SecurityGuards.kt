@@ -12,6 +12,7 @@ object SecretRedactor {
         Regex("""(github_pat_[A-Za-z0-9_]{20,})"""),
         Regex("""(sk-[A-Za-z0-9_\-]{16,})"""),
         Regex("""(AIza[0-9A-Za-z_\-]{20,})"""),
+        Regex("""(cog_[A-Za-z0-9_\-]{16,})"""),
         Regex("""(?i)((?:api[_-]?key|token|secret|password)\s*[:=]\s*["']?)[A-Za-z0-9._\-+/=]{8,}"""),
     )
 

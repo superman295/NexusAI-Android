@@ -839,6 +839,13 @@ class AgentRunner(
                                 { group -> group in disabledFeatures },
                             ),
                             com.nexusai.agent.GitHubModule(AppGraph.github, java.io.File(context.filesDir, "advanced/artifacts"), deps.confirming),
+                            com.nexusai.agent.DevinCloudModule(
+                                AppGraph.devinCloud,
+                                readSecret = { key -> AppGraph.settings.readSecret(key) },
+                                writeSecret = { key, value -> AppGraph.settings.writeSecret(key, value) },
+                                gate = deps.confirming,
+                                audit = AppGraph.audit,
+                            ),
                             com.nexusai.agent.RemoteSshModule(AppGraph.remoteServers, AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
                             com.nexusai.agent.DocumentModule(AppGraph.advancedFiles, deps.confirming, AppGraph.audit),
                             com.nexusai.agent.AndroidDiagnosticsModule(AppGraph.termuxBridge, deps.confirming, AppGraph.audit),

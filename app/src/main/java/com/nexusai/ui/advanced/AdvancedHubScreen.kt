@@ -66,6 +66,9 @@ import com.nexusai.github.GitHubApiException
 import com.nexusai.github.GitHubClient
 import com.nexusai.github.GitHubDeviceAuth
 import com.nexusai.github.GitHubRepoInfo
+import com.nexusai.cloud.DevinCloudApiException
+import com.nexusai.cloud.DevinCloudClient
+import com.nexusai.cloud.DevinCloudSession
 import com.nexusai.doctor.AndroidDoctorFixer
 import com.nexusai.doctor.DoctorReport
 import com.nexusai.memory.MemoryScope
@@ -104,6 +107,7 @@ private enum class HubTab(val en: String, val pt: String) {
     WORKFLOWS("Workflow Builder", "Workflow Builder"),
     PERSISTENT("Persistent objectives", "Objetivos persistentes"),
     GITHUB("GitHub", "GitHub"),
+    CLOUD("Cloud agents", "Agentes na nuvem"),
     PLUGINS("Tools and skills", "Ferramentas e skills"),
     SOCIAL("Social APIs", "APIs sociais"),
     API("Local API", "API local"),
@@ -117,7 +121,7 @@ private enum class HubTab(val en: String, val pt: String) {
 
 private enum class HubSection(val en: String, val pt: String, val tabs: List<HubTab>) {
     START("Start and diagnose", "Começar e diagnosticar", listOf(HubTab.STATUS, HubTab.DOCTOR, HubTab.SETUP)),
-    CONNECTIONS("Connections", "Conexões", listOf(HubTab.CONNECTORS, HubTab.GITHUB, HubTab.SOCIAL, HubTab.API)),
+    CONNECTIONS("Connections", "Conexões", listOf(HubTab.CONNECTORS, HubTab.GITHUB, HubTab.CLOUD, HubTab.SOCIAL, HubTab.API)),
     AGENTS("Agents and voice", "Agentes e voz", listOf(HubTab.AGENTS, HubTab.VOICE)),
     PROJECTS("Projects and files", "Projetos e arquivos", listOf(HubTab.WORKSPACE, HubTab.PROJECTS, HubTab.IDE)),
     TERMINAL("Terminal and execution", "Terminal e execução", listOf(HubTab.TERMUX, HubTab.REMOTE)),
@@ -151,6 +155,7 @@ private fun tabPurpose(tab: HubTab): String = when (tab) {
     HubTab.PROJECTS -> hubTr("Open project workspaces, plans, checkpoints and validation flows.", "Abra workspaces de projetos, planos, checkpoints e validação.")
     HubTab.IDE -> hubTr("Edit code, inspect symbols, validate syntax and audit project security.", "Edite código, inspecione símbolos, valide sintaxe e audite segurança do projeto.")
     HubTab.GITHUB -> hubTr("Connect repositories, branches, commits, pull requests and Actions.", "Conecte repositórios, branches, commits, pull requests e Actions.")
+    HubTab.CLOUD -> hubTr("Configure official Devin Cloud agents, validate credentials and monitor real external sessions without inventing a cloud computer.", "Configure agentes oficiais do Devin Cloud, valide credenciais e monitore sessões externas reais sem inventar um computador na nuvem.")
     HubTab.MEMORY -> hubTr("Control exactly what the AI remembers, by scope, with edit/delete/export.", "Controle exatamente o que a IA lembra, por escopo, com edição/exclusão/exportação.")
 }
 
@@ -186,6 +191,7 @@ private fun HubTab.searchTerms(): String = when (this) {
     HubTab.BACKGROUND -> "fila background pausa jobs cancelar retomar"
     HubTab.PERSISTENT -> "automação rotina agendamento notificação monitoramento eventos"
     HubTab.GITHUB -> "git repo pull request actions branch commit workflow build apk"
+    HubTab.CLOUD -> "devin cloud nuvem agente externo sessão acu organização api cognição"
     HubTab.PLUGINS -> "plugin skills habilidade extensões extensão catálogo manifest"
     HubTab.API -> "webhook endpoint painel local http token"
     HubTab.SOCIAL -> "instagram youtube tiktok facebook telegram whatsapp gmail kwai social publicar reels métricas api oficial"
@@ -267,6 +273,7 @@ fun AdvancedHubScreen(
                         HubTab.WORKFLOWS -> WorkflowCenterScreen()
                         HubTab.PERSISTENT -> PersistentAgentTab()
                         HubTab.GITHUB -> GitHubTab(onRunPromptInChat)
+                        HubTab.CLOUD -> CloudAgentsTab(onRunPromptInChat)
                         HubTab.PLUGINS -> PluginsTab()
                         HubTab.SOCIAL -> SocialApiTab()
                         HubTab.API -> LocalApiTab()
@@ -427,6 +434,7 @@ private fun StatusTab() {
     var termux by remember { mutableStateOf<TermuxStatus?>(null) }
     var modelReady by remember { mutableStateOf<Boolean?>(null) }
     var githubReady by remember { mutableStateOf<Boolean?>(null) }
+    var cloudReady by remember { mutableStateOf<Boolean?>(null) }
     var refreshing by remember { mutableStateOf(false) }
     var usageSummary by remember { mutableStateOf("") }
     var currentProvider by remember { mutableStateOf("") }
@@ -463,6 +471,10 @@ private fun StatusTab() {
         termux = runCatching { AppGraph.termuxBridge.status() }.getOrNull()
         modelReady = runCatching { AppGraph.runner.resolveBackend() != null }.getOrDefault(false)
         githubReady = runCatching { !AppGraph.settings.readSecret(GitHubClient.SECRET_NAME).isNullOrBlank() }.getOrDefault(false)
+        cloudReady = runCatching {
+            !AppGraph.settings.readSecret(DevinCloudClient.SECRET_API_TOKEN).isNullOrBlank() &&
+                !AppGraph.settings.readSecret(DevinCloudClient.SECRET_ORG_ID).isNullOrBlank()
+        }.getOrDefault(false)
         currentProvider = runCatching { AppGraph.settings.authMode.first().name }.getOrDefault("?")
         currentModel = runCatching {
             val mode = AppGraph.settings.authMode.first()
@@ -510,6 +522,7 @@ private fun StatusTab() {
                     } ?: hubTr("unavailable", "indisponível"))
                     DiagnosticLine(hubTr("Accessibility service", "Serviço de acessibilidade"), if (accessibilityConnected) hubTr("connected", "conectado") else hubTr("not connected/optional", "não conectado/opcional"))
                     DiagnosticLine(hubTr("GitHub token", "Token do GitHub"), githubReady?.let { if (it) hubTr("saved encrypted", "salvo criptografado") else hubTr("missing", "ausente") } ?: "...")
+                    DiagnosticLine(hubTr("Devin Cloud", "Devin Cloud"), cloudReady?.let { if (it) hubTr("configured encrypted", "configurado criptografado") else hubTr("not configured", "não configurado") } ?: "...")
                     DiagnosticLine(hubTr("MCP servers", "Servidores MCP"), hubTr("${servers.size} configured (${servers.count { it.enabled }} enabled)", "${servers.size} configurados (${servers.count { it.enabled }} ativos)"))
                     DiagnosticLine(hubTr("Google connector", "Conector Google"), if (google?.connected == true) hubTr("connected", "conectado") else hubTr("not connected", "não conectado"))
                     DiagnosticLine(hubTr("Background tasks", "Tarefas em segundo plano"), hubTr("${tasks.size} total, ${tasks.count { it.status.name == "RUNNING" || it.status.name == "QUEUED" }} active", "${tasks.size} no total, ${tasks.count { it.status.name == "RUNNING" || it.status.name == "QUEUED" }} ativas"))
@@ -786,6 +799,7 @@ private fun StatusTab() {
                     if (modelReady == false) Text(hubTr("• Configure an AI provider in the app settings before running tasks.", "• Configure um provedor de IA nas configurações do aplicativo antes de executar tarefas."), style = MaterialTheme.typography.bodySmall)
                     if (termux?.termuxInstalled == false) Text(hubTr("• Install/open Termux and enable allow-external-apps for terminal tools.", "• Instale/abra o Termux e ative allow-external-apps para ferramentas de terminal."), style = MaterialTheme.typography.bodySmall)
                     if (githubReady == false) Text(hubTr("• Save a GitHub token in the GitHub tab if cloud builds and repository tools are needed.", "• Salve um token do GitHub na aba GitHub se precisar de compilações na nuvem e ferramentas de repositório."), style = MaterialTheme.typography.bodySmall)
+                    if (cloudReady == false) Text(hubTr("• Configure Devin Cloud in Cloud agents only if you want external coding-agent sessions; it is optional and may consume paid ACUs.", "• Configure o Devin Cloud em Agentes na nuvem somente se quiser sessões externas de agente de código; é opcional e pode consumir ACUs pagos."), style = MaterialTheme.typography.bodySmall)
                     if (servers.isEmpty()) Text(hubTr("• Add an MCP server in Connectors if you want external tools.", "• Adicione um servidor MCP em Connectors se quiser ferramentas externas."), style = MaterialTheme.typography.bodySmall)
                 }
             }
@@ -1391,6 +1405,261 @@ private fun GitHubTab(onRunPromptInChat: (String) -> Unit) {
                         },
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text(hubTr("Start agent on this repository", "Iniciar agente neste repositório")) }
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun CloudAgentsTab(onRunPromptInChat: (String) -> Unit) {
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var orgInput by rememberSaveable { mutableStateOf("") }
+    var tokenInput by remember { mutableStateOf("") }
+    var configured by remember { mutableStateOf(false) }
+    var tokenSaved by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("") }
+    var sessions by remember { mutableStateOf<List<DevinCloudSession>>(emptyList()) }
+    var disconnectArmed by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        orgInput = runCatching { AppGraph.settings.readSecret(DevinCloudClient.SECRET_ORG_ID).orEmpty() }.getOrDefault("")
+        tokenSaved = runCatching { !AppGraph.settings.readSecret(DevinCloudClient.SECRET_API_TOKEN).isNullOrBlank() }.getOrDefault(false)
+        configured = orgInput.isNotBlank() && tokenSaved
+    }
+
+    fun probeText(probe: com.nexusai.cloud.DevinCloudProbe): String {
+        val base = hubTr(
+            "Credential accepted by the official API as ${probe.self.name} (${probe.self.principalType}).",
+            "Credencial aceita pela API oficial como ${probe.self.name} (${probe.self.principalType}).",
+        )
+        val orgLine = if (probe.orgReadOk) {
+            hubTr("Organization session listing is readable; ViewOrgSessions is available.", "A listagem de sessões da organização está legível; ViewOrgSessions está disponível.")
+        } else {
+            hubTr(
+                "Credential validated, but organization session listing was not confirmed. Create/get may still work for sessions owned by this credential; list needs ViewOrgSessions. Detail: ${probe.orgReadError.take(160)}",
+                "Credencial validada, mas a listagem de sessões da organização não foi confirmada. Criar/consultar ainda pode funcionar para sessões dessa credencial; listar exige ViewOrgSessions. Detalhe: ${probe.orgReadError.take(160)}",
+            )
+        }
+        val mismatch = listOf(probe.self.orgId, probe.self.devinSessionsOrgId)
+            .filter { it.isNotBlank() }
+            .firstOrNull { it != orgInput.trim() }
+            ?.let { "\n" + hubTr("Warning: the credential reports organization $it, different from the configured one.", "Aviso: a credencial reporta a organização $it, diferente da configurada.") }
+            .orEmpty()
+        return base + "\n" + orgLine + mismatch
+    }
+
+    fun errorText(e: Exception): String = when (e) {
+        is DevinCloudApiException -> when (e.status) {
+            401 -> hubTr("Devin Cloud rejected the credential. Check the API key and expiration.", "O Devin Cloud recusou a credencial. Confira a chave de API e a validade.")
+            403 -> hubTr("Devin Cloud denied access. Check organization membership and permissions UseDevinSessions/ViewOrgSessions/ManageOrgSessions.", "O Devin Cloud negou acesso. Confira participação na organização e permissões UseDevinSessions/ViewOrgSessions/ManageOrgSessions.")
+            404 -> hubTr("Devin Cloud organization or session was not found. Check the org id.", "Organização ou sessão do Devin Cloud não encontrada. Confira o org id.")
+            429 -> hubTr("Devin Cloud rate limit reached. Wait and try again.", "Limite de requisições do Devin Cloud atingido. Aguarde e tente novamente.")
+            else -> hubTr("Devin Cloud returned HTTP ${e.status}: ${e.message?.take(180)}", "O Devin Cloud retornou HTTP ${e.status}: ${e.message?.take(180)}")
+        }
+        else -> hubTr("Could not complete the Devin Cloud request. Check internet access and try again.", "Não foi possível concluir a solicitação do Devin Cloud. Confira a internet e tente novamente.")
+    }
+
+    fun refreshSessions() {
+        if (busy || !configured) return
+        busy = true
+        scope.launch {
+            try {
+                sessions = AppGraph.devinCloud.listSessions(10)
+                status = if (sessions.isEmpty()) hubTr("No Devin Cloud sessions returned.", "Nenhuma sessão do Devin Cloud foi retornada.") else hubTr("${sessions.size} Devin Cloud sessions loaded.", "${sessions.size} sessões do Devin Cloud carregadas.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                status = errorText(e)
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun testAndSave() {
+        if (busy) return
+        val org = orgInput.trim()
+        val token = tokenInput.trim()
+        try {
+            DevinCloudClient.requireOrgId(org)
+        } catch (e: IllegalArgumentException) {
+            status = hubTr("Organization id must look like org-...", "O id da organização deve ter o formato org-...")
+            return
+        }
+        if (token.isBlank()) {
+            status = hubTr("Paste the Devin API key first.", "Cole primeiro a chave de API do Devin.")
+            return
+        }
+        busy = true
+        status = hubTr("Validating credential with the official Devin API…", "Validando credencial na API oficial do Devin…")
+        scope.launch {
+            try {
+                val candidate = DevinCloudClient(
+                    http = AppGraph.http,
+                    tokenProvider = { token },
+                    orgProvider = { org },
+                )
+                val probe = candidate.probe()
+                AppGraph.settings.writeSecret(DevinCloudClient.SECRET_ORG_ID, org)
+                AppGraph.settings.writeSecret(DevinCloudClient.SECRET_API_TOKEN, token)
+                tokenInput = ""
+                tokenSaved = true
+                configured = true
+                disconnectArmed = false
+                status = probeText(probe) + "\n" + hubTr("Saved encrypted on this phone.", "Salvo criptografado neste celular.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                status = errorText(e)
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun testSaved() {
+        if (busy || !configured) return
+        busy = true
+        status = hubTr("Testing the saved credential…", "Testando a credencial salva…")
+        scope.launch {
+            try {
+                status = probeText(AppGraph.devinCloud.probe())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                status = errorText(e)
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        contentPadding = PaddingValues(vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        if (configured) hubTr("Devin Cloud configured", "Devin Cloud configurado") else hubTr("Devin Cloud not configured", "Devin Cloud não configurado"),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        hubTr(
+                            "This uses the official Devin API v3 to create and supervise real external coding-agent sessions. It is not an arbitrary shell or fake cloud computer. Prompts and follow-ups leave this phone and sessions may consume paid ACUs.",
+                            "Isto usa a API oficial Devin v3 para criar e supervisionar sessões reais de agentes de código externos. Não é shell arbitrário nem computador de nuvem fictício. Prompts e instruções saem do celular e sessões podem consumir ACUs pagos.",
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        hubTr(
+                            "Recommended permissions: UseDevinSessions to create, ViewOrgSessions to list, ManageOrgSessions to send follow-ups or terminate. The token is stored encrypted and is never shown again.",
+                            "Permissões recomendadas: UseDevinSessions para criar, ViewOrgSessions para listar, ManageOrgSessions para enviar instruções ou encerrar. O token fica criptografado e nunca é exibido novamente.",
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    OutlinedButton(onClick = {
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://docs.devin.ai/api-reference/getting-started/teams-quickstart"))) }
+                    }, modifier = Modifier.fillMaxWidth()) { Text(hubTr("Open official API setup guide", "Abrir guia oficial de configuração da API")) }
+                    OutlinedTextField(
+                        value = orgInput,
+                        onValueChange = { orgInput = it.trim() },
+                        label = { Text(hubTr("Organization id (org-...)", "Id da organização (org-...)")) },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !busy,
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = tokenInput,
+                        onValueChange = { tokenInput = it },
+                        label = { Text(hubTr("Devin API key", "Chave de API do Devin")) },
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !busy,
+                        singleLine = true,
+                    )
+                    Button(
+                        enabled = orgInput.isNotBlank() && tokenInput.isNotBlank() && !busy,
+                        onClick = { testAndSave() },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(if (busy) hubTr("Testing…", "Testando…") else hubTr("Test and save credential", "Testar e salvar credencial")) }
+                    if (configured) {
+                        OutlinedButton(enabled = !busy, onClick = { testSaved() }, modifier = Modifier.fillMaxWidth()) {
+                            Text(hubTr("Test saved credential", "Testar credencial salva"))
+                        }
+                        OutlinedButton(enabled = !busy, onClick = { refreshSessions() }, modifier = Modifier.fillMaxWidth()) {
+                            Text(hubTr("List real sessions", "Listar sessões reais"))
+                        }
+                        OutlinedButton(
+                            enabled = !busy,
+                            onClick = {
+                                if (!disconnectArmed) {
+                                    disconnectArmed = true
+                                    status = hubTr("Press again to delete the locally saved org id and API token. This does not revoke the key server-side.", "Pressione novamente para apagar o org id e a chave salvos localmente. Isso não revoga a chave no servidor.")
+                                } else {
+                                    scope.launch {
+                                        AppGraph.settings.writeSecret(DevinCloudClient.SECRET_ORG_ID, null)
+                                        AppGraph.settings.writeSecret(DevinCloudClient.SECRET_API_TOKEN, null)
+                                        configured = false
+                                        tokenSaved = false
+                                        sessions = emptyList()
+                                        orgInput = ""
+                                        disconnectArmed = false
+                                        status = hubTr("Devin Cloud disconnected locally. Revoke the key in Devin settings if it may be compromised.", "Devin Cloud desconectado localmente. Revogue a chave nas configurações do Devin se ela puder ter sido comprometida.")
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(if (disconnectArmed) hubTr("Confirm local disconnection", "Confirmar desconexão local") else hubTr("Disconnect Devin Cloud", "Desconectar Devin Cloud")) }
+                    }
+                    if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(hubTr("Delegate safely", "Delegar com segurança"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(hubTr("Use chat when you want NEXUS to create or supervise a cloud session. NEXUS asks before sending work externally, never puts secrets in the prompt automatically and verifies status/messages instead of claiming completion.", "Use o chat quando quiser que o NEXUS crie ou supervisione uma sessão na nuvem. O NEXUS pergunta antes de enviar trabalho externamente, não coloca segredos no prompt automaticamente e verifica status/mensagens em vez de declarar conclusão."), style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(
+                        enabled = configured,
+                        onClick = {
+                            onRunPromptInChat(hubTr(
+                                "I want to delegate a coding task to a real Devin Cloud session. First use devin_cloud_status/devin_cloud_test and devin_cloud_repos. Then ask me for the exact objective, exact repository, cost limit and whether I approve external execution. Never include secrets in the prompt and do not claim completion until devin_cloud_get/devin_cloud_messages provide evidence.",
+                                "Quero delegar uma tarefa de código a uma sessão real do Devin Cloud. Primeiro use devin_cloud_status/devin_cloud_test e devin_cloud_repos. Depois pergunte o objetivo exato, repositório exato, limite de custo e se aprovo a execução externa. Nunca inclua segredos no prompt e não declare conclusão até devin_cloud_get/devin_cloud_messages trazerem evidências.",
+                            ))
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(hubTr("Start guided cloud delegation", "Iniciar delegação guiada na nuvem")) }
+                }
+            }
+        }
+        items(sessions, key = { it.sessionId }) { session ->
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(session.title.ifBlank { session.sessionId }, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(hubTr("Status: ${session.status}/${session.statusDetail.ifBlank { "-" }} · ACU: ${session.acusConsumed}", "Status: ${session.status}/${session.statusDetail.ifBlank { "-" }} · ACU: ${session.acusConsumed}"), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                    if (session.pullRequests.isNotEmpty()) {
+                        session.pullRequests.take(3).forEach { (url, state) -> Text("PR [$state]: $url", style = MaterialTheme.typography.bodySmall) }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(session.url))) } }) {
+                            Text(hubTr("Open", "Abrir"))
+                        }
+                        OutlinedButton(onClick = {
+                            onRunPromptInChat(hubTr(
+                                "Inspect Devin Cloud session ${session.sessionId}. Use devin_cloud_get and devin_cloud_messages, summarize real status/evidence, and ask before sending any follow-up or terminating it.",
+                                "Inspecione a sessão Devin Cloud ${session.sessionId}. Use devin_cloud_get e devin_cloud_messages, resuma status/evidências reais e pergunte antes de enviar instrução ou encerrá-la.",
+                            ))
+                        }) { Text(hubTr("Inspect in chat", "Inspecionar no chat")) }
+                    }
                 }
             }
         }

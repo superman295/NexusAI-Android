@@ -33,7 +33,7 @@ object FeatureToggles {
         Group("minecraft", "Minecraft and LeviLauncher", "Minecraft e LeviLauncher", listOf("minecraft_", "bedrock_", "levilauncher_")),
         Group("background", "Background autonomous tasks", "Tarefas autônomas em segundo plano", listOf("bg_")),
         Group("workflows", "Workflow Builder", "Workflow Builder", listOf("workflow_")),
-        Group("agents", "Multi-agent collaboration", "Colaboração multiagente", listOf("subagent_")),
+        Group("agents", "Multi-agent collaboration", "Colaboração multiagente", listOf("subagent_", "devin_cloud_")),
         Group("benchmark", "Benchmarks", "Benchmarks", listOf("model_benchmark"), setOf("reasoning_benchmark")),
     )
 

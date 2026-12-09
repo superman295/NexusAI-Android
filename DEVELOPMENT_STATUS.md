@@ -1,3 +1,11 @@
+## 2026-12-09 — NEXUS 6.0.0-alpha14 validation candidate
+
+- Implementado cliente oficial Devin Cloud API v3 e superfície de ferramentas `devin_cloud_*` com confirmações, listagem real de repositórios para seleção, redaction de segredos, controle opcional de memória externa/`resumable` e limite de ACU inteiro.
+- Implementado runtime `devin-cloud` honesto como agente de código gerenciado: sem shell arbitrário/transferência direta, com sessões persistentes listadas/canceladas pela API oficial.
+- Implementada aba “Agentes na nuvem” com validação antes de salvar credencial criptografada, teste, desconexão local, listagem de sessões reais e delegação guiada pelo chat; Status passa a indicar configuração criptografada.
+- Validação final completa registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA14.md`: 1.597 testes/flavor, 0 falhas/erros, lint/build/assinatura/zipalign aprovados e atualização alpha13→alpha14 preservada no emulador.
+- Estado: alpha14 validada localmente neste ambiente; nenhuma chamada live foi possível sem credencial organizacional real e não é a versão final completa da plataforma 6.0.
+
 ## 2026-12-09 — NEXUS 6.0.0-alpha13 validation candidate
 
 - Implementada descobribilidade real de idioma e ferramentas: seletor `Automático`/`Português`/`English` direto na home, botão explícito `Abrir central de ferramentas` e entrada `Central de ferramentas` no menu lateral.

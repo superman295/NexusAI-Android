@@ -167,6 +167,10 @@ object AppGraph {
     lateinit var doctor: com.nexusai.doctor.NexusDoctor
         private set
 
+    /** Official Devin Cloud API v3 client; credentials stay encrypted in SettingsStore. */
+    lateinit var devinCloud: com.nexusai.cloud.DevinCloudClient
+        private set
+
     /** Runtime abstraction over real execution environments; no fake computers. */
     lateinit var runtimeCenter: com.nexusai.runtime.UniversalRuntimeCenter
         private set
@@ -309,6 +313,11 @@ object AppGraph {
             http = http,
             tokenProvider = { settings.readSecret(GitHubClient.SECRET_NAME) },
         )
+        devinCloud = com.nexusai.cloud.DevinCloudClient(
+            http = http,
+            tokenProvider = { settings.readSecret(com.nexusai.cloud.DevinCloudClient.SECRET_API_TOKEN) },
+            orgProvider = { settings.readSecret(com.nexusai.cloud.DevinCloudClient.SECRET_ORG_ID) },
+        )
         scopedMemory = ScopedMemoryStore(File(advDir, "scoped_memory.json"))
         remoteServers = RemoteServerStore(File(advDir, "remote_servers.json"))
         pluginStore = PluginStore(File(advDir, "plugins.json"))
@@ -377,7 +386,16 @@ object AppGraph {
                     com.nexusai.runtime.AndroidLocalRuntime(),
                     com.nexusai.runtime.TermuxRuntime(termuxBridge),
                 ) + remoteServers.load().map { com.nexusai.runtime.SshRuntime(it, termuxBridge) } +
-                    listOf(com.nexusai.runtime.GitHubActionsRuntime(github, hasToken = { !settings.readSecret(GitHubClient.SECRET_NAME).isNullOrBlank() }))
+                    listOf(
+                        com.nexusai.runtime.GitHubActionsRuntime(github, hasToken = { !settings.readSecret(GitHubClient.SECRET_NAME).isNullOrBlank() }),
+                        com.nexusai.runtime.DevinCloudRuntime(
+                            devinCloud,
+                            configured = {
+                                !settings.readSecret(com.nexusai.cloud.DevinCloudClient.SECRET_API_TOKEN).isNullOrBlank() &&
+                                    !settings.readSecret(com.nexusai.cloud.DevinCloudClient.SECRET_ORG_ID).isNullOrBlank()
+                            },
+                        ),
+                    )
             },
         )
         val termuxSharedRoot = (app.getExternalFilesDir("nexus_workspace") ?: advDir).apply { mkdirs() }
