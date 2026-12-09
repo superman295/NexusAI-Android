@@ -518,11 +518,23 @@ class ToolExecutor(
             "unzip_file" -> listOfNotNull(str("dest_dir"))
             "move_file", "copy_file" -> listOfNotNull(str("from"), str("to"))
             "move_files" -> listOfNotNull(str("from_dir"), str("to_dir"))
-            "rename_file" -> listOfNotNull(str("path"))
+            "rename_file" -> {
+                val path = str("path")
+                val newName = str("new_name")
+                if (path != null && newName != null) {
+                    val parent = java.io.File(path).parentFile?.path.orEmpty()
+                    listOf(path, if (parent.isBlank()) newName else parent + "/" + newName)
+                } else {
+                    listOfNotNull(path)
+                }
+            }
             "trash_files" -> arrayStrings("paths")
             else -> emptyList()
         }
-        return out.filter { it.isNotBlank() }.distinct().take(30)
+        return out.filter { it.isNotBlank() }
+            .map { if (it.startsWith("/")) it else "/storage/emulated/0/" + it.trimStart('/') }
+            .distinct()
+            .take(30)
     }
 
     private inner class CallContext(override val screen: CompressedScreen?) : ToolContext {
