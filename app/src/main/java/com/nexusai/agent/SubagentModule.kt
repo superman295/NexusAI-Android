@@ -30,6 +30,18 @@ internal class SubagentModule(
                 required = listOf("role", "task"),
             ),
         ),
+        ToolSpec(
+            DELEGATE_TEAM,
+            "Delegate a complex objective to distinct planner/executor/auditor supervised subagents (executor analysis remains read-only; the supervising NEXUS agent performs real writes). Prevents duplicate active tasks and may use different configured provider modes.",
+            obj(
+                "objective" to str("Complex objective requiring coordinated analysis."),
+                "include_executor" to prop("boolean", "Include implementation-focused executor analyst; default true."),
+                "planner_model" to str("Optional configured provider mode for planner."),
+                "executor_model" to str("Optional configured provider mode for executor analyst."),
+                "auditor_model" to str("Optional configured provider mode for auditor."),
+                required = listOf("objective"),
+            ),
+        ),
         ToolSpec(LIST, "List supervised subagents with status, tokens and errors.", obj()),
         ToolSpec(RESULT, "Read one subagent's status and report. By default waits up to 20 seconds for a queued/running worker so the supervising agent can incorporate evidence before finishing.", obj("id" to str("Subagent id."), "wait_seconds" to prop("integer", "Optional wait, 0-60 seconds; default 20."), required = listOf("id"))),
         ToolSpec(CANCEL, "Cancel a queued or running supervised subagent.", obj("id" to str("Subagent id."), required = listOf("id"))),
@@ -52,6 +64,7 @@ internal class SubagentModule(
                     ok("subagent ${rec.id} ${rec.status.name.lowercase()} (${rec.role}, model=$modelLabel); max ${SubagentCenter.MAX_ACTIVE_TOTAL} active/queued, ${center.activeOrQueued()} now")
                 }
             }
+            DELEGATE_TEAM -> delegateTeam(args)
             LIST -> ok(render(center.list()))
             RESULT -> {
                 val id = args.requireStr("id")
@@ -71,6 +84,24 @@ internal class SubagentModule(
         fail(e.message ?: e.toString())
     }
 
+    private suspend fun delegateTeam(args: JsonObject): ToolResult {
+        val objective = args.requireStr("objective")
+        val includeExecutor = args.bool("include_executor") ?: true
+        val assignments = com.nexusai.app.SubagentOrchestrator.assignments(objective, includeExecutor)
+        val resolved = assignments.map { assignment ->
+            val requested = args.str(assignment.role + "_model").orEmpty()
+            val selected = if (requested.isBlank()) null else modelFactory?.invoke(requested.uppercase())
+            if (requested.isNotBlank() && selected == null) return fail("model mode for ${assignment.role} is not configured or supported: $requested")
+            Triple(assignment, selected?.first ?: model, selected?.second ?: "supervising model")
+        }
+        val summary = resolved.joinToString("; ") { "${it.first.role}=${it.third}" }
+        if (!gate.confirm(RiskCategory.MONEY, "Start ${resolved.size} supervised subagents ($summary)? This can consume tokens/quota from multiple configured providers.")) return ToolResult("DECLINED by user", null, null, null)
+        val started = resolved.map { (assignment, selectedModel, label) ->
+            center.start(selectedModel, assignment.role, assignment.task, tooling, label)
+        }
+        return ok("delegated team: " + started.joinToString(", ") { "${it.role}=${it.id}(${it.status.name.lowercase()}, ${it.modelLabel})" } + "; use subagent_result for each id")
+    }
+
     private fun render(rec: com.nexusai.app.SubagentRecord): String = buildString {
         append("[${rec.id}] ${rec.status.name.lowercase()} role=${rec.role} tokens=${rec.inputTokens}/${rec.outputTokens}\n")
         append("task: ").append(rec.task.take(500)).append('\n')
@@ -87,6 +118,7 @@ internal class SubagentModule(
 
     companion object {
         const val START = "subagent_start"
+        const val DELEGATE_TEAM = "subagent_delegate_team"
         const val LIST = "subagent_list"
         const val RESULT = "subagent_result"
         const val CANCEL = "subagent_cancel"

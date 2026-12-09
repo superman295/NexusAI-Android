@@ -76,6 +76,10 @@ class SubagentCenter(
             updatedAtMs = t,
         )
         require(rec.task.isNotBlank()) { "task required" }
+        val normalized = SubagentOrchestrator.normalizedTask(rec.task)
+        require(_records.value.none { (it.status == SubagentStatus.QUEUED || it.status == SubagentStatus.RUNNING) && SubagentOrchestrator.normalizedTask(it.task) == normalized }) {
+            "an active subagent already has this task; use subagent_result instead of duplicating work"
+        }
         upsert(rec)
         val job = scope.launch { run(rec.id, model, tooling) }
         jobs[rec.id] = job
@@ -169,6 +173,13 @@ class SubagentCenter(
 
     private fun update(id: String, transform: (SubagentRecord) -> SubagentRecord) {
         _records.value = _records.value.map { if (it.id == id) transform(it) else it }
+    }
+
+    private fun roleInstruction(role: String): String = when (role.lowercase()) {
+        "planner", "coordinator" -> "decompose and coordinate only; do not implement or audit details already assigned elsewhere"
+        "executor", "implementer", "coder" -> "focus on concrete implementation mechanics and file-level edit guidance; actual writes belong to the supervising agent"
+        "auditor", "reviewer", "tester" -> "independently verify, attack assumptions, identify regressions and demand evidence; do not repeat planning/implementation"
+        else -> "stay within the assigned specialty and do not duplicate other agents' work"
     }
 
     companion object {
