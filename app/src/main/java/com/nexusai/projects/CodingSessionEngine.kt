@@ -138,9 +138,6 @@ class CodingSessionEngine(
         sessions[projectId] = cur.copy(
             lastBuildPassed = false,
             lastTestPassed = false,
-            consecutiveFailures = 0,
-            lastErrorSignature = "",
-            repeatedErrorCount = 0,
             updatedAtMs = now(),
         )
         persist()

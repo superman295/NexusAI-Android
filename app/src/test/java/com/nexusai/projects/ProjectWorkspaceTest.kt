@@ -68,6 +68,45 @@ class ProjectWorkspaceTest {
         engine.updateStep("p1", "step_2", "completed")
         assertTrue(engine.checkCompletionGate("p1").first)
     }
+
+    @Test fun bedrockDefaultValidationAcceptsScaffoldAndRejectsInvalidUuid() {
+        val root = tmp.newFolder("bedrock_validation")
+        val tools = AdvancedFileTools(root)
+        val store = ProjectWorkspaceStore(File(root, "projects.json"), tools)
+        val engine = CodingSessionEngine(store, tools)
+        val addonDir = File(root, "addon")
+        engine.scaffoldBedrockAddon(addonDir.absolutePath, "ValidMod", "valid")
+        val command = ProjectWorkspaceStore.defaultBuildConfig(ProjectType.MINECRAFT_BEDROCK).buildCommand
+        fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
+        fun run(): Pair<Int, String> {
+            val wrapped = "cd " + shellQuote(addonDir.absolutePath) + " && sh -c " + shellQuote(command)
+            val process = ProcessBuilder("/bin/sh", "-c", wrapped).start()
+            val output = process.inputStream.bufferedReader().readText() + process.errorStream.bufferedReader().readText()
+            return process.waitFor() to output
+        }
+        val valid = run()
+        assertEquals(valid.second, 0, valid.first)
+
+        val manifest = File(addonDir, "behavior_pack/manifest.json")
+        manifest.writeText(manifest.readText().replace(Regex("[0-9a-fA-F-]{36}"), "not-a-uuid"))
+        val invalid = run()
+        assertEquals(invalid.second, 1, invalid.first)
+        assertTrue(invalid.second, invalid.second.contains("uuid"))
+    }
+
+    @Test fun invalidatingVerificationDoesNotEraseFailureLoopEvidence() {
+        val root = tmp.newFolder("loop_invalidation")
+        val tools = AdvancedFileTools(root)
+        val store = ProjectWorkspaceStore(File(root, "projects.json"), tools)
+        val engine = CodingSessionEngine(store, tools)
+        engine.startPlan("p1", "Fix build", listOf("step"))
+        engine.recordVerification("p1", "build", 1, "e: Main.kt:12 Unresolved reference foo")
+        engine.invalidateVerification("p1", "patch")
+        val next = engine.recordVerification("p1", "build", 1, "e: Main.kt:12 Unresolved reference foo")
+        assertEquals(2, next.state.consecutiveFailures)
+        assertEquals(2, next.state.repeatedErrorCount)
+    }
+
     @Test fun codingPlanStateSurvivesEngineRecreation() = runBlocking {
         val root = tmp.newFolder("persistent_plan")
         val tools = AdvancedFileTools(root)
