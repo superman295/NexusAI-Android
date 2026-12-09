@@ -29,6 +29,7 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - A Central NEXUS permite guardar o client ID público de um OAuth App do próprio usuário, iniciar login no navegador, receber o token e listar repositórios.
 - Limitação real: o GitHub exige um OAuth App com Device Flow habilitado; não é legítimo embutir ou tomar emprestado o client ID de outro aplicativo. PAT manual continua como fallback.
 - Nenhum cookie, senha ou client secret é capturado.
+- O fluxo de código remoto agora inclui seleção de repositório na Central, `github_list_files` pela Git Tree API, leitura de arquivos, criação de branch, `github_commit_files` atômico multiarquivo pela Git Data API, comparação e criação de PR; ações externas continuam atrás do risk gate.
 
 ### NEXUS Doctor
 
@@ -72,6 +73,8 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 
 - Nova superfície `nexus_code_*` consolida abertura/análise de projeto, indexação seletiva, status, diff Git real, patches com backup, terminal do projeto, verificação build/test e gate de conclusão.
 - A superfície orquestra os sistemas reais existentes (`ProjectWorkspaceStore`, `AdvancedFileTools`, `CodeIndexStore`, Termux e `CodingSessionEngine`) em vez de simular uma IDE separada.
+- `nexus_code_git` cobre mutations explícitas de branch/commit/restore; commit/restore exigem caminhos relativos nomeados, rejeitam globbing/pathspec amplo e restore usa confirmação DELETE com locks semânticos.
+- `nexus_code_shell`/comandos customizados aceitam `lock_paths` declarados para coordenação multiagente; a UI de confirmação deixa claro que esses caminhos coordenam agentes, mas não restringem o shell.
 - `nexus_code_verify` registra exit code/saída no loop guard; `nexus_code_finish` falha quando etapas ou evidências de verificação ainda não existem. Um patch posterior invalida evidências antigas sem apagar contadores de falhas repetidas, exigindo nova verificação sem reiniciar artificialmente a proteção contra loops.
 - Comandos são executados com `cd` explícito validado para a raiz do projeto, evitando evidência produzida no diretório errado; diffs combinam HEAD→índice/worktree em um único resultado dentro do limite solicitado, com fallback para staged antes do primeiro commit e aviso explícito quando o diff é truncado.
 - Se a inspeção Git for bloqueada pelo painel de recursos ou falhar, `nexus_code_finish` declara que a árvore não foi inspecionada em vez de afirmar falsamente que não há mudanças.
@@ -146,5 +149,5 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 1. Validar no Galaxy A54 com credenciais reais: GitHub Device Flow, dois provedores para troca de modelo, Termux, MCP e SSH.
 2. Validar no aparelho a superfície integrada NEXUS Code com um projeto real, diff Git e comandos de teste no Termux.
 3. Validar GitHub Actions com um repositório real contendo `workflow_dispatch`, artifact e cancelamento de run.
-4. Ampliar locks semânticos para alvos estruturais de comandos shell quando esses alvos forem explicitamente declarados.
-5. Continuar revisão editorial pt-BR dos textos técnicos restantes e dividir arquivos Compose grandes somente com testes de regressão de UI.
+4. Continuar revisão editorial pt-BR dos textos técnicos restantes e dividir arquivos Compose grandes somente com testes de regressão de UI.
+5. Validar o fluxo GitHub ponta a ponta com conta real: selecionar repositório, inspecionar árvore, criar branch, commit multiarquivo atômico, Actions e PR.

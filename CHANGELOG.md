@@ -1,3 +1,11 @@
+## [6.0.0-alpha3] - 2026-12-09
+
+### Universal Agent Platform alpha 3
+- Fluxo GitHub de código agora cobre seleção de repositório na Central, exploração recursiva real de arquivos, leitura, criação de branch, commit atômico de múltiplos arquivos pela Git Data API, comparação e PR.
+- Repositórios carregados na Central ganham ação para iniciar o agente naquele projeto com instrução explícita de inspecionar antes de alterar.
+- NEXUS Code ganhou operações Git integradas e confinadas: criar branch, commitar apenas caminhos explícitos e restaurar apenas caminhos explícitos com confirmação DELETE.
+- Comandos shell/customizados do projeto agora aceitam `lock_paths` declarados para coordenação semântica multiagente, sem fingir que isso restringe o acesso do shell.
+
 ## [6.0.0-alpha2] - 2026-12-09
 
 ### Universal Agent Platform alpha 2
