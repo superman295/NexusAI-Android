@@ -69,6 +69,8 @@ class GitHubClientTest {
                         MockResponse().setBody("""{"object":{"sha":"basecommit123"}}""")
                     path == "/repos/o/r/git/commits/basecommit123" && request.method == "GET" ->
                         MockResponse().setBody("""{"tree":{"sha":"basetree123"}}""")
+                    path == "/repos/o/r/git/trees/basetree123?recursive=1" && request.method == "GET" ->
+                        MockResponse().setBody("""{"tree":[{"path":"src/A.kt","type":"blob","mode":"100755"},{"path":"docs/README.md","type":"blob","mode":"120000"}],"truncated":false}""")
                     path == "/repos/o/r/git/blobs" && request.method == "POST" -> {
                         blobCount += 1
                         MockResponse().setBody("""{"sha":"blob$blobCount"}""")
@@ -98,6 +100,8 @@ class GitHubClientTest {
             assertTrue(treeBody, treeBody.contains("src/A.kt"))
             assertTrue(treeBody, treeBody.contains("docs/README.md"))
             assertTrue(treeBody, treeBody.contains("basetree123"))
+            assertTrue(treeBody, treeBody.contains("\"mode\":\"100755\""))
+            assertTrue(treeBody, treeBody.contains("\"mode\":\"120000\""))
         } finally {
             server.shutdown()
         }
