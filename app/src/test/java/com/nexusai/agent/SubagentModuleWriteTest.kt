@@ -344,4 +344,32 @@ class SubagentModuleWriteTest {
         assertTrue(gate.confirms.isEmpty())
     }
 
+    @Test
+    fun teamConsolidationWarnsWhenLongReportsAreTruncated() = runTest {
+        val client = object : ModelClient {
+            override suspend fun next(instructions: String, input: List<InputItem>, tools: List<ToolSpec>, onTextDelta: (String) -> Unit) =
+                ModelTurn("x".repeat(1_600), emptyList(), Usage(1, 1))
+        }
+        val center = SubagentCenter(backgroundScope)
+        val module = SubagentModule(center, client, FakeUserGate())
+        val delegated = module.run(SubagentModule.DELEGATE_TEAM, buildJsonObject {
+            put("objective", "produce long reports")
+        }, context)
+        assertFalse(delegated.output.startsWith("ERROR"))
+        repeat(160) {
+            if (center.list().size == 3 && center.list().all { it.status == com.nexusai.app.SubagentStatus.DONE }) return@repeat
+            delay(5)
+        }
+        assertTrue(center.list().all { it.status == com.nexusai.app.SubagentStatus.DONE })
+        val teamId = Regex("delegated team (team_[a-z0-9]+)").find(delegated.output)!!.groupValues[1]
+        val consolidated = module.run(SubagentModule.TEAM_RESULT, buildJsonObject {
+            put("team_id", teamId)
+            put("wait_seconds", 0)
+        }, context)
+        assertFalse(consolidated.output.startsWith("ERROR"))
+        assertTrue(consolidated.output.contains("result truncated: showing 1500 of 1600 chars"))
+        assertTrue(consolidated.output.contains("use subagent_result"))
+    }
+
+
 }

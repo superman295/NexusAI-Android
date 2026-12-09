@@ -311,8 +311,14 @@ internal class SubagentModule(
             append("\n[").append(rec.role).append('/').append(rec.id).append("] ").append(rec.status.name.lowercase()).append('\n')
             if (rec.dependsOn.isNotEmpty()) append("depends_on: ").append(rec.dependsOn.joinToString(",")).append('\n')
             if (rec.actions.isNotEmpty()) append("actions: ").append(rec.actions.joinToString(", ")).append('\n')
-            if (rec.result.isNotBlank()) append("result:\n").append(rec.result.take(1_500)).append('\n')
-            if (rec.error.isNotBlank()) append("error: ").append(rec.error.take(500)).append('\n')
+            if (rec.result.isNotBlank()) {
+                append("result:\n").append(rec.result.take(1_500)).append('\n')
+                if (rec.result.length > 1_500) append("[result truncated: showing 1500 of ").append(rec.result.length).append(" chars; use subagent_result for ").append(rec.id).append(" to read the full report]\n")
+            }
+            if (rec.error.isNotBlank()) {
+                append("error: ").append(rec.error.take(500)).append('\n')
+                if (rec.error.length > 500) append("[error truncated: showing 500 of ").append(rec.error.length).append(" chars; use subagent_result for ").append(rec.id).append("]\n")
+            }
         }
     }.trimEnd()
 
