@@ -18,6 +18,38 @@ class GitHubClientTest {
     @get:Rule val tmp = TemporaryFolder()
 
 
+
+    @Test fun listFilesResolvesBranchAndReturnsOnlyBlobEntries() = runBlocking {
+        val server = MockWebServer()
+        var refRequested = false
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                if (request.getHeader("Authorization") != "Bearer ghp_test_token") return MockResponse().setResponseCode(401)
+                return when (request.path) {
+                    "/repos/o/r/git/ref/heads/nexus/test" -> {
+                        refRequested = true
+                        MockResponse().setBody("""{"object":{"sha":"commitsha123"}}""")
+                    }
+                    "/repos/o/r/git/trees/commitsha123?recursive=1" ->
+                        MockResponse().setBody("""{"tree":[{"path":"src","type":"tree"},{"path":"src/A.kt","type":"blob","size":20},{"path":"README.md","type":"blob","size":12}],"truncated":false}""")
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+        server.start()
+        try {
+            val gh = GitHubClient(OkHttpClient(), tokenProvider = { "ghp_test_token" }, baseUrl = server.url("").toString())
+            val (files, truncated) = gh.listFiles("o", "r", "nexus/test")
+            assertTrue(refRequested)
+            assertEquals(2, files.size)
+            assertEquals("src/A.kt", files[0].path)
+            assertEquals(20L, files[0].size)
+            assertEquals(false, truncated)
+        } finally {
+            server.shutdown()
+        }
+    }
+
     @Test fun commitFilesCreatesOneAtomicGitDataCommit() = runBlocking {
         val server = MockWebServer()
         val seenPaths = java.util.Collections.synchronizedList(mutableListOf<String>())

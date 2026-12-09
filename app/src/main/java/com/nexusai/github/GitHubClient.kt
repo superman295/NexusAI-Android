@@ -32,6 +32,13 @@ data class GitHubRepoInfo(
 
 
 @Serializable
+data class GitHubTreeEntry(
+    val path: String,
+    val type: String,
+    val size: Long = 0L,
+)
+
+@Serializable
 data class GitHubWorkflowInfo(
     val id: Long,
     val name: String,
@@ -175,6 +182,35 @@ class GitHubClient(
         return "Committed $path on $branch (commit ${commitSha.take(10)})"
     }
 
+
+
+    /** Lists repository files through the official recursive Git Tree API, resolving branch names to commits when needed. */
+    suspend fun listFiles(owner: String, repo: String, ref: String = "main", maxEntries: Int = 500): Pair<List<GitHubTreeEntry>, Boolean> {
+        val cleanRef = ref.ifBlank { "main" }
+        val treeRef = if (Regex("[0-9a-fA-F]{7,40}").matches(cleanRef)) {
+            cleanRef
+        } else {
+            runCatching {
+                val (_, refText) = request("GET", "/repos/$owner/$repo/git/ref/heads/$cleanRef")
+                json.parseToJsonElement(refText).jsonObject["object"]?.jsonObject?.get("sha")?.jsonPrimitive?.contentOrNull
+            }.getOrNull() ?: cleanRef
+        }
+        val (_, text) = request("GET", "/repos/$owner/$repo/git/trees/$treeRef?recursive=1")
+        val root = json.parseToJsonElement(text).jsonObject
+        val entries = root["tree"]?.jsonArray?.mapNotNull { el ->
+            val o = el.jsonObject
+            val path = o["path"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val type = o["type"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            if (path.isBlank() || type != "blob") null else GitHubTreeEntry(
+                path = path,
+                type = type,
+                size = o["size"]?.jsonPrimitive?.longOrNull ?: 0L,
+            )
+        }.orEmpty()
+        val limited = entries.take(maxEntries.coerceIn(1, 2_000))
+        val truncated = root["truncated"]?.jsonPrimitive?.contentOrNull == "true" || entries.size > limited.size
+        return limited to truncated
+    }
 
     /**
      * Creates one atomic Git commit containing multiple file writes through the official Git Data API.

@@ -46,6 +46,21 @@ internal class GitHubModule(
                     val summary = "Create GitHub branch\nrepo: $owner/$repo\nbranch: $branch\nfrom: $from"
                     if (!gate.confirm(RiskCategory.CHANGE, summary)) declined() else ok(client.createBranch(owner, repo, branch, from))
                 }
+                "github_list_files" -> {
+                    val (files, truncated) = client.listFiles(
+                        owner = args.requireStr("owner"),
+                        repo = args.requireStr("repo"),
+                        ref = args.str("ref") ?: "main",
+                        maxEntries = args.int("max_entries") ?: 500,
+                    )
+                    if (files.isEmpty()) ok("No files found in this repository/ref.")
+                    else ok(buildString {
+                        append("files: ").append(files.size)
+                        if (truncated) append(" (truncated; narrow the ref/path scope or raise max_entries)")
+                        append('\n')
+                        files.forEach { append(it.path).append(" (").append(it.size).append(" bytes)\n") }
+                    }.trimEnd())
+                }
                 "github_get_file" -> {
                     val (sha, content) = client.getFile(
                         owner = args.requireStr("owner"),
@@ -204,6 +219,17 @@ internal class GitHubModule(
                     "branch" to str("New branch name."),
                     "from_branch" to str("Base branch (default main)."),
                     required = listOf("owner", "repo", "branch"),
+                ),
+            ),
+            ToolSpec(
+                "github_list_files",
+                "List files in a GitHub repository/ref through the official recursive Git Tree API so the agent can inspect project structure before choosing files.",
+                obj(
+                    "owner" to str("Repo owner."),
+                    "repo" to str("Repo name."),
+                    "ref" to str("Branch, tag or commit SHA (default main)."),
+                    "max_entries" to intProp("Maximum file entries to return, default 500."),
+                    required = listOf("owner", "repo"),
                 ),
             ),
             ToolSpec(
