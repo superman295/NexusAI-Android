@@ -58,6 +58,29 @@ data class GitHubWorkflowRun(
 )
 
 @Serializable
+data class GitHubPullRequestInfo(
+    val number: Int,
+    val title: String,
+    val state: String,
+    val headBranch: String,
+    val headSha: String,
+    val baseBranch: String,
+    val htmlUrl: String,
+    val body: String = "",
+    val draft: Boolean = false,
+    val mergeable: String = "",
+)
+
+@Serializable
+data class GitHubCheckRunInfo(
+    val id: Long,
+    val name: String,
+    val status: String,
+    val conclusion: String?,
+    val htmlUrl: String,
+)
+
+@Serializable
 data class GitHubArtifact(
     val id: Long,
     val name: String,
@@ -340,6 +363,60 @@ class GitHubClient(
         val url = newCommitObject["html_url"]?.jsonPrimitive?.contentOrNull.orEmpty()
         return "Committed ${cleanFiles.size} file(s) atomically on $branch (commit ${newCommitSha.take(10)})" +
             if (url.isNotBlank()) "\n$url" else ""
+    }
+
+
+    private fun parsePullRequest(o: JsonObject): GitHubPullRequestInfo = GitHubPullRequestInfo(
+        number = o["number"]?.jsonPrimitive?.intOrNull ?: 0,
+        title = o["title"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+        state = o["state"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+        headBranch = o["head"]?.jsonObject?.get("ref")?.jsonPrimitive?.contentOrNull.orEmpty(),
+        headSha = o["head"]?.jsonObject?.get("sha")?.jsonPrimitive?.contentOrNull.orEmpty(),
+        baseBranch = o["base"]?.jsonObject?.get("ref")?.jsonPrimitive?.contentOrNull.orEmpty(),
+        htmlUrl = o["html_url"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+        body = o["body"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+        draft = o["draft"]?.jsonPrimitive?.contentOrNull == "true",
+        mergeable = o["mergeable"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+    )
+
+    suspend fun listPullRequests(owner: String, repo: String, state: String = "open", perPage: Int = 20): List<GitHubPullRequestInfo> {
+        val cleanState = state.takeIf { it in setOf("open", "closed", "all") } ?: "open"
+        val (_, text) = request("GET", "/repos/$owner/$repo/pulls?state=$cleanState&per_page=${perPage.coerceIn(1, 100)}")
+        return json.parseToJsonElement(text).jsonArray.map { parsePullRequest(it.jsonObject) }
+    }
+
+    suspend fun getPullRequest(owner: String, repo: String, number: Int): GitHubPullRequestInfo {
+        require(number > 0) { "pull request number must be positive" }
+        val (_, text) = request("GET", "/repos/$owner/$repo/pulls/$number")
+        return parsePullRequest(json.parseToJsonElement(text).jsonObject)
+    }
+
+    suspend fun updatePullRequest(owner: String, repo: String, number: Int, title: String?, body: String?): String {
+        require(number > 0) { "pull request number must be positive" }
+        require(title != null || body != null) { "title or body is required" }
+        val payload = buildJsonObject {
+            title?.let { put("title", JsonPrimitive(it)) }
+            body?.let { put("body", JsonPrimitive(it)) }
+        }
+        val (_, text) = request("PATCH", "/repos/$owner/$repo/pulls/$number", payload)
+        val o = json.parseToJsonElement(text).jsonObject
+        return "Updated PR #${o["number"]?.jsonPrimitive?.intOrNull ?: number}: ${o["html_url"]?.jsonPrimitive?.contentOrNull.orEmpty()}"
+    }
+
+    suspend fun listCheckRuns(owner: String, repo: String, ref: String, perPage: Int = 50): List<GitHubCheckRunInfo> {
+        val cleanRef = ref.ifBlank { "main" }
+        val (_, text) = request("GET", "/repos/$owner/$repo/commits/$cleanRef/check-runs?per_page=${perPage.coerceIn(1, 100)}")
+        val arr = json.parseToJsonElement(text).jsonObject["check_runs"]?.jsonArray ?: return emptyList()
+        return arr.map { el ->
+            val o = el.jsonObject
+            GitHubCheckRunInfo(
+                id = o["id"]?.jsonPrimitive?.longOrNull ?: 0L,
+                name = o["name"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                status = o["status"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                conclusion = o["conclusion"]?.jsonPrimitive?.contentOrNull,
+                htmlUrl = o["html_url"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            )
+        }
     }
 
     suspend fun compareRefs(owner: String, repo: String, base: String, head: String): String {

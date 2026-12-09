@@ -180,6 +180,48 @@ class GitHubClientTest {
         }
     }
 
+
+    @Test fun pullRequestsAndCheckRunsUseOfficialEndpoints() = runBlocking {
+        val server = MockWebServer()
+        var patchBody = ""
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                if (request.getHeader("Authorization") != "Bearer ghp_test_token") return MockResponse().setResponseCode(401)
+                if (request.method == "PATCH" && request.path == "/repos/o/r/pulls/7") patchBody = request.body.readUtf8()
+                return when (request.method + " " + request.path) {
+                    "GET /repos/o/r/pulls?state=open&per_page=20" ->
+                        MockResponse().setBody("""[{"number":7,"title":"Improve agent","state":"open","draft":false,"html_url":"https://example.test/pr/7","head":{"ref":"nexus/test","sha":"headsha123"},"base":{"ref":"main"}}]""")
+                    "GET /repos/o/r/pulls/7" ->
+                        MockResponse().setBody("""{"number":7,"title":"Improve agent","state":"open","draft":false,"mergeable":true,"html_url":"https://example.test/pr/7","body":"PR body","head":{"ref":"nexus/test","sha":"headsha123"},"base":{"ref":"main"}}""")
+                    "PATCH /repos/o/r/pulls/7" ->
+                        MockResponse().setBody("""{"number":7,"html_url":"https://example.test/pr/7"}""")
+                    "GET /repos/o/r/commits/headsha123/check-runs?per_page=50" ->
+                        MockResponse().setBody("""{"check_runs":[{"id":55,"name":"build","status":"completed","conclusion":"success","html_url":"https://example.test/check/55"}]}""")
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+        server.start()
+        try {
+            val gh = GitHubClient(OkHttpClient(), tokenProvider = { "ghp_test_token" }, baseUrl = server.url("").toString())
+            val listed = gh.listPullRequests("o", "r")
+            assertEquals(1, listed.size)
+            assertEquals("nexus/test", listed[0].headBranch)
+            val viewed = gh.getPullRequest("o", "r", 7)
+            assertEquals("headsha123", viewed.headSha)
+            assertEquals("true", viewed.mergeable)
+            val updated = gh.updatePullRequest("o", "r", 7, "New title", "New body")
+            assertTrue(updated.contains("PR #7"))
+            assertTrue(patchBody.contains("New title"))
+            assertTrue(patchBody.contains("New body"))
+            val checks = gh.listCheckRuns("o", "r", viewed.headSha)
+            assertEquals(1, checks.size)
+            assertEquals("success", checks[0].conclusion)
+        } finally {
+            server.shutdown()
+        }
+    }
+
     @Test fun githubApiReposFilesWorkflowsAndArtifacts() = runBlocking {
         val server = MockWebServer()
         server.dispatcher = object : Dispatcher() {

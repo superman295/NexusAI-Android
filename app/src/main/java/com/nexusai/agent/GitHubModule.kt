@@ -123,6 +123,45 @@ internal class GitHubModule(
                         client.createPullRequest(owner, repo, title, body, head, base),
                     )
                 }
+                "github_pr" -> {
+                    val owner = args.requireStr("owner")
+                    val repo = args.requireStr("repo")
+                    when (args.str("action") ?: "list") {
+                        "list" -> {
+                            val prs = client.listPullRequests(owner, repo, args.str("state") ?: "open", args.int("per_page") ?: 20)
+                            if (prs.isEmpty()) ok("No pull requests found.")
+                            else ok(prs.joinToString("\n") { "#${it.number} [${it.state}${if (it.draft) "/draft" else ""}] ${it.title} (${it.headBranch} -> ${it.baseBranch}) ${it.htmlUrl}" })
+                        }
+                        "view" -> {
+                            val pr = client.getPullRequest(owner, repo, args.int("number") ?: return fail("number is required for action=view"))
+                            ok("PR #${pr.number} [${pr.state}${if (pr.draft) "/draft" else ""}] ${pr.title}\n${pr.headBranch} -> ${pr.baseBranch}\nhead_sha=${pr.headSha}\nmergeable=${pr.mergeable.ifBlank { "unknown" }}\n${pr.htmlUrl}\n---\n${pr.body.take(4_000)}")
+                        }
+                        "checks" -> {
+                            val explicitRef = args.str("ref").orEmpty()
+                            val ref = if (explicitRef.isNotBlank()) {
+                                explicitRef
+                            } else {
+                                val number = args.int("number") ?: return fail("Provide ref or number for action=checks")
+                                client.getPullRequest(owner, repo, number).headSha
+                            }
+                            val checks = client.listCheckRuns(owner, repo, ref, args.int("per_page") ?: 50)
+                            if (checks.isEmpty()) ok("No check runs found for $ref.")
+                            else ok(buildString {
+                                append("checks for ").append(ref).append(':').append('\n')
+                                checks.forEach { append(it.name).append(" [").append(it.status).append('/').append(it.conclusion ?: "-").append("] ").append(it.htmlUrl).append('\n') }
+                            }.trimEnd())
+                        }
+                        "update" -> {
+                            val number = args.int("number") ?: return fail("number is required for action=update")
+                            val title = args.str("title")
+                            val body = args.str("body")
+                            if (title == null && body == null) return fail("title or body is required for action=update")
+                            val summary = "Update GitHub pull request\nrepo: $owner/$repo\nPR: #$number\ntitle: ${title ?: "(unchanged)"}\nbody preview:\n${preview(body ?: "", 1200)}"
+                            if (!gate.confirm(RiskCategory.SEND, summary)) declined() else ok(client.updatePullRequest(owner, repo, number, title, body))
+                        }
+                        else -> fail("action must be list, view, checks or update")
+                    }
+                }
                 "github_issues" -> {
                     val action = args.str("action") ?: "list"
                     val owner = args.requireStr("owner")
@@ -311,6 +350,22 @@ internal class GitHubModule(
                     "head" to str("Source branch."),
                     "base" to str("Target branch (default main)."),
                     required = listOf("owner", "repo", "title", "head"),
+                ),
+            ),
+            ToolSpec(
+                "github_pr",
+                "List, view or update GitHub pull requests, or inspect check-runs for a ref/PR head so CI status can guide fixes.",
+                obj(
+                    "owner" to str("Repo owner."),
+                    "repo" to str("Repo name."),
+                    "action" to str("list (default), view, checks or update."),
+                    "state" to str("PR state filter for list: open, closed or all."),
+                    "number" to intProp("Pull request number for view/update, or for checks when ref is omitted."),
+                    "ref" to str("Branch/tag/SHA for action=checks; PR head SHA is used when omitted with number."),
+                    "title" to str("New title for action=update."),
+                    "body" to str("New body for action=update."),
+                    "per_page" to intProp("Maximum items, default 20 for PRs and 50 for checks."),
+                    required = listOf("owner", "repo"),
                 ),
             ),
             ToolSpec(
