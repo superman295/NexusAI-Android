@@ -678,9 +678,15 @@ class AgentRunner(
                 }
                 return com.nexusai.model.DynamicModelClient.Resolved(client, label)
             }
-            val model = com.nexusai.model.DynamicModelClient(::buildConfiguredModel) { fromProvider, toProvider ->
-                runCatching { AppGraph.agenticCenter.recordModelTransition(fromProvider, toProvider, "user/provider configuration changed during task") }
-            }
+            val model = com.nexusai.model.DynamicModelClient(
+                ::buildConfiguredModel,
+                onSwitch = { fromProvider, toProvider ->
+                    runCatching { AppGraph.agenticCenter.recordModelTransition(fromProvider, toProvider, "user/provider configuration changed during task") }
+                },
+                continuityState = { _, _ ->
+                    runCatching { AppGraph.agenticCenter.handoff() }.getOrElse { "" }
+                },
+            )
             suspend fun subagentModelFor(modeName: String): Pair<com.nexusai.model.ModelClient, String>? {
                 val mode = com.nexusai.app.AuthMode.entries.firstOrNull { it.name.equals(modeName, ignoreCase = true) } ?: return null
                 val backendForMode = settings.backendFor(mode, planAuth) ?: return null

@@ -15,9 +15,16 @@ class DynamicModelClientTest {
     fun resolverCanChangeProviderMidTaskAndRecordsEvidence() = runTest {
         var label = "OPENAI/gpt-a"
         val transitions = mutableListOf<Pair<String, String>>()
+        var seenContinuity = false
         val dynamic = DynamicModelClient(
-            resolve = { DynamicModelClient.Resolved(NamedClient(label.substringAfter('/')), label) },
+            resolve = { DynamicModelClient.Resolved(object : ModelClient {
+                override suspend fun next(instructions: String, input: List<InputItem>, tools: List<ToolSpec>, onTextDelta: (String) -> Unit): ModelTurn {
+                    if (input.filterIsInstance<InputItem.DeveloperText>().any { it.text.contains("continuity handoff") }) seenContinuity = true
+                    return ModelTurn(label.substringAfter('/'), emptyList(), Usage(1, 1))
+                }
+            }, label) },
             onSwitch = { from, to -> transitions += from to to },
+            continuityState = { _, _ -> "objective and completed tool evidence" },
         )
         val first = dynamic.next("i", emptyList(), emptyList())
         label = "GEMINI/gemini-b"
@@ -26,6 +33,7 @@ class DynamicModelClientTest {
         assertEquals("gemini-b", second.text)
         assertEquals(listOf("OPENAI/gpt-a" to "GEMINI/gemini-b"), transitions)
         assertEquals("GEMINI/gemini-b", dynamic.currentLabel)
+        assertTrue(seenContinuity)
     }
 
     @Test
