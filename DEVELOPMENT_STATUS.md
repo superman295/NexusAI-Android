@@ -3,8 +3,9 @@
 - Implementadas correções guiadas reais do NEXUS Doctor na ferramenta interna e na aba Doctor, sempre limitadas a abrir superfícies oficiais para ação explícita do usuário.
 - Implementado gerenciamento real de processos no runtime universal para Termux/SSH pela ponte localhost autenticada, com logs, listagem e cancelamento confirmado.
 - Implementado controle de usuário para desativar colaboração multiagente pelo painel de recursos do chat.
-- Validação final completa será registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA6.md`.
-- Estado: alpha6 em validação local neste ambiente; não é a versão final completa da plataforma 6.0.
+- Endurecimento pós-revisão validado: aprovação estrita para escopo de escrita de executor, rejeição de argumentos obrigatórios omitidos, correlação GitHub Actions por `workflow_dispatch` e isolamento SSH/scp por porta configurada.
+- Validação final completa registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA6.md`: 1.549 testes/flavor, 0 falhas/erros, lint/build/assinatura/zipalign aprovados e atualização in-place no emulador.
+- Estado: alpha6 validada localmente neste ambiente; não é a versão final completa da plataforma 6.0.
 
 ## 2026-12-09 — NEXUS 6.0.0-alpha5 validation candidate
 

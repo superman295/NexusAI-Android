@@ -8,6 +8,7 @@
 - Runtime universal agora expõe gerenciamento real de processos: `runtime_processes`, `runtime_logs` e `runtime_cancel` usam a ponte localhost autenticada do Termux; cancelamento exige confirmação DELETE.
 - SSH/scp executados pela ponte podem ser listados, inspecionados e cancelados somente quando o processo conhecido corresponde ao servidor configurado, sem inventar processos remotos destacados.
 - O painel de recursos do chat ganhou o grupo “Colaboração multiagente”, permitindo desativar ferramentas `subagent_*` centralmente.
+- Endurecimento de revisão: escopo de escrita de executor usa aprovação estrita mesmo com confirmações configuráveis desligadas, argumentos obrigatórios omitidos não alteram arquivos, execuções GitHub Actions são correlacionadas por `workflow_dispatch` e processos SSH/scp também exigem a porta configurada.
 
 ## [6.0.0-alpha5] - 2026-12-09
 

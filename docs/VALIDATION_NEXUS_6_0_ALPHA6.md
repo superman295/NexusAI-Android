@@ -1,13 +1,13 @@
 # Validação NEXUS 6.0.0-alpha6
 
-Data: 2026-12-09. Branch: `devin/1765261000-nexus-60-universal-agent`. Commit de código/documentação de release validado: `a673aa1b8f1d1e23fc3d36f48ef603bd516e848b`.
+Data: 2026-12-09. Branch: `devin/1765261000-nexus-60-universal-agent`. Commit de código/documentação de release validado: `eb634203a008bb31fb9d317cadd8837bea953b16`.
 
 ## Validação executada neste ambiente
 
 | Verificação | Resultado |
 |---|---|
-| `testFullDebugUnitTest` | **1.546 testes, 0 falhas, 0 erros, 1 skipped** |
-| `testLiteDebugUnitTest` | **1.546 testes, 0 falhas, 0 erros, 1 skipped** |
+| `testFullDebugUnitTest` | **1.549 testes, 0 falhas, 0 erros, 1 skipped** |
+| `testLiteDebugUnitTest` | **1.549 testes, 0 falhas, 0 erros, 1 skipped** |
 | `lintLiteRelease` | aprovado |
 | `lintFullRelease` | aprovado |
 | `assembleLiteRelease` | aprovado |
@@ -15,7 +15,7 @@ Data: 2026-12-09. Branch: `devin/1765261000-nexus-60-universal-agent`. Commit de
 | Assinatura release | certificado SHA-256 `a4a61ec5a3e000c8a1abc722cb34c3b904ba7e7fb43fc5c96dc48dc10c379a4a` nos dois APKs |
 | Alinhamento ZIP | `zipalign -c -p 4` aprovado nos dois APKs assinados |
 | Versão dos APKs | `applicationId=com.nexusai.android`, `versionCode=26`, `versionName=6.0.0-alpha6` |
-| Atualização in-place no emulador API 30 | 6.0.0-alpha5 (`versionCode=25`) → 6.0.0-alpha6 (`versionCode=26`), `firstInstallTime` preservado em `2026-12-03 01:46:26` e `lastUpdateTime` atualizado em `2026-12-09 08:32:13` |
+| Atualização in-place no emulador API 30 | 6.0.0-alpha5 (`versionCode=25`) → 6.0.0-alpha6 (`versionCode=26`), `firstInstallTime` preservado em `2026-12-03 01:46:26` e `lastUpdateTime` atualizado em `2026-12-09 08:59:02` |
 | Interface no emulador | app abriu sem crash fatal; processo ficou ativo e a tela inicial permaneceu em português |
 | Doctor no emulador | Central → verificação abriu NEXUS Doctor em português; botões de correção guiada apareceram para Termux, acessibilidade e bateria |
 | Correção guiada real no emulador | o botão **Abrir configurações de acessibilidade** abriu a tela oficial Android Accessibility, contendo “NEXUS AI / Off”; nenhuma permissão foi alterada automaticamente |
@@ -24,8 +24,8 @@ Data: 2026-12-09. Branch: `devin/1765261000-nexus-60-universal-agent`. Commit de
 
 | Arquivo | SHA-256 | Tamanho |
 |---|---|---:|
-| `NexusAI-6.0.0-alpha6.apk` | `4e4bb9e6a8c5bc54c6b3db1f9f3585ea4bc864e1fb9b4ae3d67d063ab9d6d1ab` | 6.632.131 bytes |
-| `NexusAI-6.0.0-alpha6-full.apk` | `c685107199d2c2282129c1b70fc1a82e4d650177ecd4272929c853c1778e3ff4` | 19.095.920 bytes |
+| `NexusAI-6.0.0-alpha6.apk` | `62d3a65717972a7adfffa0bc25177eb3f7cc937657331f2b0405db1e240790a0` | 6.632.131 bytes |
+| `NexusAI-6.0.0-alpha6-full.apk` | `04b0114f717b84feb65c46130b4dae0ade565401a8f83b8d5fa35816f96b1780` | 19.095.920 bytes |
 
 ## Cobertura funcional adicional desta etapa
 
@@ -37,6 +37,7 @@ Data: 2026-12-09. Branch: `devin/1765261000-nexus-60-universal-agent`. Commit de
 - `runtime_processes`, `runtime_logs` e `runtime_cancel` expõem somente processos reais conhecidos pela ponte localhost autenticada do Termux.
 - Processos ssh/scp são filtrados por comandos de transporte iniciados com `ssh`/`scp` e pelo alvo `usuário@host` configurado antes de inspeção/cancelamento; processos remotos destacados não são inventados.
 - O painel de recursos agora contém o grupo Colaboração multiagente; teste cobre bloqueio de `subagent_delegate_team` e `subagent_write_file` quando `agents` está desativado.
+- Endurecimento pós-revisão validado por testes: escopo de escrita de executor usa gate estrito de aprovação mesmo com confirmações configuráveis desligadas; argumentos obrigatórios omitidos são rejeitados sem alterar arquivos; execuções GitHub Actions são correlacionadas somente por `event=workflow_dispatch`.
 
 ## Não validado por limitação de ambiente/credenciais
 
