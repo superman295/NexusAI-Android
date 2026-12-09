@@ -44,6 +44,28 @@ internal class RuntimeModule(
                 "timeout_ms" to prop("integer", "Timeout in milliseconds."),
             )),
         ),
+        ToolSpec(
+            "runtime_processes",
+            "List real process entries exposed by a selected runtime. Termux uses the authenticated localhost bridge; unsupported runtimes say so honestly instead of inventing a process table.",
+            schema(required = listOf("runtime_id"), props = mapOf("runtime_id" to prop("string", "Runtime id from runtime_list."))),
+        ),
+        ToolSpec(
+            "runtime_logs",
+            "Read a real process log tail from a selected runtime when supported, currently the authenticated Termux localhost bridge.",
+            schema(required = listOf("runtime_id", "process_id"), props = mapOf(
+                "runtime_id" to prop("string", "Runtime id from runtime_list."),
+                "process_id" to prop("string", "Exact process id from runtime_processes."),
+                "tail_lines" to prop("integer", "Maximum log lines, default 200."),
+            )),
+        ),
+        ToolSpec(
+            "runtime_cancel",
+            "Cancel a real process after explicit confirmation when the selected runtime supports it, currently the authenticated Termux localhost bridge. This does not promise remote shell cleanup beyond the real transport.",
+            schema(required = listOf("runtime_id", "process_id"), props = mapOf(
+                "runtime_id" to prop("string", "Runtime id from runtime_list."),
+                "process_id" to prop("string", "Exact process id from runtime_processes."),
+            )),
+        ),
     )
 
     override suspend fun run(name: String, args: JsonObject, context: ToolContext): ToolResult = try {
@@ -51,6 +73,9 @@ internal class RuntimeModule(
             "runtime_list" -> ok(center.renderCapabilities(center.list()))
             "runtime_exec" -> exec(args)
             "runtime_transfer" -> transfer(args)
+            "runtime_processes" -> processes(args)
+            "runtime_logs" -> logs(args)
+            "runtime_cancel" -> cancel(args)
             else -> fail("unknown tool $name")
         }
     } catch (e: IllegalArgumentException) {
@@ -93,6 +118,32 @@ internal class RuntimeModule(
         if (!gate.confirm(RiskCategory.CHANGE, "${if (upload) "Upload" else "Download"} file through ${selected.second.label}?\n$shownDirection")) return declined()
         val result = selected.first.transfer(local, remote, upload, (args.int("timeout_ms") ?: 60000).toLong())
         return ok(result.render())
+    }
+
+    private suspend fun selectedRuntime(runtimeId: String) = center.select(RuntimeExecutionRequest("true", runtimeId = runtimeId))
+
+    private suspend fun processes(args: JsonObject): ToolResult {
+        val runtimeId = args.requireStr("runtime_id")
+        val selected = selectedRuntime(runtimeId) ?: return fail("Runtime not found or not shell-capable: $runtimeId")
+        featureBlock(selected.second.type)?.let { return fail(it) }
+        return ok(selected.first.listProcesses())
+    }
+
+    private suspend fun logs(args: JsonObject): ToolResult {
+        val runtimeId = args.requireStr("runtime_id")
+        val selected = selectedRuntime(runtimeId) ?: return fail("Runtime not found or not shell-capable: $runtimeId")
+        featureBlock(selected.second.type)?.let { return fail(it) }
+        return ok(selected.first.processLogs(args.requireStr("process_id"), args.int("tail_lines") ?: 200))
+    }
+
+    private suspend fun cancel(args: JsonObject): ToolResult {
+        val runtimeId = args.requireStr("runtime_id")
+        val processId = args.requireStr("process_id")
+        val selected = selectedRuntime(runtimeId) ?: return fail("Runtime not found or not shell-capable: $runtimeId")
+        featureBlock(selected.second.type)?.let { return fail(it) }
+        if (!selected.second.canCancel) return fail("Runtime ${selected.second.id} does not expose real process cancellation.")
+        if (!gate.confirm(RiskCategory.DELETE, "Cancel process $processId on ${selected.second.label} (${selected.second.id})? This can interrupt incomplete work.")) return declined()
+        return ok(selected.first.cancelProcess(processId))
     }
 
     private fun featureBlock(type: RuntimeType): String? = when (type) {

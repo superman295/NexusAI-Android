@@ -55,6 +55,15 @@ interface UniversalRuntime {
     suspend fun capabilities(): RuntimeCapabilities
     suspend fun execute(request: RuntimeExecutionRequest): RuntimeExecutionResult
     suspend fun transfer(localPath: String, remotePath: String, upload: Boolean, timeoutMs: Long): RuntimeExecutionResult
+
+    /** Real process table exposed by this runtime, or a concise unsupported reason. */
+    suspend fun listProcesses(): String = "process listing is not supported by this runtime"
+
+    /** Real process log tail exposed by this runtime, or a concise unsupported reason. */
+    suspend fun processLogs(processId: String, tailLines: Int = 200): String = "process logs are not supported by this runtime"
+
+    /** Real process cancellation exposed by this runtime, or a concise unsupported reason. */
+    suspend fun cancelProcess(processId: String): String = "process cancellation is not supported by this runtime"
 }
 
 /** Android itself is not a POSIX shell runtime. This entry exists to keep capability reporting honest instead of simulating a computer. */
@@ -123,6 +132,19 @@ class TermuxRuntime(private val bridge: TermuxCommandBridge) : UniversalRuntime 
         val cmd = "cp -- ${RemoteServerStore.shellQuote(src)} ${RemoteServerStore.shellQuote(dst)}"
         return execute(RuntimeExecutionRequest(cmd, timeoutMs = timeoutMs))
     }
+
+    override suspend fun listProcesses(): String {
+        val processes = bridge.listProcesses().sortedWith(compareByDescending<com.nexusai.termux.TermuxProcessInfo> { it.running }.thenByDescending { it.startedAtMs })
+        if (processes.isEmpty()) return "No Termux bridge processes are currently known. RUN_COMMAND fallback executions do not expose process handles."
+        return processes.joinToString("\n") { p ->
+            "process=${p.id} running=${p.running} pid=${p.pid ?: "-"} exit=${p.exitCode ?: "-"} cwd=${p.workingDir.ifBlank { "-" }} command=${p.command.take(220)}"
+        }
+    }
+
+    override suspend fun processLogs(processId: String, tailLines: Int): String =
+        bridge.getProcessLogs(processId, tailLines.coerceIn(1, 1000))
+
+    override suspend fun cancelProcess(processId: String): String = bridge.cancelProcess(processId)
 }
 
 /** SSH runtime executed through the validated local Termux OpenSSH client; passwords are unsupported by design. */
@@ -154,6 +176,30 @@ class SshRuntime(private val profile: RemoteServerProfile, private val termux: T
         val scp = RemoteSshSupport.scpCommand(profile, localPath, remotePath, upload)
         val res = termux.execute(TermuxCommandRequest(scp, timeoutMs = timeoutMs.coerceIn(1_000, TermuxCommandRequest.MAX_TIMEOUT_MS)))
         return RuntimeExecutionResult("ssh:${profile.id}", "scp", res.exitCode, res.stdout, res.stderr, "termux-scp")
+    }
+
+    private suspend fun profileProcess(processId: String) = termux.listProcesses().firstOrNull { p ->
+        p.id == processId && (profile.host in p.command || RemoteServerStore.target(profile) in p.command)
+    }
+
+    override suspend fun listProcesses(): String {
+        val target = RemoteServerStore.target(profile)
+        val processes = termux.listProcesses().filter { profile.host in it.command || target in it.command }
+            .sortedWith(compareByDescending<com.nexusai.termux.TermuxProcessInfo> { it.running }.thenByDescending { it.startedAtMs })
+        if (processes.isEmpty()) return "No local ssh/scp process for $target is currently known to the authenticated Termux bridge. Detached remote processes are not invented."
+        return processes.joinToString("\n") { p ->
+            "process=${p.id} running=${p.running} pid=${p.pid ?: "-"} exit=${p.exitCode ?: "-"} transport=termux-openssh command=${p.command.take(220)}"
+        }
+    }
+
+    override suspend fun processLogs(processId: String, tailLines: Int): String {
+        profileProcess(processId) ?: return "ERROR: process $processId is not a known ssh/scp process for ${RemoteServerStore.target(profile)}"
+        return termux.getProcessLogs(processId, tailLines.coerceIn(1, 1000))
+    }
+
+    override suspend fun cancelProcess(processId: String): String {
+        profileProcess(processId) ?: return "ERROR: refusing to cancel $processId because it is not a known ssh/scp process for ${RemoteServerStore.target(profile)}"
+        return termux.cancelProcess(processId)
     }
 }
 
