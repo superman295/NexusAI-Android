@@ -259,7 +259,7 @@ internal object SshRemoteProcessSupport {
         "if [ -z \"${'$'}cmd\" ]; then cmd=\"[${'$'}(cat \"${'$'}proc/comm\" 2>/dev/null)]\"; fi; " +
         "[ -n \"${'$'}ppid\" ] || ppid=\"-\"; " +
         "[ -n \"${'$'}state\" ] || state=\"-\"; " +
-        "echo \"${'$'}pid ${'$'}ppid ${'$'}state - ${'$'}cmd\" >>\"${'$'}tmp\"; " +
+        "printf '%s %s %s %s %s\\n' \"${'$'}pid\" \"${'$'}ppid\" \"${'$'}state\" \"-\" \"${'$'}cmd\" >>\"${'$'}tmp\"; " +
         "done; " +
         "if [ -s \"${'$'}tmp\" ]; then head -80 \"${'$'}tmp\"; exit 0; fi; " +
         "fi; " +

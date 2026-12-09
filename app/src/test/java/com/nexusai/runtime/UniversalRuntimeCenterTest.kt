@@ -201,6 +201,7 @@ class UniversalRuntimeCenterTest {
         assertTrue(SshRemoteProcessSupport.LIST_USER_PROCESSES_COMMAND.contains("/proc/[0-9]*"))
         assertTrue(SshRemoteProcessSupport.LIST_USER_PROCESSES_COMMAND.contains("stat -c"))
         assertTrue(SshRemoteProcessSupport.LIST_USER_PROCESSES_COMMAND.contains("awk"))
+        assertTrue(SshRemoteProcessSupport.LIST_USER_PROCESSES_COMMAND.contains("printf '%s %s %s %s %s"))
     }
 
     @Test
