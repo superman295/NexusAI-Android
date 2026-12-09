@@ -148,8 +148,13 @@ class TermuxRuntime(private val bridge: TermuxCommandBridge) : UniversalRuntime 
 }
 
 internal object SshTransportProcessMatcher {
-    fun matches(command: String, target: String, port: Int): Boolean =
-        (command.startsWith("ssh -p $port ") || command.startsWith("scp -P $port ")) && target in command
+    fun matches(command: String, target: String, port: Int): Boolean {
+        val portText = Regex.escape(port.toString())
+        val sshPort = Regex("""(?:^|\s)-p\s+$portText(?=\s|$)""")
+        val scpPort = Regex("""(?:^|\s)-P\s+$portText(?=\s|$)""")
+        return ((command.startsWith("ssh ") && sshPort.containsMatchIn(command)) ||
+            (command.startsWith("scp ") && scpPort.containsMatchIn(command))) && target in command
+    }
 }
 
 /** SSH runtime executed through the validated local Termux OpenSSH client; passwords are unsupported by design. */
