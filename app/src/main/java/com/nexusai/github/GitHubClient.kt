@@ -287,7 +287,7 @@ class GitHubClient(
     ): String {
         require(files.isNotEmpty() || deletePaths.isNotEmpty()) { "at least one file write or deletion is required" }
         fun cleanRepoPath(path: String): String {
-            val normalized = path.trim().trimStart('/')
+            val normalized = path.trimStart('/')
             require(normalized.isNotBlank()) { "file path must not be blank" }
             require(normalized.split('/').all { it.isNotBlank() && it != "." && it != ".." }) {
                 "file path must be a clean repository-relative file path: $path"

@@ -324,6 +324,54 @@ class GitHubClientTest {
         }
     }
 
+
+    @Test fun atomicCommitPreservesWhitespaceAndAppliesModesToExactPaths() = runBlocking {
+        val server = MockWebServer()
+        val bodies = java.util.Collections.synchronizedMap(mutableMapOf<String, String>())
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path.orEmpty()
+                val body = request.body.readUtf8()
+                if (body.isNotBlank()) bodies[request.method + " " + path] = body
+                return when {
+                    path == "/repos/o/r/git/ref/heads/work" && request.method == "GET" -> MockResponse().setBody("""{"object":{"sha":"basecommit"}}""")
+                    path == "/repos/o/r/git/commits/basecommit" && request.method == "GET" -> MockResponse().setBody("""{"tree":{"sha":"basetree"}}""")
+                    path == "/repos/o/r/git/trees/basetree?recursive=1" && request.method == "GET" ->
+                        MockResponse().setBody("""{"tree":[{"path":"doc.txt","type":"blob","mode":"100644"},{"path":"doc.txt ","type":"blob","mode":"100644"}],"truncated":false}""")
+                    path == "/repos/o/r/git/blobs" && request.method == "POST" -> MockResponse().setBody("""{"sha":"blob${bodies.size}"}""")
+                    path == "/repos/o/r/git/trees" && request.method == "POST" -> MockResponse().setBody("""{"sha":"newtree"}""")
+                    path == "/repos/o/r/git/commits" && request.method == "POST" -> MockResponse().setBody("""{"sha":"newcommit123456","html_url":"https://example.test/c"}""")
+                    path == "/repos/o/r/git/refs/heads/work" && request.method == "PATCH" -> MockResponse().setBody("""{"ref":"refs/heads/work"}""")
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+        server.start()
+        try {
+            val gh = GitHubClient(OkHttpClient(), tokenProvider = { "token" }, baseUrl = server.url("").toString())
+            gh.commitFiles(
+                "o", "r", "work", "exact paths",
+                files = listOf("/ latest" to "target", "latest" to "regular"),
+                fileModes = mapOf("/ latest" to "120000"),
+            )
+            val writeTree = bodies["POST /repos/o/r/git/trees"].orEmpty()
+            assertTrue(writeTree, writeTree.contains("\"path\":\" latest\""))
+            assertTrue(writeTree, writeTree.contains("\"path\":\"latest\""))
+            val leadingSpaceEntry = writeTree.substringAfter("\"path\":\" latest\"", "")
+            assertTrue(leadingSpaceEntry, leadingSpaceEntry.contains("\"mode\":\"120000\""))
+            val plainEntry = writeTree.substringAfter("\"path\":\"latest\"", "")
+            assertTrue(plainEntry, plainEntry.contains("\"mode\":\"100644\""))
+
+            bodies.clear()
+            gh.commitFiles("o", "r", "work", "delete exact", emptyList(), listOf("doc.txt "))
+            val deleteTree = bodies["POST /repos/o/r/git/trees"].orEmpty()
+            assertTrue(deleteTree, deleteTree.contains("\"path\":\"doc.txt \""))
+            assertTrue(deleteTree, deleteTree.contains("\"sha\":null"))
+        } finally {
+            server.shutdown()
+        }
+    }
+
     @Test fun pullRequestsAndCheckRunsUseOfficialEndpoints() = runBlocking {
         val server = MockWebServer()
         var patchBody = ""
