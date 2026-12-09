@@ -17,6 +17,7 @@ internal class SubagentModule(
     private val model: ModelClient,
     private val gate: UserGate,
     private val tooling: SubagentTooling? = null,
+    private val modelFactory: (suspend (String) -> Pair<com.nexusai.model.ModelClient, String>?)? = null,
 ) : ToolModule {
     override val specs: List<ToolSpec> = listOf(
         ToolSpec(
@@ -25,6 +26,7 @@ internal class SubagentModule(
             obj(
                 "role" to str("Short role, e.g. researcher, reviewer, coder, comparator."),
                 "task" to str("Self-contained task with needed context, expected evidence and output format."),
+                "model_mode" to str("Optional configured provider mode such as OPENAI, GEMINI or COMPATIBLE; default uses the supervising model connection."),
                 required = listOf("role", "task"),
             ),
         ),
@@ -38,11 +40,16 @@ internal class SubagentModule(
             START -> {
                 val role = args.requireStr("role")
                 val task = args.requireStr("task")
-                if (!gate.confirm(RiskCategory.MONEY, "Start a supervised headless subagent using the current model connection? This consumes tokens/quota from the same provider account.")) {
+                val requestedMode = args.str("model_mode").orEmpty()
+                val selected = if (requestedMode.isBlank()) null else modelFactory?.invoke(requestedMode.uppercase())
+                if (requestedMode.isNotBlank() && selected == null) return fail("model_mode $requestedMode is not configured or supported")
+                val selectedModel = selected?.first ?: model
+                val modelLabel = selected?.second ?: "supervising model"
+                if (!gate.confirm(RiskCategory.MONEY, "Start a supervised headless subagent using $modelLabel? This consumes tokens/quota from the configured provider account.")) {
                     ToolResult("DECLINED by user", null, null, null)
                 } else {
-                    val rec = center.start(model, role, task, tooling)
-                    ok("subagent ${rec.id} ${rec.status.name.lowercase()} (${rec.role}); max ${SubagentCenter.MAX_ACTIVE_TOTAL} active/queued, ${center.activeOrQueued()} now")
+                    val rec = center.start(selectedModel, role, task, tooling, modelLabel)
+                    ok("subagent ${rec.id} ${rec.status.name.lowercase()} (${rec.role}, model=$modelLabel); max ${SubagentCenter.MAX_ACTIVE_TOTAL} active/queued, ${center.activeOrQueued()} now")
                 }
             }
             LIST -> ok(render(center.list()))

@@ -26,7 +26,7 @@ class SubagentCenterTest {
     fun subagentUsesProvidedModelAndReportsUsage() = runTest {
         val client = FakeClient("relatório verificado")
         val center = SubagentCenter(backgroundScope, now = { 10L })
-        val rec = center.start(client, "reviewer", "Revise este plano")
+        val rec = center.start(client, "reviewer", "Revise este plano", modelLabel = "GEMINI/test-model")
         repeat(50) {
             if (center.get(rec.id)?.status == SubagentStatus.DONE) return@repeat
             delay(5)
@@ -36,6 +36,7 @@ class SubagentCenterTest {
         assertEquals("relatório verificado", done.result)
         assertEquals(11, done.inputTokens)
         assertEquals(7, done.outputTokens)
+        assertEquals("GEMINI/test-model", done.modelLabel)
         assertEquals(1, client.calls)
     }
 

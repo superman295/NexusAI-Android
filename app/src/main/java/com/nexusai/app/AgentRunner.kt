@@ -629,38 +629,79 @@ class AgentRunner(
                 val capabilities = ModelCapabilityAdapter.profile(mode, modelName, if (mode == AuthMode.COMPATIBLE) settings.compatibleBaseUrl.first() else "")
                 return com.nexusai.model.TokenBudgetManager.wrap(key, settings.effectiveRateLimits(mode, modelName), client, capabilities.contextTokens, reservedOutputFor(effort))
             }
-            val primaryModel = budgeted(backend.mode, options.model, backend.client(options, http))
-            val model = if (!settings.modelFallback.first()) {
-                primaryModel
-            } else {
-                val fallbackPairs = com.nexusai.app.AuthMode.entries.filter { it != backend.mode }.mapNotNull { mode ->
-                    runCatching {
-                        val fallbackModel = settings.modelFor(mode).first()
-                        val fallbackEndpoint = if (mode == AuthMode.COMPATIBLE) settings.compatibleBaseUrl.first() else ""
-                        val fallbackCapability = ReasoningIntelligence.capability(mode, fallbackModel, fallbackEndpoint)
-                        val fallbackConfigured = settings.reasoningEffortFor(mode, fallbackModel).first()
-                        val fallbackReasoning = ReasoningIntelligence.resolve(fallbackConfigured, text, modePolicy.effort, operationLevel, fallbackCapability)
-                        settings.backendFor(mode, planAuth)?.client(
-                            options.copy(
-                                model = fallbackModel,
-                                fast = effectiveFast && ModelProviders.supportsFast(mode),
-                                effort = fallbackReasoning.providerValue.orEmpty(),
-                                webSearch = effectiveWebSearch && ModelProviders.supportsWebSearch(mode),
-                                promptCacheKey = null,
-                            ),
-                            http,
-                        )?.let { budgeted(mode, fallbackModel, it, fallbackReasoning.providerValue) }
-                            ?.let { (mode.name + "/" + fallbackModel) to it }
-                    }.getOrNull()
+            suspend fun buildConfiguredModel(): com.nexusai.model.DynamicModelClient.Resolved {
+                val currentBackend = settings.chosenBackend(planAuth)
+                    ?: throw com.nexusai.model.ModelException(null, "No configured model provider is currently available", retryable = false)
+                val currentModel = settings.modelFor(currentBackend.mode).first().ifBlank { options.model }
+                val currentEndpoint = if (currentBackend.mode == AuthMode.COMPATIBLE) settings.compatibleBaseUrl.first() else ""
+                val currentCapability = ReasoningIntelligence.capability(currentBackend.mode, currentModel, currentEndpoint)
+                val currentConfigured = runCatching { settings.reasoningEffortFor(currentBackend.mode, currentModel).first() }.getOrNull()
+                val currentReasoning = currentConfigured?.let { ReasoningIntelligence.resolve(it, text, modePolicy.effort, operationLevel, currentCapability) } ?: reasoningSelection
+                val currentOptions = options.copy(
+                    model = currentModel,
+                    fast = effectiveFast && ModelProviders.supportsFast(currentBackend.mode),
+                    effort = currentReasoning.providerValue.orEmpty(),
+                    webSearch = effectiveWebSearch && ModelProviders.supportsWebSearch(currentBackend.mode),
+                )
+                val primary = budgeted(currentBackend.mode, currentModel, currentBackend.client(currentOptions, http), currentReasoning.providerValue)
+                val label = currentBackend.mode.name + "/" + currentModel
+                val client = if (!settings.modelFallback.first()) {
+                    primary
+                } else {
+                    val fallbackPairs = com.nexusai.app.AuthMode.entries.filter { it != currentBackend.mode }.mapNotNull { mode ->
+                        runCatching {
+                            val fallbackModel = settings.modelFor(mode).first()
+                            val fallbackEndpoint = if (mode == AuthMode.COMPATIBLE) settings.compatibleBaseUrl.first() else ""
+                            val fallbackCapability = ReasoningIntelligence.capability(mode, fallbackModel, fallbackEndpoint)
+                            val fallbackConfigured = settings.reasoningEffortFor(mode, fallbackModel).first()
+                            val fallbackReasoning = ReasoningIntelligence.resolve(fallbackConfigured, text, modePolicy.effort, operationLevel, fallbackCapability)
+                            settings.backendFor(mode, planAuth)?.client(
+                                currentOptions.copy(
+                                    model = fallbackModel,
+                                    fast = effectiveFast && ModelProviders.supportsFast(mode),
+                                    effort = fallbackReasoning.providerValue.orEmpty(),
+                                    webSearch = effectiveWebSearch && ModelProviders.supportsWebSearch(mode),
+                                    promptCacheKey = null,
+                                ),
+                                http,
+                            )?.let { budgeted(mode, fallbackModel, it, fallbackReasoning.providerValue) }
+                                ?.let { (mode.name + "/" + fallbackModel) to it }
+                        }.getOrNull()
+                    }
+                    com.nexusai.model.FallbackModelClient(
+                        primary,
+                        fallbackPairs.map { it.second },
+                        listOf(label) + fallbackPairs.map { it.first },
+                    ) { fromProvider, toProvider, reason ->
+                        runCatching { AppGraph.agenticCenter.recordModelTransition(fromProvider, toProvider, reason.take(180)) }
+                    }
                 }
-                com.nexusai.model.FallbackModelClient(
-                    primaryModel,
-                    fallbackPairs.map { it.second },
-                    listOf(backend.mode.name + "/" + options.model) + fallbackPairs.map { it.first },
-                ) { fromProvider, toProvider, reason ->
-                    runCatching { AppGraph.agenticCenter.recordModelTransition(fromProvider, toProvider, reason.take(180)) }
-                }
+                return com.nexusai.model.DynamicModelClient.Resolved(client, label)
             }
+            val model = com.nexusai.model.DynamicModelClient(::buildConfiguredModel) { fromProvider, toProvider ->
+                runCatching { AppGraph.agenticCenter.recordModelTransition(fromProvider, toProvider, "user/provider configuration changed during task") }
+            }
+            suspend fun subagentModelFor(modeName: String): Pair<com.nexusai.model.ModelClient, String>? {
+                val mode = com.nexusai.app.AuthMode.entries.firstOrNull { it.name.equals(modeName, ignoreCase = true) } ?: return null
+                val backendForMode = settings.backendFor(mode, planAuth) ?: return null
+                val modelName = runCatching { settings.modelFor(mode).first() }.getOrNull() ?: return null
+                val endpoint = if (mode == AuthMode.COMPATIBLE) settings.compatibleBaseUrl.first() else ""
+                val capability = ReasoningIntelligence.capability(mode, modelName, endpoint)
+                val configured = runCatching { settings.reasoningEffortFor(mode, modelName).first() }.getOrNull()
+                val resolved = configured?.let { ReasoningIntelligence.resolve(it, text, modePolicy.effort, operationLevel, capability) }
+                val client = backendForMode.client(
+                    options.copy(
+                        model = modelName,
+                        fast = effectiveFast && ModelProviders.supportsFast(mode),
+                        effort = resolved?.providerValue.orEmpty(),
+                        webSearch = effectiveWebSearch && ModelProviders.supportsWebSearch(mode),
+                        promptCacheKey = null,
+                    ),
+                    http,
+                ) ?: return null
+                return budgeted(mode, modelName, client, resolved?.providerValue) to "$mode/$modelName"
+            }
+
             // Single-model harness: no helper/delegate model; every decision and execution stays in the selected model.
             val helperModel: com.nexusai.model.ModelClient? = null
             // photos_look's sub-call: same sign-in and usage, but no hosted web search (an image must not start one).
@@ -818,7 +859,7 @@ class AgentRunner(
                             com.nexusai.agent.ScopedMemoryModule(AppGraph.scopedMemory, deps.gate),
                             com.nexusai.agent.SelfAwarenessModule(AppGraph.selfAwareness, deps.confirming),
                             com.nexusai.agent.AgenticCognitionModule(AppGraph.agenticCenter),
-                            com.nexusai.agent.SubagentModule(AppGraph.subagents, model, deps.confirming, subagentTooling),
+                            com.nexusai.agent.SubagentModule(AppGraph.subagents, model, deps.confirming, subagentTooling) { modeName -> subagentModelFor(modeName) },
                             com.nexusai.agent.ReasoningControlModule(settings, deps.confirming, AppGraph.audit),
                             com.nexusai.agent.ModelGatewayModule(settings, http, deps.confirming, AppGraph.audit),
                             com.nexusai.agent.RuntimeModule(AppGraph.runtimeCenter, deps.confirming),

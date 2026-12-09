@@ -20,6 +20,7 @@ data class SubagentRecord(
     val id: String,
     val role: String,
     val task: String,
+    val modelLabel: String = "primary",
     val status: SubagentStatus,
     val result: String = "",
     val error: String = "",
@@ -62,13 +63,14 @@ class SubagentCenter(
 
     fun activeOrQueued(): Int = _records.value.count { it.status == SubagentStatus.QUEUED || it.status == SubagentStatus.RUNNING }
 
-    fun start(model: ModelClient, role: String, task: String, tooling: SubagentTooling? = null): SubagentRecord {
+    fun start(model: ModelClient, role: String, task: String, tooling: SubagentTooling? = null, modelLabel: String = "primary"): SubagentRecord {
         require(activeOrQueued() < MAX_ACTIVE_TOTAL) { "subagent limit reached; wait for one to finish or cancel one" }
         val t = now()
         val rec = SubagentRecord(
             id = "sub_" + UUID.randomUUID().toString().take(8),
             role = role.trim().lowercase().ifBlank { "analysis" }.take(24),
             task = task.trim().take(4_000),
+            modelLabel = modelLabel.take(120),
             status = SubagentStatus.QUEUED,
             createdAtMs = t,
             updatedAtMs = t,
