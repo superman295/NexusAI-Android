@@ -1,3 +1,25 @@
+## 2026-12-09 — NEXUS 6.0.0-alpha5 validation candidate
+
+- Implementada coordenação real de GitHub Actions: dispatch com inputs, descoberta da run criada para workflow/branch, espera com timeout, status, jobs e artifacts, além de acompanhamento explícito por `run_id`.
+- Corrigido o limite multiagente inicial para até 3 subagentes ativos/paralelos e aplicadas instruções efetivas de planner/executor/auditor no prompt.
+- Implementada faixa limitada de escrita para executor/coder: somente arquivos exatos aprovados, máximo de 8 caminhos e 12 operações, com backup, locks semânticos, auditoria, confinamento às raízes autorizadas e respeito ao painel de recursos.
+- Planner/auditor continuam somente leitura; executor não recebe shell, segredos, mensagens ou controle do dispositivo, e o agente principal continua responsável por inspeção/verificação/build.
+- Documentação/changelog atualizados; validação final completa será registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA5.md`.
+- Estado: alpha5 em validação local neste ambiente; não é a versão final completa da plataforma 6.0.
+
+## 2026-12-09 — NEXUS 6.0.0-alpha4 GitHub hardening
+
+- Implementados listagem/visualização/atualização de pull requests e consulta de check-runs.
+- Implementada remoção atômica de arquivos em commits GitHub com confirmação DELETE e modos Git explícitos.
+- Corrigidos encoding de refs especiais, preservação exata de nomes com espaços, parsing de inputs `workflow_dispatch` e branch padrão real.
+- Validação concluída: 1.530 testes/flavor, 0 falhas/erros; lint/build/assinatura/atualização alpha3→alpha4 aprovados. Evidências: `docs/VALIDATION_NEXUS_6_0_ALPHA4.md`.
+
+## 2026-12-09 — NEXUS 6.0.0-alpha3 GitHub/NEXUS Code expansion
+
+- Implementada exploração real de árvores GitHub, seleção de repositório, commit atômico multiarquivo e criação de branch/PR.
+- Implementadas operações Git explícitas no NEXUS Code e locks declarados para comandos shell de projeto.
+- Validação concluída: 1.522 testes/flavor, 0 falhas/erros; lint/build/assinatura/atualização alpha2→alpha3 aprovados. Evidências: `docs/VALIDATION_NEXUS_6_0_ALPHA3.md`.
+
 ## 2026-12-09 — NEXUS 6.0.0-alpha2 validation candidate
 
 - Implementado runtime GitHub Actions oficial com workflows/runs/trigger/jobs/logs/artifacts/cancelamento.

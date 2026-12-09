@@ -1,3 +1,15 @@
+# Changelog — NEXUS AI
+
+## [6.0.0-alpha5] - 2026-12-09
+
+### Universal Agent Platform alpha 5
+- GitHub Actions agora coordena `workflow_dispatch` → descoberta da execução criada → espera por conclusão/timeout → consolidação de status, jobs e artifacts; `github_actions_wait` acompanha uma run existente sem cancelar a execução remota quando o tempo local expira.
+- O parser/runtime GitHub Actions aceita `run` e `wait` com tempo de espera explícito, preservando inputs JSON com espaços e usando o branch padrão real quando necessário.
+- Multiagentes agora respeitam o limite inicial real de até 3 agentes ativos/paralelos e recebem instruções específicas de planner/executor/auditor no prompt.
+- Executor/coder pode escrever em até 8 arquivos exatos aprovados pelo usuário por `write_paths`/`executor_write_paths`; planner/auditor continuam somente leitura.
+- Escritas do executor são confinadas às raízes autorizadas, limitadas a 12 operações, protegidas por backup, locks semânticos e auditoria, sem shell/segredos/mensagens/controle do dispositivo; o painel de recursos pode desativar ferramentas de arquivo.
+- A orientação do agente e a interface de Agentes foram atualizadas para descrever honestamente o executor supervisionado e a necessidade de verificação pelo agente principal.
+
 ## [6.0.0-alpha4] - 2026-12-09
 
 ### Universal Agent Platform alpha 4
@@ -41,7 +53,6 @@
 - Edição real de vídeo por FFmpeg: thumbnail, corte e vertical short.
 - Segurança operacional: confirmações exatas, recuperação checkpointada/idempotente de workflows e retry verificado de Reels.
 
-# Changelog — NEXUS AI
 
 ## [5.7.2] - 2026-12-05
 
