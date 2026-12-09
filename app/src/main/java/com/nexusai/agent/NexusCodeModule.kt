@@ -84,6 +84,19 @@ internal class NexusCodeModule(
             )),
         ),
         ToolSpec(
+            "nexus_code_git",
+            "Perform explicit project-scoped Git mutations: create a branch, commit explicitly named files, or restore explicitly named files. Requires confirmation; restore is destructive and never applies to unspecified files.",
+            schema(required = listOf("project_id", "operation"), props = mapOf(
+                "project_id" to prop("string", "Managed project id."),
+                "operation" to prop("string", "branch, commit or restore."),
+                "branch" to prop("string", "New branch name for operation=branch."),
+                "from" to prop("string", "Optional source branch/commit for operation=branch; defaults to current HEAD."),
+                "message" to prop("string", "Commit message for operation=commit."),
+                "paths" to prop("string", "Comma-separated repository-relative paths for commit/restore. Required for those operations."),
+                "timeout_ms" to prop("integer", "Timeout in milliseconds, default 30000."),
+            )),
+        ),
+        ToolSpec(
             "nexus_code_finish",
             "Check whether the coding plan, build/test gates and verification evidence allow completion; includes a concise diff summary. Never use this as a substitute for running verification.",
             schema(required = listOf("project_id"), props = mapOf("project_id" to prop("string", "Managed project id."))),
@@ -98,6 +111,7 @@ internal class NexusCodeModule(
             "nexus_code_patch" -> patch(args, context.ownerToken)
             "nexus_code_verify" -> verify(args, shell = false, ownerToken = context.ownerToken)
             "nexus_code_shell" -> verify(args, shell = true, ownerToken = context.ownerToken)
+            "nexus_code_git" -> gitOperation(args, context.ownerToken)
             "nexus_code_finish" -> finish(args.requireStr("project_id"))
             else -> fail("unknown tool $name")
         }
@@ -220,6 +234,107 @@ internal class NexusCodeModule(
         }
         return ToolResult("exit=${res.exitCode}\n" + output, null, null, null)
     }
+
+    private suspend fun gitOperation(args: JsonObject, ownerToken: String): ToolResult {
+        val p = project(args.requireStr("project_id"))
+        val root = File(p.localDir)
+        if (!root.isDirectory) return fail("project directory is missing: ${p.localDir}")
+        if (isFeatureGroupDisabled("termux")) return fail("Termux execution is disabled in the chat feature panel; enable Termux and SSH before mutating project Git state.")
+        val operation = args.requireStr("operation").lowercase()
+        val timeout = (args.int("timeout_ms") ?: 30_000).toLong().coerceIn(1_000, 120_000)
+        val rootCanon = root.canonicalFile
+
+        fun validRefName(value: String): Boolean {
+            if (value.length > 120 || !Regex("[A-Za-z0-9][A-Za-z0-9._/-]*").matches(value)) return false
+            return !value.contains("..") && !value.contains("@{") && !value.endsWith("/") && !value.endsWith(".lock")
+        }
+
+        fun resolvePaths(): Pair<List<String>, List<String>>? {
+            val input = args.str("paths").orEmpty()
+            val relative = input.split(',').map { it.trim() }.filter { it.isNotBlank() }.distinct()
+            if (relative.isEmpty() || relative.size > 100) return null
+            val absolute = mutableListOf<String>()
+            for (part in relative) {
+                if (File(part).isAbsolute || part == "." || part == ".." || part.startsWith("../") || part.contains("/../")) return null
+                if (part.startsWith(":") || part.any { it == '*' || it == '?' || it == '[' || it == ']' }) return null
+                val resolved = File(rootCanon, part).canonicalFile
+                if (!resolved.path.startsWith(rootCanon.path + File.separator) && resolved != rootCanon) return null
+                absolute += resolved.path
+            }
+            return relative to absolute
+        }
+
+        suspend fun <T> withRestoreLocks(absolutePaths: List<String>, block: suspend () -> T): T {
+            val lockStore = semanticFileLocks ?: return block()
+            val conflict = lockStore.conflicts(ownerToken, absolutePaths).firstOrNull()
+            if (conflict != null) throw IllegalStateException("semantic file lock conflict: ${conflict.id} owner=${conflict.ownerToken} path=${conflict.path}")
+            val automatic = mutableListOf<String>()
+            try {
+                for (path in absolutePaths) {
+                    if (lockStore.coveringLock(ownerToken, path) != null) continue
+                    val acquired = lockStore.acquire(ownerToken, path, "automatic NEXUS Code git restore guard", 5 * 60_000L)
+                    val lock = acquired.first ?: throw IllegalStateException("semantic file lock conflict: ${acquired.second}")
+                    automatic += lock.id
+                }
+                return block()
+            } finally {
+                automatic.forEach { id -> runCatching { lockStore.release(ownerToken, id) } }
+            }
+        }
+
+        val baseCheck = "git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo 'not a git repository' >&2; exit 128; }; "
+        val action = when (operation) {
+            "branch" -> {
+                val branch = args.requireStr("branch")
+                if (!validRefName(branch)) return fail("invalid or unsafe branch name")
+                val from = args.str("from").orEmpty()
+                if (from.isNotBlank() && !(validRefName(from) || Regex("[0-9a-fA-F]{7,40}").matches(from))) return fail("invalid or unsafe source ref")
+                val cmd = baseCheck + "git switch -c " + RemoteServerStore.shellQuote(branch) +
+                    if (from.isBlank()) "" else " " + RemoteServerStore.shellQuote(from)
+                GitAction(RiskCategory.CHANGE, "Create Git branch", cmd, from.isNotBlank(), emptyList())
+            }
+            "commit" -> {
+                val pair = resolvePaths() ?: return fail("commit requires explicit repository-relative paths inside the project")
+                val (relative, _) = pair
+                val message = args.requireStr("message")
+                val pathArgs = relative.joinToString(" ") { RemoteServerStore.shellQuote(it) }
+                val cmd = baseCheck + "git add -- $pathArgs && git commit -m " + RemoteServerStore.shellQuote(message) +
+                    " -- $pathArgs && printf 'commit=' && git rev-parse --short HEAD"
+                GitAction(RiskCategory.CHANGE, "Commit explicit project files", cmd, false, emptyList())
+            }
+            "restore" -> {
+                val pair = resolvePaths() ?: return fail("restore requires explicit repository-relative paths inside the project")
+                val (relative, absolute) = pair
+                val pathArgs = relative.joinToString(" ") { RemoteServerStore.shellQuote(it) }
+                val cmd = baseCheck + "git restore --worktree --staged -- $pathArgs"
+                GitAction(RiskCategory.DELETE, "Discard uncommitted changes in explicit project files", cmd, true, absolute)
+            }
+            else -> return fail("operation must be branch, commit or restore")
+        }
+
+        val details = buildString {
+            append(action.label).append(" in ").append(p.name).append('\n')
+            append("working directory: ").append(p.localDir).append('\n')
+            if (operation == "branch") append("branch: ").append(args.requireStr("branch")).append('\n')
+            if (operation in setOf("commit", "restore")) append("paths: ").append(args.str("paths")).append('\n')
+            if (operation == "commit") append("message: ").append(args.requireStr("message")).append('\n')
+        }
+        if (!gate.confirm(action.category, details)) return declined()
+
+        val res = if (operation == "restore") {
+            withRestoreLocks(action.lockPaths) {
+                commandRunner(projectShellCommand(action.command, rootCanon), rootCanon, timeout)
+            }
+        } else {
+            commandRunner(projectShellCommand(action.command, rootCanon), rootCanon, timeout)
+        }
+        val output = SecretRedactor.redact((res.stdout + if (res.stderr.isNotBlank()) "\nstderr:\n${res.stderr}" else "").take(12_000))
+        store.appendLog(p.id, "git $operation exit=${res.exitCode}")
+        if (res.exitCode == 0 && action.invalidatesVerification) engine.invalidateVerification(p.id, "git restore modified source files")
+        return ToolResult("git $operation exit=${res.exitCode}\n" + output, null, null, null)
+    }
+
+    private data class GitAction(val category: RiskCategory, val label: String, val command: String, val invalidatesVerification: Boolean, val lockPaths: List<String>)
 
     private suspend fun finish(projectId: String): ToolResult {
         val p = project(projectId)

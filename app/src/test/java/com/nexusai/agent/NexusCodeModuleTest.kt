@@ -177,6 +177,73 @@ class NexusCodeModuleTest {
         assertTrue(result.output, result.output.contains("staged"))
     }
 
+
+    @Test
+    fun gitOperationsBranchCommitAndRestoreInRealRepository() = runTest {
+        val root = folder.newFolder("gitops")
+        val projectDir = File(root, "demo").apply { mkdirs() }
+        fun sh(command: String): String {
+            val process = ProcessBuilder("/bin/sh", "-c", command).directory(projectDir).start()
+            val out = process.inputStream.bufferedReader().readText()
+            val err = process.errorStream.bufferedReader().readText()
+            if (process.waitFor() != 0) error("failed $command: $err")
+            return out
+        }
+        File(projectDir, "a.txt").writeText("base\n")
+        sh("git init -q && printf '[user]\n\temail = test@example.com\n\tname = test\n' >> .git/config && git add a.txt && git commit -qm initial")
+
+        val files = AdvancedFileTools(root)
+        val store = ProjectWorkspaceStore(File(root, "projects.json"), files)
+        val engine = CodingSessionEngine(store, files, stateFile = File(root, "coding.json"))
+        val gate = FakeUserGate()
+        val module = NexusCodeModule(store, files, CodeIndexStore(File(root, "code_index")), engine, gate, { cmd, wd, _ ->
+            val process = ProcessBuilder("/bin/sh", "-c", cmd).directory(wd).start()
+            val stdout = process.inputStream.bufferedReader().readText()
+            val stderr = process.errorStream.bufferedReader().readText()
+            TermuxCommandResult("real", cmd, wd.absolutePath, process.waitFor(), stdout, stderr, transport = "real")
+        }, SemanticFileLockStore(File(root, "locks.json")))
+        val project = kotlinx.coroutines.runBlocking { store.createOrImport("demo", projectDir.absolutePath) }
+
+        val branch = module.run("nexus_code_git", buildJsonObject {
+            put("project_id", project.id)
+            put("operation", "branch")
+            put("branch", "nexus/test")
+        }, context)
+        assertFalse(branch.output, branch.output.startsWith("ERROR"))
+        assertTrue(sh("git branch --show-current").trim() == "nexus/test")
+
+        File(projectDir, "a.txt").writeText("base\nchanged\n")
+        File(projectDir, "b.txt").writeText("new\n")
+        val commit = module.run("nexus_code_git", buildJsonObject {
+            put("project_id", project.id)
+            put("operation", "commit")
+            put("message", "test commit")
+            put("paths", "a.txt,b.txt")
+        }, context)
+        assertFalse(commit.output, commit.output.startsWith("ERROR"))
+        assertTrue(commit.output, commit.output.contains("commit="))
+        assertTrue(sh("git status --short").isBlank())
+
+        File(projectDir, "a.txt").writeText("dirty\n")
+        sh("git add a.txt")
+        File(projectDir, "a.txt").writeText("dirty worktree\n")
+        val restore = module.run("nexus_code_git", buildJsonObject {
+            put("project_id", project.id)
+            put("operation", "restore")
+            put("paths", "a.txt")
+        }, context)
+        assertFalse(restore.output, restore.output.startsWith("ERROR"))
+        assertTrue(File(projectDir, "a.txt").readText().contains("changed"))
+        assertTrue(gate.confirms.any { it.first == RiskCategory.DELETE })
+
+        val broadRestore = module.run("nexus_code_git", buildJsonObject {
+            put("project_id", project.id)
+            put("operation", "restore")
+            put("paths", "*")
+        }, context)
+        assertTrue(broadRestore.output.startsWith("ERROR"))
+    }
+
     @Test
     fun patchHonorsAnotherOwnersSemanticFileLock() = runTest {
         val h = harness()
