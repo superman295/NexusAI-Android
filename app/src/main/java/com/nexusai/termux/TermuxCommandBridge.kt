@@ -94,11 +94,11 @@ class TermuxCommandBridge(
         )
 
         val result = when (cfg.mode) {
-            TermuxTransportMode.HTTP_BRIDGE -> executeViaHttp(cfg.bridgeUrl, effectiveRequest)
+            TermuxTransportMode.HTTP_BRIDGE -> executeViaHttpCancellable(cfg.bridgeUrl, effectiveRequest)
             TermuxTransportMode.RUN_COMMAND_INTENT -> executeViaRunCommand(effectiveRequest)
             TermuxTransportMode.AUTO -> {
                 if (pingHttpBridge(cfg.bridgeUrl)) {
-                    executeViaHttp(cfg.bridgeUrl, effectiveRequest)
+                    executeViaHttpCancellable(cfg.bridgeUrl, effectiveRequest)
                 } else {
                     executeViaRunCommand(effectiveRequest)
                 }
@@ -115,10 +115,18 @@ class TermuxCommandBridge(
             "Inicie a ponte autenticada termux-mcp para exportar com cancelamento."
         }
         val id = UUID.randomUUID().toString()
-        try {
-            executeViaHttp(cfg.bridgeUrl, request.copy(background = false,
-                timeoutMs = request.timeoutMs.coerceIn(1_000, TermuxCommandRequest.MAX_TIMEOUT_MS)), id)
-                .also { recordHistory(it) }
+        executeViaHttpCancellable(
+            cfg.bridgeUrl,
+            request.copy(background = false, timeoutMs = request.timeoutMs.coerceIn(1_000, TermuxCommandRequest.MAX_TIMEOUT_MS)),
+            id,
+        ).also { recordHistory(it) }
+    }
+
+    /** HTTP processes are server-managed: cancelling only the HTTP call would leave them running, so also cancel by id. */
+    private suspend fun executeViaHttpCancellable(bridgeUrl: String, request: TermuxCommandRequest, trackedId: String? = null): TermuxCommandResult {
+        val id = trackedId ?: UUID.randomUUID().toString()
+        return try {
+            executeViaHttp(bridgeUrl, request, id)
         } catch (e: CancellationException) {
             withContext(NonCancellable) { cancelProcess(id) }
             throw e

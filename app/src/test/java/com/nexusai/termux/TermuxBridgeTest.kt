@@ -3,6 +3,10 @@ package com.nexusai.termux
 import com.nexusai.agent.FakeUserGate
 import com.nexusai.agent.TermuxModule
 import com.nexusai.agent.ToolContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -13,6 +17,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.TimeUnit
 
 class TermuxBridgeTest {
     @Test
@@ -58,6 +63,34 @@ class TermuxBridgeTest {
             assertEquals("/exec", execReq.path)
             assertEquals("Bearer secret-token-123", execReq.getHeader("Authorization"))
             assertTrue(execReq.body.readUtf8().contains("echo hello world"))
+        } finally {
+            server.shutdown()
+        }
+    }
+
+
+    @Test
+    fun cancellingHttpExecutionAlsoCancelsTheBridgeProcess() = runBlocking {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setResponseCode(200).setBody("{}").setBodyDelay(5, TimeUnit.SECONDS))
+        server.enqueue(MockResponse().setResponseCode(200).setBody("{}"))
+        server.start()
+        try {
+            val baseUrl = server.url("").toString().trimEnd('/')
+            val bridge = TermuxCommandBridge(
+                context = null,
+                http = OkHttpClient(),
+                configProvider = { TermuxBridgeConfig(mode = TermuxTransportMode.HTTP_BRIDGE, bridgeUrl = baseUrl) },
+            )
+            val job = launch(Dispatchers.Default) {
+                bridge.execute(TermuxCommandRequest(command = "sleep 30", timeoutMs = 60_000))
+            }
+            val execReq = server.takeRequest(2, TimeUnit.SECONDS)!!
+            assertEquals("/exec", execReq.path)
+            job.cancelAndJoin()
+            val cancelReq = server.takeRequest(2, TimeUnit.SECONDS)!!
+            assertTrue(cancelReq.path.orEmpty().startsWith("/processes/"))
+            assertTrue(cancelReq.path.orEmpty().endsWith("/cancel"))
         } finally {
             server.shutdown()
         }
