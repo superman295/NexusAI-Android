@@ -229,7 +229,9 @@ class GitHubClient(
         val cleanFiles = files.map { (path, content) ->
             val normalized = path.trim().trimStart('/')
             require(normalized.isNotBlank()) { "file path must not be blank" }
-            require(!normalized.startsWith("../") && !normalized.contains("/../") && normalized != "..") { "file path must stay inside the repository: $path" }
+            require(normalized.split('/').all { it.isNotBlank() && it != "." && it != ".." }) {
+                "file path must be a clean repository-relative file path: $path"
+            }
             normalized to content
         }.distinctBy { it.first }
         require(cleanFiles.size == files.size) { "duplicate file paths are not allowed in one atomic commit" }
@@ -249,11 +251,50 @@ class GitHubClient(
             val type = o["type"]?.jsonPrimitive?.contentOrNull.orEmpty()
             val mode = o["mode"]?.jsonPrimitive?.contentOrNull.orEmpty()
             if (path.isBlank() || type != "blob" || mode !in setOf("100644", "100755", "120000")) null else path to mode
-        }.orEmpty().toMap()
+        }.orEmpty().toMap().toMutableMap()
         if (baseTreeRoot["truncated"]?.jsonPrimitive?.contentOrNull == "true") {
-            val unverified = cleanFiles.map { it.first }.filter { it !in existingModes }
-            if (unverified.isNotEmpty()) {
-                throw IllegalStateException("Repository tree is too large for safe atomic commits: GitHub truncated the recursive tree, so existing executable/symlink modes cannot be verified for ${unverified.take(5).joinToString()}")
+            data class DirectTreeEntry(val path: String, val type: String, val mode: String, val sha: String)
+            val directTrees = mutableMapOf<String, Pair<List<DirectTreeEntry>, Boolean>>()
+            suspend fun directTree(treeSha: String): Pair<List<DirectTreeEntry>, Boolean> {
+                directTrees[treeSha]?.let { return it }
+                val (_, text) = request("GET", "/repos/$owner/$repo/git/trees/$treeSha")
+                val root = json.parseToJsonElement(text).jsonObject
+                val entries = root["tree"]?.jsonArray?.mapNotNull { el ->
+                    val o = el.jsonObject
+                    val path = o["path"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                    if (path.isBlank()) null else DirectTreeEntry(
+                        path = path,
+                        type = o["type"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                        mode = o["mode"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                        sha = o["sha"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                    )
+                }.orEmpty()
+                val result = entries to (root["truncated"]?.jsonPrimitive?.contentOrNull == "true")
+                directTrees[treeSha] = result
+                return result
+            }
+
+            suspend fun directExistingMode(path: String): String? {
+                val segments = path.split('/')
+                var treeSha = baseTreeSha
+                segments.forEachIndexed { index, segment ->
+                    val (entries, truncated) = directTree(treeSha)
+                    if (truncated) throw IllegalStateException("A directory tree needed to verify $path is too large for safe atomic commits")
+                    val entry = entries.firstOrNull { it.path == segment } ?: return null
+                    if (index == segments.lastIndex) {
+                        if (entry.type == "blob" && entry.mode in setOf("100644", "100755", "120000")) return entry.mode
+                        throw IllegalStateException("Cannot atomically overwrite non-file GitHub path $path (type ${entry.type})")
+                    }
+                    if (entry.type != "tree" || entry.sha.isBlank()) {
+                        throw IllegalStateException("Cannot create $path because $segment already exists as ${entry.type}")
+                    }
+                    treeSha = entry.sha
+                }
+                return null
+            }
+
+            for (path in cleanFiles.map { it.first }.filter { it !in existingModes }) {
+                directExistingMode(path)?.let { existingModes[path] = it }
             }
         }
         val blobs = cleanFiles.map { (path, content) ->
