@@ -20,6 +20,15 @@ class UniversalToolCatalogTest {
     }
 
     @Test
+    fun teamConsolidationHasEnoughCuratedTimeoutForExplicitWait() {
+        val d = UniversalToolCatalog.descriptor(spec("subagent_team_result", "consolidate team reports"))
+        assertEquals(UniversalToolEnvironment.INTERNAL, d.environment)
+        assertEquals(UniversalToolRisk.READ_ONLY, d.risk)
+        assertEquals(70_000L, d.timeoutMs)
+        assertEquals("curated", d.metadataSource)
+    }
+
+    @Test
     fun destructiveInferenceIsExplicitlyConservative() {
         val d = UniversalToolCatalog.descriptor(spec("project_delete_file", "delete a project file"))
         assertEquals(UniversalToolRisk.DESTRUCTIVE, d.risk)
