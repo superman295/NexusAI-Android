@@ -6,7 +6,7 @@
 - A tela inicial agora mostra diretamente o seletor de idioma da interface (`Automático`, `Português`, `English`), sem exigir que o usuário encontre a opção escondida na Central ou nas Configurações.
 - O botão principal da home ficou explícito como “Abrir central de ferramentas”, e a entrada do menu lateral passou a se chamar “Central de ferramentas” com indicação de acesso completo.
 - O workflow manual de release foi corrigido para os flavors reais lite/full: compila os flavors em passos separados, valida assinatura/versão/zipalign dos dois APKs e anexa quatro assets (`apk`/`sha256` de lite e full) em vez de procurar um APK único inexistente.
-- Textos visíveis da home/menu em pt-BR foram corrigidos para ações mais claras e brasileiras (“Perto de mim”, “Quando sair?”, “Organizar arquivos” e mensagem de conversas sem construção europeia).
+- Textos visíveis da home/menu em pt-BR foram corrigidos para ações e exemplos mais claros e brasileiros (“Perto de mim”, “Quando sair?”, “Organizar arquivos”, prompts das sugestões e mensagem de conversas sem construção europeia).
 
 ## [6.0.0-alpha12] - 2026-12-09
 
