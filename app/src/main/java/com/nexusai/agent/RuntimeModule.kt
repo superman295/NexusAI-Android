@@ -1,0 +1,96 @@
+package com.nexusai.agent
+
+import com.nexusai.model.ToolSpec
+import com.nexusai.risk.RiskCategory
+import com.nexusai.runtime.RuntimeExecutionRequest
+import com.nexusai.runtime.UniversalRuntimeCenter
+import com.nexusai.termux.TermuxRiskClassifier
+import kotlinx.serialization.json.JsonObject
+
+/** Agent-facing universal runtime tools. They execute only through real registered environments and report unsupported capabilities explicitly. */
+internal class RuntimeModule(
+    private val center: UniversalRuntimeCenter,
+    private val gate: UserGate,
+) : ToolModule {
+    override val specs: List<ToolSpec> = listOf(
+        ToolSpec(
+            "runtime_list",
+            "List real execution environments (Android sandbox, Termux, configured SSH servers) with verified/available capabilities and limitations. Use before choosing where to run shell/build work.",
+            schema(),
+        ),
+        ToolSpec(
+            "runtime_exec",
+            "Execute a shell command in the best real runtime or an explicitly selected runtime. Heavy/long work prefers configured SSH; local work prefers Termux. Never reports success without the command result.",
+            schema(required = listOf("command"), props = mapOf(
+                "command" to prop("string", "Shell command to execute."),
+                "working_dir" to prop("string", "Optional working directory."),
+                "timeout_ms" to prop("integer", "Timeout in milliseconds, capped by the bridge."),
+                "runtime_id" to prop("string", "Optional exact runtime id or SSH server id."),
+                "prefer_remote" to prop("boolean", "Prefer SSH when configured."),
+                "long_running" to prop("boolean", "Task should prefer phone-independent execution."),
+                "heavy" to prop("boolean", "Heavy compile/render/test load; prefer a server."),
+            )),
+        ),
+        ToolSpec(
+            "runtime_transfer",
+            "Transfer a file through a real runtime: local copy through Termux or SCP through a configured SSH server. Does not simulate cloud storage.",
+            schema(required = listOf("local_path", "remote_path", "upload", "runtime_id"), props = mapOf(
+                "local_path" to prop("string", "Local path."),
+                "remote_path" to prop("string", "Remote/target path."),
+                "upload" to prop("boolean", "true uploads local to remote; false downloads."),
+                "runtime_id" to prop("string", "Runtime id from runtime_list."),
+                "timeout_ms" to prop("integer", "Timeout in milliseconds."),
+            )),
+        ),
+    )
+
+    override suspend fun run(name: String, args: JsonObject, context: ToolContext): ToolResult = try {
+        when (name) {
+            "runtime_list" -> ok(center.renderCapabilities(center.list()))
+            "runtime_exec" -> exec(args)
+            "runtime_transfer" -> transfer(args)
+            else -> fail("unknown tool $name")
+        }
+    } catch (e: IllegalArgumentException) {
+        fail("invalid arguments: ${e.message}")
+    } catch (e: Exception) {
+        fail(e.message ?: "runtime error")
+    }
+
+    private suspend fun exec(args: JsonObject): ToolResult {
+        val command = args.requireStr("command")
+        val request = RuntimeExecutionRequest(
+            command = command,
+            workingDir = args.str("working_dir").orEmpty(),
+            timeoutMs = (args.int("timeout_ms") ?: 60000).toLong(),
+            runtimeId = args.str("runtime_id").orEmpty(),
+            preferRemote = args.bool("prefer_remote") == true,
+            longRunning = args.bool("long_running") == true,
+            heavy = args.bool("heavy") == true,
+        )
+        val selected = center.select(request) ?: return fail("No shell-capable runtime is available. Android itself is not a shell; configure Termux or a trusted SSH server.")
+        val commandRisk = TermuxRiskClassifier.classify(command)
+        val category = if (commandRisk == com.nexusai.termux.CommandRiskLevel.DESTRUCTIVE) RiskCategory.DELETE else RiskCategory.CHANGE
+        val confirmText = "Run command on ${selected.second.label} (${selected.second.id})?\n$command"
+        if (!gate.confirm(category, confirmText)) return declined()
+        val result = selected.first.execute(request)
+        return ok(result.render())
+    }
+
+    private suspend fun transfer(args: JsonObject): ToolResult {
+        val runtimeId = args.requireStr("runtime_id")
+        val selected = center.select(RuntimeExecutionRequest("true", runtimeId = runtimeId))
+            ?: return fail("Runtime not found or not shell-capable: $runtimeId")
+        if (!selected.second.canTransferFiles) return fail("Runtime $runtimeId does not support file transfer.")
+        val local = args.requireStr("local_path")
+        val remote = args.requireStr("remote_path")
+        val upload = args.bool("upload") ?: return fail("upload must be true or false")
+        if (!gate.confirm(RiskCategory.CHANGE, "${if (upload) "Upload" else "Download"} file through ${selected.second.label}?\n$local -> $remote")) return declined()
+        val result = selected.first.transfer(local, remote, upload, (args.int("timeout_ms") ?: 60000).toLong())
+        return ok(result.render())
+    }
+
+    private fun ok(output: String) = ToolResult(output, null, null, null)
+    private fun fail(reason: String) = ToolResult("ERROR: $reason", null, null, null)
+    private fun declined() = ToolResult("DECLINED by user", null, null, null)
+}

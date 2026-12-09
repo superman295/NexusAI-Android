@@ -162,6 +162,10 @@ object AppGraph {
     lateinit var doctor: com.nexusai.doctor.NexusDoctor
         private set
 
+    /** Runtime abstraction over real execution environments; no fake computers. */
+    lateinit var runtimeCenter: com.nexusai.runtime.UniversalRuntimeCenter
+        private set
+
     /** NEXUS 5.0 Self-Evolution Engine (dynamic extensions + rollback + guarded native GitHub updates). */
     lateinit var selfEvolution: com.nexusai.evolution.SelfEvolutionEngine
         private set
@@ -360,6 +364,14 @@ object AppGraph {
             connectors = connectors,
             selfAwareness = selfAwareness,
             http = http,
+        )
+        runtimeCenter = com.nexusai.runtime.UniversalRuntimeCenter(
+            runtimeProvider = {
+                listOf(
+                    com.nexusai.runtime.AndroidLocalRuntime(),
+                    com.nexusai.runtime.TermuxRuntime(termuxBridge),
+                ) + remoteServers.load().map { com.nexusai.runtime.SshRuntime(it, termuxBridge) }
+            },
         )
         val termuxSharedRoot = (app.getExternalFilesDir("nexus_workspace") ?: advDir).apply { mkdirs() }
         val termuxCmdRunner: suspend (String, File) -> Pair<Int, String> = { cmd, wd ->

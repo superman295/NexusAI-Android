@@ -821,6 +821,7 @@ class AgentRunner(
                             com.nexusai.agent.SubagentModule(AppGraph.subagents, model, deps.confirming, subagentTooling),
                             com.nexusai.agent.ReasoningControlModule(settings, deps.confirming, AppGraph.audit),
                             com.nexusai.agent.ModelGatewayModule(settings, http, deps.confirming, AppGraph.audit),
+                            com.nexusai.agent.RuntimeModule(AppGraph.runtimeCenter, deps.confirming),
                             com.nexusai.agent.SelfEvolutionModule(AppGraph.selfEvolution, deps.confirming),
                             com.nexusai.agent.AutonomyControlModule(AppGraph.autonomy, deps.confirming),
                             com.nexusai.agent.SmartSetupAndStudioModule(AppGraph.smartSetup, AppGraph.socialConnectors, AppGraph.creativeStudio, deps.gate),
