@@ -131,6 +131,21 @@ class CodingSessionEngine(
         return VerificationFeedback(passed = false, shouldAbortLoop = abort, message = msg, state = next)
     }
 
+    /** A source patch invalidates earlier build/test evidence; the next completion must verify the new tree. */
+    fun invalidateVerification(projectId: String, reason: String) {
+        ensureLoaded()
+        val cur = sessions[projectId] ?: return
+        sessions[projectId] = cur.copy(
+            lastBuildPassed = false,
+            lastTestPassed = false,
+            consecutiveFailures = 0,
+            lastErrorSignature = "",
+            repeatedErrorCount = 0,
+            updatedAtMs = now(),
+        )
+        persist()
+    }
+
     /**
      * Prevents false success declarations when build/test verification was required but not passed.
      */

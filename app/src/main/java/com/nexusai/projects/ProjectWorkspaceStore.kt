@@ -201,8 +201,8 @@ class ProjectWorkspaceStore(
                 testCommand = "ctest --test-dir build --output-on-failure",
             )
             ProjectType.MINECRAFT_BEDROCK -> ProjectBuildConfig(
-                buildCommand = "validate_bedrock",
-                testCommand = "validate_bedrock",
+                buildCommand = """python3 -c 'import json,glob,sys; fs=glob.glob("**/manifest.json",recursive=True); print("manifests",len(fs)); sys.exit("missing manifest.json") if not fs else None; data=[json.load(open(f,encoding="utf-8")) for f in fs]; bad=[f for f,d in zip(fs,data) if not d.get("header",{}).get("uuid") or not d.get("modules")]; print("invalid",bad); sys.exit(1 if bad else 0)'""",
+                testCommand = """python3 -c 'import json,glob,sys; fs=glob.glob("**/manifest.json",recursive=True); print("manifests",len(fs)); sys.exit("missing manifest.json") if not fs else None; data=[json.load(open(f,encoding="utf-8")) for f in fs]; bad=[f for f,d in zip(fs,data) if not d.get("header",{}).get("uuid") or not d.get("modules")]; print("invalid",bad); sys.exit(1 if bad else 0)'""",
             )
             else -> ProjectBuildConfig()
         }

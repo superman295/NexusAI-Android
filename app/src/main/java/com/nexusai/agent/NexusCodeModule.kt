@@ -6,9 +6,13 @@ import com.nexusai.model.ToolSpec
 import com.nexusai.projects.CodingSessionEngine
 import com.nexusai.projects.ProjectRecord
 import com.nexusai.projects.ProjectWorkspaceStore
+import com.nexusai.projects.SemanticFileLockStore
 import com.nexusai.remote.RemoteServerStore
 import com.nexusai.risk.RiskCategory
+import com.nexusai.security.SecretRedactor
+import com.nexusai.termux.CommandRiskLevel
 import com.nexusai.termux.TermuxCommandResult
+import com.nexusai.termux.TermuxRiskClassifier
 import kotlinx.serialization.json.JsonObject
 import java.io.File
 
@@ -24,6 +28,8 @@ internal class NexusCodeModule(
     private val engine: CodingSessionEngine,
     private val gate: UserGate,
     private val commandRunner: suspend (command: String, workingDir: File, timeoutMs: Long) -> TermuxCommandResult,
+    private val semanticFileLocks: SemanticFileLockStore? = null,
+    private val isFeatureGroupDisabled: (String) -> Boolean = { false },
 ) : ToolModule {
     override val specs: List<ToolSpec> = listOf(
         ToolSpec(
@@ -89,9 +95,9 @@ internal class NexusCodeModule(
             "nexus_code_open" -> openProject(args.requireStr("project_id"), args.bool("refresh_index") != false)
             "nexus_code_status" -> status(args.requireStr("project_id"))
             "nexus_code_diff" -> diff(args)
-            "nexus_code_patch" -> patch(args)
-            "nexus_code_verify" -> verify(args, shell = false)
-            "nexus_code_shell" -> verify(args, shell = true)
+            "nexus_code_patch" -> patch(args, context.ownerToken)
+            "nexus_code_verify" -> verify(args, shell = false, ownerToken = context.ownerToken)
+            "nexus_code_shell" -> verify(args, shell = true, ownerToken = context.ownerToken)
             "nexus_code_finish" -> finish(args.requireStr("project_id"))
             else -> fail("unknown tool $name")
         }
@@ -149,7 +155,7 @@ internal class NexusCodeModule(
         else fail(res.stderr.ifBlank { res.stdout })
     }
 
-    private suspend fun patch(args: JsonObject): ToolResult {
+    private suspend fun patch(args: JsonObject, ownerToken: String): ToolResult {
         val p = project(args.requireStr("project_id"))
         val inputPath = args.requireStr("path")
         val patchText = args.requireStr("patch")
@@ -161,13 +167,29 @@ internal class NexusCodeModule(
         val resolvedPath = resolvedFile.path
         val preview = if (patchText.length <= 1800) patchText else patchText.take(1800) + "\n… patch truncated in confirmation only"
         if (!gate.confirm(RiskCategory.CHANGE, "Apply patch in project ${p.name}?\nfile: $resolvedPath\npatch preview:\n$preview")) return declined()
-        val result = files.applyPatch(resolvedPath, patchText, args.bool("backup") ?: true)
-        store.recordModification(p.id, inputPath, "patch", result)
+        val lockStore = semanticFileLocks
+        var automaticLockId: String? = null
+        if (lockStore != null) {
+            val conflict = lockStore.conflicts(ownerToken, listOf(resolvedPath)).firstOrNull()
+            if (conflict != null) return fail("semantic file lock conflict: ${conflict.id} owner=${conflict.ownerToken} path=${conflict.path}")
+            if (lockStore.coveringLock(ownerToken, resolvedPath) == null) {
+                val acquired = lockStore.acquire(ownerToken, resolvedPath, "automatic NEXUS Code patch guard", 5 * 60_000L)
+                val lock = acquired.first ?: return fail("semantic file lock conflict: ${acquired.second}")
+                automaticLockId = lock.id
+            }
+        }
+        val result = try {
+            files.applyPatch(resolvedPath, patchText, args.bool("backup") ?: true)
+        } finally {
+            automaticLockId?.let { runCatching { lockStore?.release(ownerToken, it) } }
+        }
+        store.recordModification(p.id, inputPath, "patch", SecretRedactor.redact(result))
         store.appendLog(p.id, "patch applied to $inputPath")
-        return ok(result + "\nPatch recorded. Run nexus_code_verify before declaring completion.")
+        engine.invalidateVerification(p.id, "source patch applied")
+        return ok(result + "\nPatch recorded; prior build/test evidence was invalidated. Run nexus_code_verify before declaring completion.")
     }
 
-    private suspend fun verify(args: JsonObject, shell: Boolean): ToolResult {
+    private suspend fun verify(args: JsonObject, shell: Boolean, ownerToken: String): ToolResult {
         val p = project(args.requireStr("project_id"))
         val root = File(p.localDir)
         if (!root.isDirectory) return fail("project directory is missing: ${p.localDir}")
@@ -181,12 +203,14 @@ internal class NexusCodeModule(
             else -> return fail("kind must be build, test or custom")
         }.trim()
         if (command.isBlank()) return fail("no ${if (shell) "shell" else kind} command configured for project ${p.id}")
+        if (isFeatureGroupDisabled("termux")) return fail("Termux execution is disabled in the chat feature panel; enable Termux and SSH before running project commands.")
         val timeout = (args.int("timeout_ms") ?: 600_000).toLong().coerceIn(1_000, 600_000)
         val label = if (shell) "Run project shell command" else "Run $kind verification"
-        if (!gate.confirm(RiskCategory.CHANGE, "$label in ${p.name}?\nworking directory: ${p.localDir}\ncommand: $command")) return declined()
-        val res = commandRunner(command, root, timeout)
-        val output = (res.stdout + if (res.stderr.isNotBlank()) "\nstderr:\n${res.stderr}" else "").take(12_000)
-        store.appendLog(p.id, "${if (shell) "shell" else kind} exit=${res.exitCode}: $command")
+        val category = if (TermuxRiskClassifier.classify(command) == CommandRiskLevel.DESTRUCTIVE) RiskCategory.DELETE else RiskCategory.CHANGE
+        if (!gate.confirm(category, "$label in ${p.name}?\nworking directory: ${p.localDir}\ncommand: $command")) return declined()
+        val res = commandRunner(projectShellCommand(command, root), root, timeout)
+        val output = SecretRedactor.redact((res.stdout + if (res.stderr.isNotBlank()) "\nstderr:\n${res.stderr}" else "").take(12_000))
+        store.appendLog(p.id, "${if (shell) "shell" else kind} exit=${res.exitCode}: ${SecretRedactor.redact(command)}")
         if (!shell && kind in setOf("build", "test")) {
             val fb = engine.recordVerification(p.id, kind, res.exitCode, output)
             return ToolResult(
@@ -210,14 +234,23 @@ internal class NexusCodeModule(
     private suspend fun runReadOnlyGit(p: ProjectRecord, path: String, maxChars: Int): TermuxCommandResult {
         val root = File(p.localDir)
         if (!root.isDirectory) return TermuxCommandResult("git", "git", p.localDir, -1, "", "project directory is missing", transport = "local-check")
+        if (isFeatureGroupDisabled("termux")) {
+            return TermuxCommandResult("git", "git", p.localDir, -1, "", "Termux execution is disabled in the chat feature panel; enable Termux and SSH before reading project diffs through the coding terminal.", transport = "feature-disabled")
+        }
         val pathSpec = if (path.isBlank()) "" else " -- " + RemoteServerStore.shellQuote(path)
+        val halfMax = (maxChars / 2).coerceAtLeast(500)
         val command = "if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then " +
             "printf '%s\n' '## git status'; git status --short; " +
-            "printf '%s\n' '## diff stat'; git diff --stat$pathSpec; " +
-            "printf '%s\n' '## diff'; git diff$pathSpec | head -c $maxChars; " +
+            "printf '%s\n' '## unstaged diff stat'; git diff --stat$pathSpec; " +
+            "printf '%s\n' '## unstaged diff'; git diff$pathSpec | head -c $halfMax; " +
+            "printf '\n%s\n' '## staged diff stat'; git diff --cached --stat$pathSpec; " +
+            "printf '%s\n' '## staged diff'; git diff --cached$pathSpec | head -c $halfMax; " +
             "else printf '%s\n' 'not a git repository'; fi"
-        return commandRunner(command, root, 30_000)
+        return commandRunner(projectShellCommand(command, root), root, 30_000)
     }
+
+    private fun projectShellCommand(command: String, root: File): String =
+        "cd ${RemoteServerStore.shellQuote(root.absolutePath)} && sh -c ${RemoteServerStore.shellQuote(command)}"
 
     private fun ok(text: String) = ToolResult(text, null, null, null)
     private fun fail(text: String) = ToolResult("ERROR: $text", null, null, null)

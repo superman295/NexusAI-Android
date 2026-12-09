@@ -4,6 +4,8 @@ import com.nexusai.codeindex.CodeIndexStore
 import com.nexusai.files.AdvancedFileTools
 import com.nexusai.projects.CodingSessionEngine
 import com.nexusai.projects.ProjectWorkspaceStore
+import com.nexusai.projects.SemanticFileLockStore
+import com.nexusai.risk.RiskCategory
 import com.nexusai.termux.TermuxCommandResult
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject
@@ -29,6 +31,8 @@ class NexusCodeModuleTest {
         val projectId: String,
         val commands: MutableList<String>,
         val gate: FakeUserGate,
+        val locks: SemanticFileLockStore,
+        val projectDir: File,
     )
 
     private fun harness(): Harness {
@@ -41,16 +45,17 @@ class NexusCodeModuleTest {
         val engine = CodingSessionEngine(store, files, stateFile = File(root, "coding.json"))
         val commands = mutableListOf<String>()
         val gate = FakeUserGate()
-        val module = NexusCodeModule(store, files, CodeIndexStore(File(root, "code_index")), engine, gate) { cmd, wd, timeout ->
+        val locks = SemanticFileLockStore(File(root, "locks.json"))
+        val module = NexusCodeModule(store, files, CodeIndexStore(File(root, "code_index")), engine, gate, { cmd, wd, timeout ->
             commands += "$wd::$cmd"
             val out = when {
                 cmd.contains("git rev-parse") -> "not a git repository\n"
                 else -> "tests passed\n"
             }
             TermuxCommandResult("fake", cmd, wd.absolutePath, 0, out, "", transport = "fake")
-        }
+        }, locks)
         val project = kotlinx.coroutines.runBlocking { store.createOrImport("demo", projectDir.absolutePath) }
-        return Harness(module, engine, project.id, commands, gate)
+        return Harness(module, engine, project.id, commands, gate, locks, projectDir)
     }
 
     @Test
@@ -87,6 +92,38 @@ class NexusCodeModuleTest {
     }
 
     @Test
+    fun patchInvalidatesEarlierVerificationAndDestructiveShellUsesDeleteConfirmation() = runTest {
+        val h = harness()
+        h.engine.startPlan(h.projectId, "update output", listOf("patch file"))
+        val firstVerify = h.module.run("nexus_code_verify", buildJsonObject {
+            put("project_id", h.projectId)
+            put("kind", "test")
+        }, context)
+        assertTrue(firstVerify.output.contains("verified exit=0"))
+
+        val patch = "@@ -1,1 +1,1 @@\n-print('old')\n+print('new')"
+        val patched = h.module.run("nexus_code_patch", buildJsonObject {
+            put("project_id", h.projectId)
+            put("path", "hello.py")
+            put("patch", patch)
+        }, context)
+        assertFalse(patched.output.startsWith("ERROR"))
+        h.engine.updateStep(h.projectId, "step_1", "completed", "patched")
+        val prematureFinish = h.module.run("nexus_code_finish", buildJsonObject { put("project_id", h.projectId) }, context)
+        assertTrue(prematureFinish.output.startsWith("ERROR"))
+        assertTrue(prematureFinish.output.contains("verification"))
+
+        val destructive = h.module.run("nexus_code_shell", buildJsonObject {
+            put("project_id", h.projectId)
+            put("command", "rm -rf build-output")
+        }, context)
+        assertTrue(destructive.output.contains("exit=0"))
+        assertTrue(h.gate.confirms.any { it.first == RiskCategory.DELETE })
+        assertTrue(h.commands.last().contains("cd '"))
+        assertTrue(h.commands.last().contains("sh -c"))
+    }
+
+    @Test
     fun projectShellDoesNotRequireVerificationKindAndPathEscapeIsRejected() = runTest {
         val h = harness()
         val shell = h.module.run("nexus_code_shell", buildJsonObject {
@@ -102,5 +139,20 @@ class NexusCodeModuleTest {
         }, context)
         assertTrue(escaped.output.startsWith("ERROR"))
         assertTrue(escaped.output.contains("inside the managed project"))
+    }
+
+    @Test
+    fun patchHonorsAnotherOwnersSemanticFileLock() = runTest {
+        val h = harness()
+        val target = File(h.projectDir, "hello.py").absolutePath
+        val (foreign, _) = h.locks.acquire("owner-b", target, "other conversation", 60_000)
+        assertTrue(foreign != null)
+        val patched = h.module.run("nexus_code_patch", buildJsonObject {
+            put("project_id", h.projectId)
+            put("path", "hello.py")
+            put("patch", "@@ -1,1 +1,1 @@\n-print('old')\n+print('new')")
+        }, context)
+        assertTrue(patched.output.startsWith("ERROR"))
+        assertTrue(patched.output.contains("semantic file lock conflict"))
     }
 }
