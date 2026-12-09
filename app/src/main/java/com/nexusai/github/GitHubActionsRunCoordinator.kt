@@ -59,7 +59,7 @@ class GitHubActionsRunCoordinator(
         val deadline = nowMs() + waitMs
         while (true) {
             val candidates = client.listWorkflowRunsForWorkflow(owner, repo, workflowFile, ref, perPage = 10)
-                .filter { it.createdAtEpochSeconds() >= startedEpochSeconds - 2 }
+                .filter { it.event == "workflow_dispatch" && it.createdAtEpochSeconds() >= startedEpochSeconds - 2 }
                 .sortedByDescending { it.createdAtEpochSeconds() }
             val newest = candidates.firstOrNull()
             if (newest != null) return waitForRun(owner, repo, newest.id, deadlineMs = deadline)

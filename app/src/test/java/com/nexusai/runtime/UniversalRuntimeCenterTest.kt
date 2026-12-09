@@ -55,7 +55,7 @@ class UniversalRuntimeCenterTest {
                 (request.path == "/repos/o/r/actions/workflows" || request.path?.startsWith("/repos/o/r/actions/workflows?") == true) && request.method == "GET" ->
                     MockResponse().setBody("""{"workflows":[{"id":1,"name":"CI","path":".github/workflows/ci.yml","state":"active","html_url":"https://example.test/ci"}]}""")
                 request.path == "/repos/o/r/actions/workflows/ci.yml/runs?per_page=10&branch=master" && request.method == "GET" ->
-                    MockResponse().setBody("""{"workflow_runs":[{"id":42,"name":"CI","status":"queued","conclusion":null,"head_branch":"master","html_url":"https://example.test/run/42","created_at":"${Instant.now()}"}]}""")
+                    MockResponse().setBody("""{"workflow_runs":[{"id":42,"name":"CI","status":"queued","conclusion":null,"head_branch":"master","html_url":"https://example.test/run/42","created_at":"${Instant.now()}","event":"workflow_dispatch"}]}""")
                 request.path == "/repos/o/r/actions/runs/42" && request.method == "GET" ->
                     MockResponse().setBody("""{"id":42,"name":"CI","status":"completed","conclusion":"success","head_branch":"master","html_url":"https://example.test/run/42","created_at":"${Instant.now()}"}""")
                 request.path == "/repos/o/r/actions/runs/42/jobs" && request.method == "GET" ->

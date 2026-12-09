@@ -152,7 +152,7 @@ class GitHubModuleTest {
                     request.path == "/repos/o/r/actions/workflows/ci.yml/dispatches" && request.method == "POST" ->
                         MockResponse().setResponseCode(204)
                     request.path == "/repos/o/r/actions/workflows/ci.yml/runs?per_page=10&branch=master" && request.method == "GET" ->
-                        MockResponse().setBody("""{"workflow_runs":[{"id":42,"name":"CI","status":"queued","conclusion":null,"head_branch":"master","html_url":"https://example.test/run/42","created_at":"$created"}]}""")
+                        MockResponse().setBody("""{"workflow_runs":[{"id":41,"name":"CI","status":"queued","conclusion":null,"head_branch":"master","html_url":"https://example.test/run/41","created_at":"$created","event":"push"},{"id":42,"name":"CI","status":"queued","conclusion":null,"head_branch":"master","html_url":"https://example.test/run/42","created_at":"$created","event":"workflow_dispatch"}]}""")
                     request.path == "/repos/o/r/actions/runs/42" && request.method == "GET" ->
                         MockResponse().setBody("""{"id":42,"name":"CI","status":"completed","conclusion":"success","head_branch":"master","html_url":"https://example.test/run/42","created_at":"$created"}""")
                     request.path == "/repos/o/r/actions/runs/42/jobs" && request.method == "GET" ->

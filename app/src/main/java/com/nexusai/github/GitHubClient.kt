@@ -58,6 +58,7 @@ data class GitHubWorkflowRun(
     val branch: String,
     val htmlUrl: String,
     val createdAt: String = "",
+    val event: String = "",
 )
 
 @Serializable
@@ -572,6 +573,7 @@ class GitHubClient(
         branch = o["head_branch"]?.jsonPrimitive?.contentOrNull.orEmpty(),
         htmlUrl = o["html_url"]?.jsonPrimitive?.contentOrNull.orEmpty(),
         createdAt = o["created_at"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+        event = o["event"]?.jsonPrimitive?.contentOrNull.orEmpty(),
     )
 
     suspend fun listWorkflowRuns(owner: String, repo: String, perPage: Int = 10): List<GitHubWorkflowRun> {
