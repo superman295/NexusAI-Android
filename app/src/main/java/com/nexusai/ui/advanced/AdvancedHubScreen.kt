@@ -389,7 +389,7 @@ private fun LanguageQuickCard() {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(hubTr("Interface language", "Idioma da interface"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            Text(hubTr("Choose the language here; Portuguese is applied immediately across the translated interface.", "Escolha o idioma aqui; o português é aplicado imediatamente nas partes traduzidas da interface."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(hubTr("Choose the language here; Portuguese is applied immediately across the interface. External commands, providers and technical errors keep their original format.", "Escolha o idioma aqui; o português é aplicado imediatamente à interface. Comandos, provedores e erros técnicos externos continuam no formato original."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("auto" to hubTr("Automatic", "Automático"), "pt" to "Português", "en" to "English").forEach { (value, label) ->
                     FilterChip(selected = appLanguage == value, onClick = { scope.launch { AppGraph.settings.setAppLanguage(value) } }, label = { Text(label) })
