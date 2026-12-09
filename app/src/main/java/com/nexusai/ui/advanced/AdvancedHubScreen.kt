@@ -233,7 +233,7 @@ fun AdvancedHubScreen(
         Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 760.dp).fillMaxSize()) {
                 if (selected == null) {
-                    HubDirectory(query, { query = it }, ::openTab)
+                    HubDirectory(query, { query = it }, ::openTab, onOpenSettings)
                 } else {
                     val section = HubSection.entries.first { selected in it.tabs }
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -279,7 +279,7 @@ fun AdvancedHubScreen(
 }
 
 @Composable
-private fun HubDirectory(query: String, onQuery: (String) -> Unit, onOpen: (HubTab) -> Unit) {
+private fun HubDirectory(query: String, onQuery: (String) -> Unit, onOpen: (HubTab) -> Unit, onOpenSettings: () -> Unit) {
     val words = query.searchText().split(Regex("""\s+""")).filter { it.isNotEmpty() }
     val sections = HubSection.entries.mapNotNull { group ->
         val matches = group.tabs.filter { tab ->
@@ -313,6 +313,11 @@ private fun HubDirectory(query: String, onQuery: (String) -> Unit, onOpen: (HubT
                     hubTr("Coordinate a team of agents", "Coordenar uma equipe de agentes"),
                     hubTr("Delegate planner, executor and auditor roles while the main NEXUS agent stays responsible.", "Delegue papéis de planejador, executor e auditor enquanto o agente principal do NEXUS continua responsável."),
                 ) { onOpen(HubTab.AGENTS) }
+                QuickActionCard(
+                    hubTr("Open full settings", "Abrir configurações completas"),
+                    hubTr("Adjust language, model, privacy, confirmations, memory retention, notifications and Android permissions.", "Ajuste idioma, modelo, privacidade, confirmações, retenção de memória, notificações e permissões Android."),
+                    onOpenSettings,
+                )
                 QuickActionCard(
                     hubTr("Create an automation", "Criar uma automação"),
                     hubTr("Build durable workflows with schedules, events, checkpoints and recovery.", "Monte workflows duráveis com agendas, eventos, checkpoints e recuperação."),
