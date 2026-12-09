@@ -41,6 +41,10 @@ class RemoteSshSupportTest {
         assertTrue(RemoteSshSupport.WORKER_SCRIPT.contains("OUTPUT_LIMIT_BYTES"))
         assertTrue(RemoteSshSupport.WORKER_SCRIPT.contains("cap_output_file"))
         assertTrue(RemoteSshSupport.WORKER_SCRIPT.contains("worker.version"))
+        assertTrue(RemoteSshSupport.WORKER_SCRIPT.contains("WORKER_PROTOCOL_VERSION = 3"))
+        assertTrue(RemoteSshSupport.WORKER_SCRIPT.contains("recover_interrupted_jobs"))
+        assertTrue(RemoteSshSupport.WORKER_SCRIPT.contains("pid_matches_job"))
+        assertTrue(RemoteSshSupport.WORKER_SCRIPT.contains("write_pid_file"))
         assertTrue(RemoteSshSupport.workerInstallCommand().contains("base64 -d"))
         assertFalse(RemoteSshSupport.workerStartCommand().contains("\\$"))
         assertTrue(RemoteSshSupport.workerStartCommand().contains("$(cat"))
@@ -51,6 +55,11 @@ class RemoteSshSupportTest {
         assertTrue(RemoteSshSupport.workerResultCommand("job_1").contains("results/job_1.json"))
         assertTrue(RemoteSshSupport.workerJobsCommand().contains("queued_begin"))
         assertTrue(RemoteSshSupport.workerJobsCommand().contains("running_begin"))
+        assertTrue(RemoteSshSupport.workerJobsCommand().contains("orphaned_begin"))
+        assertTrue(RemoteSshSupport.workerJobsCommand().contains("running_verified"))
+        assertTrue(RemoteSshSupport.workerOutputCommand("job_1").contains("stdout_tail_begin"))
+        assertTrue(RemoteSshSupport.workerOutputCommand("job_1").contains("tail -c 12000"))
+        assertTrue(RemoteSshSupport.workerOutputCommand("job_1", 50).contains("tail -c 1000"))
         assertTrue(RemoteSshSupport.workerCancelCommand("job_1").contains("cancel/job_1"))
         assertTrue(RemoteSshSupport.workerCancelCommand("job_1").contains("does not support cancellation"))
         assertTrue(RemoteSshSupport.workerCancelCommand("job_1").contains("running worker is an older process"))
@@ -100,6 +109,119 @@ class RemoteSshSupportTest {
             if (!worker.waitFor(2, TimeUnit.SECONDS)) worker.destroyForcibly()
         }
     }
+
+    @Test fun workerJobsAndOutputCommandsRunInLocalShell() {
+        val home = tmp.newFolder("worker-command-home")
+        val root = File(home, ".opua-worker")
+        val jobs = File(root, "jobs").apply { mkdirs() }
+        val results = File(root, "results").apply { mkdirs() }
+        File(root, "cancel").mkdirs()
+        File(jobs, "job_legacy.running").writeText("#!/bin/sh\necho legacy\n")
+        File(jobs, "job_dead.running").writeText("#!/bin/sh\necho dead\n")
+        File(jobs, "job_dead.pid").writeText("999999999 0\n")
+        File(jobs, "job_live.running").writeText("#!/bin/sh\nsleep 30\n")
+        val liveProcess = ProcessBuilder("/bin/sh", "-c", "sleep 30", "job_live.running").start()
+        val livePid = Process::class.java.getMethod("pid").invoke(liveProcess) as Long
+        File(jobs, "job_live.pid").writeText("$livePid 0\n")
+        File(jobs, "job_old.orphaned").writeText("#!/bin/sh\necho old\n")
+        File(results, "job_legacy.stdout").writeText("live-stdout-tail")
+        File(results, "job_legacy.stderr").writeText("live-stderr-tail")
+
+        val jobsOutput = try {
+            val jobsRun = ProcessBuilder("/bin/sh", "-c", RemoteSshSupport.workerJobsCommand()).apply {
+                environment()["HOME"] = home.absolutePath
+                redirectErrorStream(true)
+            }.start()
+            val output = jobsRun.inputStream.readBytes().toString(Charsets.UTF_8)
+            assertTrue("workerJobsCommand failed: $output", jobsRun.waitFor() == 0)
+            output
+        } finally {
+            liveProcess.destroy()
+            if (!liveProcess.waitFor(2, TimeUnit.SECONDS)) liveProcess.destroyForcibly()
+        }
+        assertTrue(jobsOutput.contains("job_legacy state=untracked_legacy"))
+        assertTrue(jobsOutput.contains("job_dead state=no_live_process"))
+        assertTrue(jobsOutput.contains("job_live state=running_verified"))
+        assertTrue(jobsOutput.contains("job_old"))
+
+        val outputRun = ProcessBuilder("/bin/sh", "-c", RemoteSshSupport.workerOutputCommand("job_legacy")).apply {
+            environment()["HOME"] = home.absolutePath
+            redirectErrorStream(true)
+        }.start()
+        val output = outputRun.inputStream.readBytes().toString(Charsets.UTF_8)
+        assertTrue("workerOutputCommand failed: $output", outputRun.waitFor() == 0)
+        assertTrue(output.contains("live-stdout-tail"))
+        assertTrue(output.contains("live-stderr-tail"))
+    }
+
+    @Test fun workerScriptRecoversAndCancelsTrackedJobsAfterRestart() {
+        assumeTrue(pythonAvailable())
+        val home = tmp.newFolder("worker-recovery-home")
+        val workerFile = File(home, "worker.py").apply { writeText(RemoteSshSupport.WORKER_SCRIPT) }
+        val root = File(home, ".opua-worker")
+        val jobs = File(root, "jobs").apply { mkdirs() }
+        val results = File(root, "results").apply { mkdirs() }
+        val cancel = File(root, "cancel").apply { mkdirs() }
+
+        File(jobs, "job_recover.sh").writeText("#!/bin/sh\nsleep 2\necho recovered\n")
+        var worker = startWorker(workerFile, home)
+        try {
+            assertTrue("job did not enter running state", waitForFile(File(jobs, "job_recover.running")))
+            assertTrue("job pid metadata was not written", waitForFile(File(jobs, "job_recover.pid")))
+            worker.destroy()
+            if (!worker.waitFor(2, TimeUnit.SECONDS)) worker.destroyForcibly()
+
+            worker = startWorker(workerFile, home)
+            val recoveredResult = File(results, "job_recover.json")
+            assertTrue("recovered job result was not written", waitForFile(recoveredResult, 10_000))
+            val recoveredJson = recoveredResult.readText()
+            assertTrue(recoveredJson.contains("\"status\": \"completed\""))
+            assertTrue(recoveredJson.contains("\"exit_code\": 0"))
+            assertTrue(recoveredJson.contains("\"recovered\": true"))
+            assertTrue(recoveredJson.contains("recovered\\n"))
+        } finally {
+            worker.destroy()
+            if (!worker.waitFor(2, TimeUnit.SECONDS)) worker.destroyForcibly()
+        }
+
+        File(jobs, "job_recancel.sh").writeText("#!/bin/sh\necho recancel\nsleep 30\n")
+        worker = startWorker(workerFile, home)
+        try {
+            assertTrue("second job did not enter running state", waitForFile(File(jobs, "job_recancel.running")))
+            assertTrue("second job pid metadata was not written", waitForFile(File(jobs, "job_recancel.pid")))
+            worker.destroy()
+            if (!worker.waitFor(2, TimeUnit.SECONDS)) worker.destroyForcibly()
+
+            worker = startWorker(workerFile, home)
+            File(cancel, "job_recancel").writeText("cancel requested\n")
+            val cancelledResult = File(results, "job_recancel.json")
+            assertTrue("recovered cancellation result was not written", waitForFile(cancelledResult, 10_000))
+            val cancelledJson = cancelledResult.readText()
+            assertTrue(cancelledJson.contains("\"status\": \"cancelled\""))
+            assertTrue(cancelledJson.contains("\"recovered\": true"))
+        } finally {
+            worker.destroy()
+            if (!worker.waitFor(2, TimeUnit.SECONDS)) worker.destroyForcibly()
+        }
+
+        File(jobs, "job_legacy.running").writeText("#!/bin/sh\necho legacy\n")
+        worker = startWorker(workerFile, home)
+        try {
+            val legacyResult = File(results, "job_legacy.json")
+            assertTrue("legacy interrupted result was not written", waitForFile(legacyResult))
+            assertTrue(legacyResult.readText().contains("no PID metadata"))
+            assertTrue(File(jobs, "job_legacy.orphaned").exists())
+        } finally {
+            worker.destroy()
+            if (!worker.waitFor(2, TimeUnit.SECONDS)) worker.destroyForcibly()
+        }
+    }
+
+    private fun startWorker(workerFile: File, home: File): Process = ProcessBuilder("python3", workerFile.absolutePath).apply {
+        environment()["HOME"] = home.absolutePath
+        redirectErrorStream(true)
+        redirectOutput(File(home, "worker.log"))
+    }.start()
 
     private fun pythonAvailable(): Boolean = try {
         ProcessBuilder("python3", "--version").start().waitFor() == 0
