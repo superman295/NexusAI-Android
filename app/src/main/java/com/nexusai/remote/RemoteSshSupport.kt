@@ -114,12 +114,12 @@ object RemoteSshSupport {
     fun workerSubmitCommand(jobId: String, script: String): String {
         require(JOB_ID.matches(jobId)) { "invalid job id" }
         require(script.isNotBlank()) { "worker script is required" }
-        return "mkdir -p $WORKER_DIR/jobs $WORKER_DIR/results && if [ -e $WORKER_DIR/jobs/$jobId.sh ] || [ -e $WORKER_DIR/jobs/$jobId.running ] || [ -e $WORKER_DIR/results/$jobId.json ]; then echo 'ERROR: worker job already exists:$jobId' >&2; exit 1; fi; printf %s ${base64(script)} | base64 -d > $WORKER_DIR/jobs/$jobId.tmp && chmod 700 $WORKER_DIR/jobs/$jobId.tmp && mv $WORKER_DIR/jobs/$jobId.tmp $WORKER_DIR/jobs/$jobId.sh && echo submitted:$jobId"
+        return "mkdir -p $WORKER_DIR/jobs $WORKER_DIR/results && if [ -e $WORKER_DIR/jobs/$jobId.sh ] || [ -e $WORKER_DIR/jobs/$jobId.running ] || [ -e $WORKER_DIR/jobs/$jobId.orphaned ] || [ -e $WORKER_DIR/results/$jobId.json ]; then echo 'ERROR: worker job already exists:$jobId' >&2; exit 1; fi; printf %s ${base64(script)} | base64 -d > $WORKER_DIR/jobs/$jobId.tmp && chmod 700 $WORKER_DIR/jobs/$jobId.tmp && mv $WORKER_DIR/jobs/$jobId.tmp $WORKER_DIR/jobs/$jobId.sh && echo submitted:$jobId"
     }
 
     fun workerResultCommand(jobId: String): String {
         require(JOB_ID.matches(jobId)) { "invalid job id" }
-        return "if [ -f $WORKER_DIR/results/$jobId.json ]; then cat $WORKER_DIR/results/$jobId.json; elif [ -f $WORKER_DIR/jobs/$jobId.sh ] || [ -f $WORKER_DIR/jobs/$jobId.running ]; then echo '{\"status\":\"queued_or_running\",\"job_id\":\"$jobId\"}'; else echo '{\"status\":\"missing\",\"job_id\":\"$jobId\"}'; fi"
+        return "if [ -f $WORKER_DIR/results/$jobId.json ]; then cat $WORKER_DIR/results/$jobId.json; elif [ -f $WORKER_DIR/jobs/$jobId.sh ] || [ -f $WORKER_DIR/jobs/$jobId.running ]; then echo '{\"status\":\"queued_or_running\",\"job_id\":\"$jobId\"}'; elif [ -f $WORKER_DIR/jobs/$jobId.orphaned ]; then echo '{\"status\":\"orphaned_unmanaged\",\"job_id\":\"$jobId\"}'; else echo '{\"status\":\"missing\",\"job_id\":\"$jobId\"}'; fi"
     }
 
     fun workerCancelCommand(jobId: String): String {
@@ -249,19 +249,36 @@ def signal_pid_group(pid, sig):
             return False
 
 
+def process_group_exists(pgid):
+    try:
+        os.killpg(pgid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+
+
+def process_or_group_active(proc):
+    proc.poll()
+    return process_group_exists(proc.pid)
+
+
 def terminate_process_group(proc):
     signal_group(proc, signal.SIGTERM)
     deadline = time.time() + 5
-    while proc.poll() is None and time.time() < deadline:
+    while process_or_group_active(proc) and time.time() < deadline:
         time.sleep(0.1)
     forced = False
-    if proc.poll() is None:
+    if process_or_group_active(proc):
         forced = True
         signal_group(proc, signal.SIGKILL)
         deadline = time.time() + 3
-        while proc.poll() is None and time.time() < deadline:
+        while process_or_group_active(proc) and time.time() < deadline:
             time.sleep(0.1)
-    return forced, proc.poll() is None
+    return forced, process_or_group_active(proc)
 
 
 def proc_cmdline(pid):
@@ -300,22 +317,27 @@ def tracked_process_active(pid, job_id):
             return False
 
 
+def tracked_or_group_active(pid, job_id):
+    if tracked_process_active(pid, job_id):
+        return True
+    return process_group_exists(pid)
+
+
 def terminate_tracked_group(pid, job_id):
     if not pid_matches_job(pid, job_id):
         return False, False
     signal_pid_group(pid, signal.SIGTERM)
     deadline = time.time() + 5
-    while tracked_process_active(pid, job_id) and time.time() < deadline:
+    while tracked_or_group_active(pid, job_id) and time.time() < deadline:
         time.sleep(0.1)
     forced = False
-    if tracked_process_active(pid, job_id):
+    if tracked_or_group_active(pid, job_id):
         forced = True
-        if pid_matches_job(pid, job_id):
-            signal_pid_group(pid, signal.SIGKILL)
+        signal_pid_group(pid, signal.SIGKILL)
         deadline = time.time() + 3
-        while tracked_process_active(pid, job_id) and time.time() < deadline:
+        while tracked_or_group_active(pid, job_id) and time.time() < deadline:
             time.sleep(0.1)
-    return forced, tracked_process_active(pid, job_id)
+    return forced, tracked_or_group_active(pid, job_id)
 
 
 def write_pid_file(path, pid, started):
