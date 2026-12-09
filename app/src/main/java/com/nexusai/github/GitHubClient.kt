@@ -130,6 +130,18 @@ class GitHubClient(
         }
     }
 
+    suspend fun getRepo(owner: String, repo: String): GitHubRepoInfo {
+        val (_, text) = request("GET", "/repos/$owner/$repo")
+        val o = json.parseToJsonElement(text).jsonObject
+        return GitHubRepoInfo(
+            fullName = o["full_name"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            description = o["description"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            defaultBranch = o["default_branch"]?.jsonPrimitive?.contentOrNull ?: "main",
+            isPrivate = o["private"]?.jsonPrimitive?.contentOrNull == "true",
+            htmlUrl = o["html_url"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+        )
+    }
+
     suspend fun listRepos(perPage: Int = 20): List<GitHubRepoInfo> {
         val (_, text) = request("GET", "/user/repos?sort=updated&per_page=${perPage.coerceIn(1, 100)}")
         return json.parseToJsonElement(text).jsonArray.map { el ->

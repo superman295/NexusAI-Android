@@ -44,7 +44,7 @@ internal class GitHubModule(
                     val owner = args.requireStr("owner")
                     val repo = args.requireStr("repo")
                     val branch = args.requireStr("branch")
-                    val from = args.str("from_branch") ?: "main"
+                    val from = args.str("from_branch") ?: defaultBranch(owner, repo)
                     val summary = "Create GitHub branch\nrepo: $owner/$repo\nbranch: $branch\nfrom: $from"
                     if (!gate.confirm(RiskCategory.CHANGE, summary)) declined() else ok(client.createBranch(owner, repo, branch, from))
                 }
@@ -56,11 +56,13 @@ internal class GitHubModule(
                     if (!gate.confirm(RiskCategory.DELETE, summary)) declined() else ok(client.deleteBranch(owner, repo, branch))
                 }
                 "github_list_files" -> {
+                    val owner = args.requireStr("owner")
+                    val repo = args.requireStr("repo")
                     val prefix = args.str("path_prefix").orEmpty().trim().trim('/')
                     val (files, truncated) = client.listFiles(
-                        owner = args.requireStr("owner"),
-                        repo = args.requireStr("repo"),
-                        ref = args.str("ref") ?: "main",
+                        owner = owner,
+                        repo = repo,
+                        ref = args.str("ref") ?: defaultBranch(owner, repo),
                         maxEntries = args.int("max_entries") ?: 500,
                         pathPrefix = prefix,
                     )
@@ -92,7 +94,7 @@ internal class GitHubModule(
                     val path = args.requireStr("path")
                     val content = args.requireStr("content")
                     val message = args.requireStr("message")
-                    val branch = args.str("branch") ?: "main"
+                    val branch = args.str("branch") ?: defaultBranch(owner, repo)
                     val summary = "Write GitHub file\nrepo: $owner/$repo\nbranch: $branch\npath: $path\ncommit: $message\ncontent preview:\n${preview(content)}"
                     if (!gate.confirm(RiskCategory.CHANGE, summary)) declined() else ok(
                         client.putFile(owner, repo, path, content, message, branch, args.str("sha")),
@@ -101,7 +103,7 @@ internal class GitHubModule(
                 "github_commit_files" -> {
                     val owner = args.requireStr("owner")
                     val repo = args.requireStr("repo")
-                    val branch = args.str("branch") ?: "main"
+                    val branch = args.str("branch") ?: defaultBranch(owner, repo)
                     val message = args.requireStr("message")
                     val files = args["files"]?.jsonArray?.map { el ->
                         val o = el.jsonObject
@@ -138,7 +140,7 @@ internal class GitHubModule(
                     val title = args.requireStr("title")
                     val body = args.str("body") ?: ""
                     val head = args.requireStr("head")
-                    val base = args.str("base") ?: "main"
+                    val base = args.str("base") ?: defaultBranch(owner, repo)
                     val summary = "Create GitHub pull request\nrepo: $owner/$repo\nhead: $head\nbase: $base\ntitle: $title\nbody preview:\n${preview(body, 1200)}"
                     if (!gate.confirm(RiskCategory.SEND, summary)) declined() else ok(
                         client.createPullRequest(owner, repo, title, body, head, base),
@@ -205,7 +207,7 @@ internal class GitHubModule(
                     val owner = args.requireStr("owner")
                     val repo = args.requireStr("repo")
                     val workflow = args.requireStr("workflow_file")
-                    val ref = args.str("ref") ?: "main"
+                    val ref = args.str("ref") ?: defaultBranch(owner, repo)
                     val inputsJson = args.str("inputs_json").orEmpty()
                     val inputs = if (inputsJson.isBlank()) {
                         null
@@ -250,6 +252,9 @@ internal class GitHubModule(
         }
     }
 
+    private suspend fun defaultBranch(owner: String, repo: String): String =
+        client.getRepo(owner, repo).defaultBranch.ifBlank { "main" }
+
     private fun ok(text: String) = ToolResult(text, null, null, null)
     private fun declined() = ToolResult("DECLINED by user", null, null, null)
     private fun fail(text: String) = ToolResult("ERROR: $text", null, null, null)
@@ -290,7 +295,7 @@ internal class GitHubModule(
                     "owner" to str("Repo owner."),
                     "repo" to str("Repo name."),
                     "branch" to str("New branch name."),
-                    "from_branch" to str("Base branch (default main)."),
+                    "from_branch" to str("Base branch (default: repository default branch)."),
                     required = listOf("owner", "repo", "branch"),
                 ),
             ),
@@ -310,7 +315,7 @@ internal class GitHubModule(
                 obj(
                     "owner" to str("Repo owner."),
                     "repo" to str("Repo name."),
-                    "ref" to str("Branch, tag or commit SHA (default main)."),
+                    "ref" to str("Branch, tag or commit SHA (default: repository default branch)."),
                     "max_entries" to intProp("Maximum file entries to return, default 500."),
                     "path_prefix" to str("Optional repository-relative directory/file prefix used to focus the returned list."),
                     required = listOf("owner", "repo"),
@@ -336,7 +341,7 @@ internal class GitHubModule(
                     "path" to str("File path in repo."),
                     "content" to str("Full file text content."),
                     "message" to str("Commit message."),
-                    "branch" to str("Target branch (default main)."),
+                    "branch" to str("Target branch (default: repository default branch)."),
                     "sha" to str("Optional existing file SHA."),
                     required = listOf("owner", "repo", "path", "content", "message"),
                 ),
@@ -347,7 +352,7 @@ internal class GitHubModule(
                 obj(
                     "owner" to str("Repo owner."),
                     "repo" to str("Repo name."),
-                    "branch" to str("Target branch (default main)."),
+                    "branch" to str("Target branch (default: repository default branch)."),
                     "message" to str("Commit message."),
                     "files" to buildJsonObject {
                         put("type", JsonPrimitive("array"))
@@ -393,7 +398,7 @@ internal class GitHubModule(
                     "title" to str("PR title."),
                     "body" to str("PR description."),
                     "head" to str("Source branch."),
-                    "base" to str("Target branch (default main)."),
+                    "base" to str("Target branch (default: repository default branch)."),
                     required = listOf("owner", "repo", "title", "head"),
                 ),
             ),
@@ -443,7 +448,7 @@ internal class GitHubModule(
                     "owner" to str("Repo owner."),
                     "repo" to str("Repo name."),
                     "workflow_file" to str("Workflow filename, e.g. ci.yml."),
-                    "ref" to str("Branch/tag to build (default main)."),
+                    "ref" to str("Branch/tag to build (default: repository default branch)."),
                     "inputs_json" to str("Optional JSON object of workflow_dispatch inputs, for example {\"platform\":\"android\"}."),
                     required = listOf("owner", "repo", "workflow_file"),
                 ),
