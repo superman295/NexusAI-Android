@@ -5,7 +5,9 @@
 - Implementados locks semânticos persistentes/automáticos contra escritas concorrentes, incluindo caminhos relativos e preservação de leases explícitas.
 - Reestruturada navegação da Central e ampliada tradução pt-BR; limitações honestas permanecem para mensagens técnicas dinâmicas.
 - Endurecidos achados de revisão: confirmação DELETE para shell destrutivo, bloqueio por grupos de recursos desativados, redaction de histórico e exportação única de conversas.
-- Estado: candidato alpha2 em validação final; credenciais reais de provedores/GitHub/Termux físico ainda exigem validação no aparelho.
+- Revisão independente final sem achados abertos; correções incluíram validação rigorosa Bedrock, diff Git combinado/truncamento explícito, proteção de loops preservada e liberação correta de caminhos `lock_`.
+- Validação local concluída: 1.516 testes/flavor, 0 falhas/erros; lint/build release aprovados; APKs assinados; atualização alpha1→alpha2 preservou `firstInstallTime`; hub reorganizado renderizado no emulador e seletor aplicou português imediatamente. Evidências: `docs/VALIDATION_NEXUS_6_0_ALPHA2.md`.
+- Estado: alpha2 validada neste ambiente; credenciais reais de provedores/GitHub/Termux físico ainda exigem validação no aparelho. Não é a versão final completa da plataforma 6.0.
 
 ## 2026-12-09 — NEXUS 6.0.0-alpha1 Universal Agent Platform foundation
 
