@@ -160,7 +160,8 @@ internal object DockerCommandSupport {
 
     fun copyToContainerCommand(target: DockerContainerPath, stagePath: String): String =
         managedVerification(target.name) +
-            "docker cp ${q(stagePath)} ${q(target.name + ":" + target.path)}; rc=${'$'}?; rm -rf -- ${q(stagePath)}; exit ${'$'}rc"
+            "docker cp ${q(stagePath)} ${q(target.name + ":" + target.path)}; rc=${'$'}?; rm -rf -- ${q(stagePath)}; clean=${'$'}?; " +
+            "if [ \"${'$'}clean\" -ne 0 ]; then echo 'WARNING: remote staging cleanup failed after docker cp' >&2; fi; exit ${'$'}rc"
 
     fun copyFromContainerCommand(target: DockerContainerPath, stagePath: String): String =
         managedVerification(target.name) +
