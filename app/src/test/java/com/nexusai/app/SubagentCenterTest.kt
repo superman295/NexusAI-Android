@@ -202,6 +202,56 @@ class SubagentCenterTest {
         assertTrue(done.error.contains("no verification turn remains"))
     }
 
+
+    @Test
+    fun teamBudgetKeepsTokensOfEvictedReports() = runTest {
+        var tick = 0L
+        var executorCalls = 0
+        var toolExecutions = 0
+        val client = object : ModelClient {
+            override suspend fun next(instructions: String, input: List<InputItem>, tools: List<ToolSpec>, onTextDelta: (String) -> Unit): ModelTurn {
+                val prompt = input.filterIsInstance<InputItem.UserText>().first().text
+                return when {
+                    prompt.contains("Role: planner") -> ModelTurn("planner done", emptyList(), Usage(4, 4))
+                    prompt.contains("Role: executor") -> {
+                        executorCalls++
+                        ModelTurn(null, listOf(InputItem.FunctionCall("c$executorCalls", "read_file", "{}")), Usage(2, 2))
+                    }
+                    else -> ModelTurn("extra done", emptyList(), Usage(1, 1))
+                }
+            }
+        }
+        val tooling = SubagentTooling(listOf(ToolSpec("read_file", "read", kotlinx.serialization.json.buildJsonObject {}))) { _, _ ->
+            toolExecutions++
+            "read"
+        }
+        val center = SubagentCenter(backgroundScope, now = { ++tick })
+        suspend fun waitTerminal(id: String) {
+            repeat(200) {
+                val status = center.get(id)?.status
+                if (status == SubagentStatus.DONE || status == SubagentStatus.FAILED || status == SubagentStatus.CANCELLED) return
+                delay(1)
+            }
+        }
+        val planner = center.start(client, "planner", "planejar", teamId = "team_evicted", teamTokenBudget = 10)
+        waitTerminal(planner.id)
+        assertEquals(SubagentStatus.DONE, center.get(planner.id)?.status)
+        repeat(20) { index ->
+            val extra = center.start(client, "extra$index", "extra task $index")
+            waitTerminal(extra.id)
+            assertEquals(SubagentStatus.DONE, center.get(extra.id)?.status)
+        }
+        assertTrue(center.get(planner.id) == null)
+        val executor = center.start(client, "executor", "executar", tooling, teamId = "team_evicted", teamTokenBudget = 10)
+        waitTerminal(executor.id)
+        val done = center.get(executor.id)!!
+        assertEquals(SubagentStatus.FAILED, done.status)
+        assertEquals(1, executorCalls)
+        assertEquals(0, toolExecutions)
+        assertTrue(done.error.contains("team token budget exceeded"))
+        assertTrue(center.teamTokensUsed("team_evicted") >= 12)
+    }
+
     @Test
     fun activeLimitRejectsTooManySubagents() = runTest {
         val blocking = object : ModelClient {

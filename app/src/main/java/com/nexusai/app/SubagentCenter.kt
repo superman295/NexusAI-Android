@@ -62,6 +62,8 @@ class SubagentCenter(
 ) {
     private val semaphore = Semaphore(maxParallel)
     private val jobs = ConcurrentHashMap<String, Job>()
+    private val jobTeams = ConcurrentHashMap<String, String>()
+    private val teamTokenUsage = java.util.Collections.synchronizedMap(java.util.LinkedHashMap<String, Int>(16, 0.75f, true))
     private val _records = MutableStateFlow<List<SubagentRecord>>(emptyList())
     val records: StateFlow<List<SubagentRecord>> = _records
 
@@ -106,7 +108,11 @@ class SubagentCenter(
             run(rec.id, model, tooling, dependencyReports)
         }
         jobs[rec.id] = job
-        if (job.isCompleted) jobs.remove(rec.id, job)
+        if (rec.teamId.isNotBlank()) jobTeams[rec.id] = rec.teamId
+        if (job.isCompleted) {
+            jobs.remove(rec.id, job)
+            jobTeams.remove(rec.id)
+        }
         return rec
     }
 
@@ -164,9 +170,7 @@ class SubagentCenter(
             var budgetExceeded = false
             for (turnIndex in 1..MAX_TURNS) {
                 if (current.teamTokenBudget > 0) {
-                    val teamTokensBeforeTurn = _records.value
-                        .filter { it.teamId == current.teamId && it.id != id }
-                        .sumOf { it.inputTokens + it.outputTokens } + inputTokens + outputTokens
+                    val teamTokensBeforeTurn = teamTokensUsed(current.teamId)
                     if (teamTokensBeforeTurn >= current.teamTokenBudget) {
                         budgetExceeded = true
                         toolError = "team token budget reached before another model turn: provider-reported tokens $teamTokensBeforeTurn/${current.teamTokenBudget}; remaining team work was stopped"
@@ -174,8 +178,11 @@ class SubagentCenter(
                     }
                 }
                 val turn = model.next(INSTRUCTIONS, input, tooling?.specs.orEmpty())
-                inputTokens += turn.usage?.inputTokens ?: 0
-                outputTokens += turn.usage?.outputTokens ?: 0
+                val turnInputTokens = turn.usage?.inputTokens ?: 0
+                val turnOutputTokens = turn.usage?.outputTokens ?: 0
+                inputTokens += turnInputTokens
+                outputTokens += turnOutputTokens
+                addTeamTokenUsage(current.teamId, turnInputTokens + turnOutputTokens)
                 update(id) { it.copy(inputTokens = inputTokens, outputTokens = outputTokens, updatedAtMs = now()) }
                 input += turn.reasoning
                 turn.text?.takeIf { it.isNotBlank() }?.let {
@@ -183,10 +190,7 @@ class SubagentCenter(
                     input += InputItem.AssistantText(it)
                 }
                 if (current.teamTokenBudget > 0) {
-                    val otherTeamTokens = _records.value
-                        .filter { it.teamId == current.teamId && it.id != id }
-                        .sumOf { it.inputTokens + it.outputTokens }
-                    val projectedTeamTokens = otherTeamTokens + inputTokens + outputTokens
+                    val projectedTeamTokens = teamTokensUsed(current.teamId)
                     if (projectedTeamTokens > current.teamTokenBudget) {
                         budgetExceeded = true
                         toolError = "team token budget exceeded: provider-reported tokens $projectedTeamTokens/${current.teamTokenBudget}; the paid partial response was preserved and no further tools or turns ran"
@@ -241,6 +245,23 @@ class SubagentCenter(
         } finally {
             if (acquired) semaphore.release()
             jobs.remove(id)
+            jobTeams.remove(id)
+        }
+    }
+
+    fun teamTokensUsed(teamId: String): Int = if (teamId.isBlank()) 0 else synchronized(teamTokenUsage) { teamTokenUsage[teamId] ?: 0 }
+
+    private fun addTeamTokenUsage(teamId: String, delta: Int) {
+        if (teamId.isBlank() || delta <= 0) return
+        synchronized(teamTokenUsage) {
+            val sum = (teamTokenUsage[teamId] ?: 0).toLong() + delta.toLong()
+            teamTokenUsage[teamId] = if (sum >= Int.MAX_VALUE) Int.MAX_VALUE else sum.toInt()
+            val activeTeams = jobTeams.values.toSet()
+            val iterator = teamTokenUsage.entries.iterator()
+            while (teamTokenUsage.size > MAX_TEAM_USAGE_ENTRIES && iterator.hasNext()) {
+                val entry = iterator.next()
+                if (entry.key !in activeTeams) iterator.remove()
+            }
         }
     }
 
@@ -248,7 +269,7 @@ class SubagentCenter(
         val finished = get(finishedId) ?: return
         if (finished.teamId.isBlank() || finished.teamTokenBudget <= 0) return
         val members = _records.value.filter { it.teamId == finished.teamId }
-        val used = members.sumOf { it.inputTokens + it.outputTokens }
+        val used = teamTokensUsed(finished.teamId)
         if (used < finished.teamTokenBudget) return
         members.filter { it.id != finishedId && (it.status == SubagentStatus.QUEUED || it.status == SubagentStatus.RUNNING) }.forEach {
             cancel(it.id, "team token budget reached: provider-reported tokens $used/${finished.teamTokenBudget}")
@@ -286,6 +307,7 @@ class SubagentCenter(
     companion object {
         const val MAX_ACTIVE_TOTAL = 3
         const val MAX_RECORDS = 20
+        private const val MAX_TEAM_USAGE_ENTRIES = 64
         const val MAX_TURNS = 6
         const val MAX_CALLS_PER_TURN = 3
         const val INSTRUCTIONS = """You are a bounded headless subagent inside NEXUS AI. You do not control the device, message the user, access secrets, run shell commands, or perform external side effects except through explicitly provided scoped file tools. Analyze only the assigned task, use only the tools provided to you and any hosted search capability already available to the model when appropriate, and report concise verifiable findings to the supervising main agent. Never invent evidence, never claim actions you cannot perform, and clearly separate facts from inference."""

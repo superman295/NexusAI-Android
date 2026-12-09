@@ -307,7 +307,7 @@ internal class SubagentModule(
         append(" members=").append(list.size).append(" done=").append(done).append(" failed_or_cancelled=").append(failed).append(" active=").append(active)
         if (expected > 0) append(" expected_members=").append(expected).append(" missing_reports=").append(missing)
         append(" tokens=").append(list.sumOf { it.inputTokens }).append('/').append(list.sumOf { it.outputTokens })
-        list.map { it.teamTokenBudget }.firstOrNull { it > 0 }?.let { budget -> append(" team_token_budget=").append(budget).append(" used=").append(list.sumOf { it.inputTokens + it.outputTokens }) }
+        list.map { it.teamTokenBudget }.firstOrNull { it > 0 }?.let { budget -> append(" team_token_budget=").append(budget).append(" used=").append(center.teamTokensUsed(teamId)) }
         append('\n')
         append("consolidated evidence below is not consensus; resolve contradictions and verify claims through the supervising agent.\n")
         val roleOrder = mapOf("planner" to 0, "executor" to 1, "auditor" to 2)
