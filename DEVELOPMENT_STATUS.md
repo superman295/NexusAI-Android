@@ -1,3 +1,13 @@
+## 2026-12-09 — NEXUS 6.0.0-alpha1 Universal Agent Platform foundation
+
+- Implementado núcleo de continuidade independente de provedor com hierarquia/dependências/retry, handoff estrutural e troca dinâmica de modelo durante tarefa ativa.
+- Implementado Model Gateway universal com provedores/capacidades honestas, validação guiada e descoberta OpenRouter.
+- Implementado GitHub Device Flow oficial configurável e NEXUS Doctor unificado com diagnóstico/recuperação.
+- Implementado catálogo universal de ferramentas com risco/ambiente/timeout/política, seleção automática de skills e runtime real Android/Termux/SSH.
+- Implementados papéis multiagentes distintos planner/executor/auditor com modelos configuráveis e protocolo autenticado de futuro device bridge.
+- Documentação técnica e limitações: `docs/NEXUS_6_0_IMPLEMENTATION.md`.
+- Estado honesto: etapa alfa de infraestrutura; validação live depende de credenciais reais no aparelho.
+
 ## 2026-12-08 — NEXUS 5.8.0 Intelligence & Automation Evolution
 
 - Implementado Workflow Builder durável com gatilhos manual/intervalo/evento, histórico de evidências, JSON visual editável, etapas de agente, Termux, SSH worker, social, Studio, memória e notificações.

@@ -1,0 +1,117 @@
+# NEXUS 6.0 — implementação da etapa Universal Agent Platform
+
+Branch: `devin/1765261000-nexus-60-universal-agent`. Base: `main` 5.8.0 (`73b99d2`). Data: 2026-12-09.
+
+## Escopo desta etapa
+
+Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o projeto e sem remover os sistemas validados da 5.8.0. Ela **não** declara a plataforma universal inteira como finalizada: integrações que dependem de credenciais reais, dispositivos externos ou serviços sem API pública permanecem como configuração/limitação explícita.
+
+## Implementado nesta branch
+
+### NEXUS Core e continuidade independente de provedor
+
+- `AgenticCenter` agora possui planejamento hierárquico com `parentId`, dependências entre etapas, controle de tentativas, bloqueio de loops por limite de retry, decisões, artefatos, erros, transições de modelo e revisão estrutural.
+- `agent_handoff` produz um snapshot compacto e neutro de provedor com objetivo, fase, critérios, etapas, evidências, arquivos, ferramentas, decisões, erros, transições e próximas etapas.
+- `DynamicModelClient` resolve o provedor/modelo configurado a cada turno. Se o usuário trocar de modelo/provedor durante uma tarefa, o próximo turno usa a nova configuração e o snapshot de continuidade é injetado como memória operacional, sem depender do histórico interno do provedor anterior.
+- Fallback automático continua registrando transições no estado agentico.
+
+### Model Gateway universal
+
+- `UniversalModelGateway` cataloga OpenAI, Anthropic, Gemini, xAI, OpenRouter, Groq, DeepSeek, Qwen, Mistral, Together, Ollama, LM Studio e endpoints compatíveis.
+- Capacidades usam `YES/NO/UNKNOWN`: endpoints desconhecidos não recebem capacidades inventadas.
+- OpenRouter usa descoberta real `/models` para contexto, custo e parâmetros suportados quando disponível.
+- Ferramentas internas: catálogo, status, validação, configuração guiada por preset e descoberta de modelos.
+- Settings mostra orientação, link oficial e validação de chave sem exibir segredos.
+
+### NEXUS Connect / GitHub
+
+- Implementado GitHub Device Authorization Flow oficial em `GitHubDeviceAuth`.
+- A Central NEXUS permite guardar o client ID público de um OAuth App do próprio usuário, iniciar login no navegador, receber o token e listar repositórios.
+- Limitação real: o GitHub exige um OAuth App com Device Flow habilitado; não é legítimo embutir ou tomar emprestado o client ID de outro aplicativo. PAT manual continua como fallback.
+- Nenhum cookie, senha ou client secret é capturado.
+
+### NEXUS Doctor
+
+- Nova central unificada `NexusDoctor` verifica internet, provedor/modelo, autenticação, GitHub, Termux, MCP, autoconsciência, notificações, acessibilidade, otimização de bateria e armazenamento.
+- Deep validation executa verificações reais com limite de tempo e explica 401/rate limit/ausência de permissão em linguagem operacional.
+- Nova aba Doctor na Central NEXUS e ferramenta interna `nexus_doctor`.
+- Sanitização remove padrões de token/chave de saídas.
+
+### NEXUS Tools e skills
+
+- Novo `UniversalToolCatalog` fornece registro NEXUS-owned de ambiente, risco, permissões, dependências, timeout, política de execução e origem dos metadados.
+- Ferramentas desconhecidas recebem inferência conservadora explicitamente marcada; metadados não fingem manifests inexistentes.
+- `nexus_tool_catalog` permite auditoria em execução sem ativar ferramentas.
+- `ToolExecutor` aplica timeout central por ferramenta e continua usando seleção dinâmica/`search_tools`.
+- Skills ganharam `skill_auto`: seleção determinística por tags/nome/dependências/descrição e carregamento sob demanda da skill relevante. Instruções seguem tratadas como não confiáveis.
+
+### Runtime universal real
+
+- Nova abstração `UniversalRuntime` com capacidades reais: Android sandbox, Termux local e servidores SSH configurados.
+- Android não é fingido como shell; ele reporta `canShell=false`.
+- Termux executa via ponte real. SSH executa via OpenSSH no Termux e SCP para transferência.
+- Seleção automática: trabalho normal prefere Termux; trabalho pesado/longo ou `preferRemote` prefere SSH configurado.
+- Ferramentas `runtime_list`, `runtime_exec` e `runtime_transfer` exigem confirmação para execução/transferência.
+- A aba Termux mostra capacidades/limitações dos runtimes reais.
+
+### Multiagentes supervisionados
+
+- Subagentes agora podem usar um modo de provedor configurado diferente do modelo supervisor (`model_mode`), sem copiar credenciais.
+- `SubagentOrchestrator` cria papéis distintos planner/executor/auditor com escopo não sobreposto.
+- Tarefas ativas duplicadas são rejeitadas.
+- Ferramenta `subagent_delegate_team` cria equipe supervisionada com confirmação de custo.
+- Limite honesto: subagentes continuam read-only/headless; o agente principal executa writes/comandos. Não foi fingido executor autônomo com efeitos externos.
+
+### Preparação multiplataforma
+
+- `DeviceBridgeProtocol` implementa envelope/hello autenticado por HMAC-SHA256 com timestamp, nonce e capacidades para um futuro computador real.
+- É apenas protocolo: nenhum desktop fictício ou serviço inexistente foi exposto na interface.
+
+## Testes adicionados/alterados nesta etapa
+
+- `AgenticCenterContinuityTest`
+- `FallbackModelClientTest`
+- `UniversalModelGatewayTest`
+- `GitHubDeviceAuthTest`
+- `NexusDoctorReportTest`
+- `UniversalToolCatalogTest`
+- `AgentSkillMatcherTest`
+- `UniversalRuntimeCenterTest`
+- `DynamicModelClientTest`
+- `SubagentOrchestratorTest`
+- `SubagentCenterTest`
+- `DeviceBridgeProtocolTest`
+
+## Cenários de aceitação: estado honesto
+
+| Cenário | Estado |
+|---|---|
+| Conectar GitHub por fluxo oficial simplificado | Implementado Device Flow, mas depende de OAuth App do usuário e validação real no aparelho/navegador. |
+| Selecionar repositório e alterar código | Infraestrutura GitHub/projetos existente preservada; validação live depende de token/credenciais. |
+| Analisar/planejar/modificar/testar | Ferramentas e gates existentes preservados; runtime universal adicionado. |
+| Trocar de modelo durante tarefa | Implementado com `DynamicModelClient` + handoff; depende de dois provedores realmente configurados para validação live. |
+| Interromper/recuperar tarefa | Checkpoints/plano/background existentes preservados; não houve teste físico novo no A54. |
+| MCP/Termux | Integrações existentes preservadas; Doctor/runtime reportam estado real. |
+| Diagnosticar conexão inválida | Doctor implementado; testes unitários cobrem renderização/severidade, live exige credenciais inválidas/reais controladas. |
+| Segurança de credenciais | Keystore existente preservado; nenhuma credencial nova em código/logs intencionalmente. |
+| Segundo plano Android | Infraestrutura existente preservada; limitações Doze/OEM continuam. |
+| Não regressão | Suite unitária completa executada nesta branch; resultado final documentado na release/validação. |
+
+## Limitações conhecidas
+
+- OAuth simplificado de OpenAI/Anthropic/Gemini nem sempre existe para API; chaves continuam necessárias quando o provedor exige.
+- O Device Flow do GitHub não pode ser zero-config sem um OAuth App controlado pelo projeto/usuário.
+- GitHub Actions não virou runtime shell arbitrário: ele executa workflows/artifacts por API oficial, não comandos genéricos sem workflow configurado.
+- Devin/cloud agents/containers externos não foram integrados porque não há API/credencial configurada no aplicativo.
+- Desktop/Windows/Linux não existe ainda; só há protocolo e separação inicial.
+- Subagentes executor/auditor não executam writes independentes; isso evita efeitos externos não supervisionados e conflitos de arquivos.
+- A tradução pt-BR da navegação principal foi preservada/ampliada, mas mensagens dinâmicas/técnicas de provedores ainda podem aparecer em inglês.
+- Creative Studio, integrações sociais e escritório virtual não foram expandidos nesta etapa; o núcleo teve prioridade conforme o roadmap.
+
+## Próximas etapas recomendadas
+
+1. Validar no Galaxy A54 com credenciais reais: GitHub Device Flow, dois provedores para troca de modelo, Termux, MCP e SSH.
+2. Criar UX de NEXUS Code com terminal, diff e testes em uma única superfície de projeto.
+3. Adicionar runtime GitHub Actions orientado a workflows reais e artifacts, sem fingir shell arbitrário.
+4. Implementar locks semânticos de arquivos antes de permitir subagentes executor/auditor com writes.
+5. Continuar revisão editorial pt-BR e dividir arquivos Compose grandes somente com testes de regressão de UI.
