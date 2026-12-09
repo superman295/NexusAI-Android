@@ -163,6 +163,21 @@ class SubagentModuleWriteTest {
         assertFalse(promptsByRole["executor"].orEmpty().contains("You are read-only"))
         assertTrue(gate.confirms.single().second.contains(target.canonicalPath))
         assertTrue(center.list().single { it.role == "executor" }.task.contains("Scoped write access"))
+        val teamId = Regex("delegated team (team_[a-z0-9]+)").find(result.output)!!.groupValues[1]
+        val consolidated = module.run(SubagentModule.TEAM_RESULT, buildJsonObject {
+            put("team_id", teamId)
+            put("wait_seconds", 0)
+        }, context)
+        assertFalse(consolidated.output.startsWith("ERROR"))
+        assertTrue(consolidated.output.contains("team $teamId complete"))
+        assertTrue(consolidated.output.contains("tokens=3/3"))
+        assertTrue(consolidated.output.contains("[planner/"))
+        assertTrue(consolidated.output.contains("plan done"))
+        assertTrue(consolidated.output.contains("[executor/"))
+        assertTrue(consolidated.output.contains("executor done"))
+        assertTrue(consolidated.output.contains("[auditor/"))
+        assertTrue(consolidated.output.contains("audit done"))
+        assertTrue(consolidated.output.contains("not consensus"))
     }
 
     @Test

@@ -57,6 +57,7 @@ internal class SubagentModule(
         ),
         ToolSpec(LIST, "List supervised subagents with status, tokens and errors.", obj()),
         ToolSpec(RESULT, "Read one subagent's status and report. By default waits up to 20 seconds for a queued/running worker so the supervising agent can incorporate evidence before finishing.", obj("id" to str("Subagent id."), "wait_seconds" to prop("integer", "Optional wait, 0-60 seconds; default 20."), required = listOf("id"))),
+        ToolSpec(TEAM_RESULT, "Consolidate all reports from one delegated team by team_id. Waits briefly for active members, then returns per-role evidence, aggregate status and token usage. This is structured evidence consolidation, not automatic consensus; the supervising agent must resolve conflicts and verify claims.", obj("team_id" to str("Team id returned by subagent_delegate_team."), "wait_seconds" to prop("integer", "Optional wait, 0-60 seconds; default 20."), required = listOf("team_id"))),
         ToolSpec(CANCEL, "Cancel a queued or running supervised subagent.", obj("id" to str("Subagent id."), required = listOf("id"))),
     )
 
@@ -75,6 +76,18 @@ internal class SubagentModule(
                     rec = center.get(id) ?: return fail("subagent not found")
                 }
                 ok(render(rec))
+            }
+            TEAM_RESULT -> {
+                val teamId = args.requireStr("team_id")
+                var members = center.list().filter { it.teamId == teamId }
+                if (members.isEmpty()) return fail("team not found")
+                val waitMs = (args["wait_seconds"]?.jsonPrimitive?.intOrNull ?: 20).coerceIn(0, 60) * 1_000L
+                val deadline = System.currentTimeMillis() + waitMs
+                while (members.any { it.status == SubagentStatus.QUEUED || it.status == SubagentStatus.RUNNING } && System.currentTimeMillis() < deadline) {
+                    delay(250)
+                    members = center.list().filter { it.teamId == teamId }
+                }
+                ok(renderTeam(teamId, members))
             }
             CANCEL -> ok(if (center.cancel(args.requireStr("id"))) "subagent cancellation requested" else "subagent not active or not found")
             else -> fail("unknown tool $name")
@@ -154,7 +167,7 @@ internal class SubagentModule(
             started.forEach { center.cancel(it.id) }
             return fail("delegation rolled back after partial start failure: ${e.message}; started ids cancelled=${started.joinToString(",") { it.id }.ifBlank { "none" }}")
         }
-        return ok("delegated team $teamId (${if (pipeline) "structured pipeline" else "parallel"}): " + started.joinToString(", ") { "${it.role}=${it.id}(${it.status.name.lowercase()}, ${it.modelLabel})" } + "; use subagent_result for each id")
+        return ok("delegated team $teamId (${if (pipeline) "structured pipeline" else "parallel"}): " + started.joinToString(", ") { "${it.role}=${it.id}(${it.status.name.lowercase()}, ${it.modelLabel})" } + "; use subagent_team_result with team_id=$teamId for consolidated evidence or subagent_result for each id")
     }
 
     private fun writeScope(raw: String, role: String): List<String> {
@@ -277,6 +290,24 @@ internal class SubagentModule(
         if (rec.error.isNotBlank()) append("error: ").append(rec.error)
     }.trimEnd()
 
+    private fun renderTeam(teamId: String, list: List<com.nexusai.app.SubagentRecord>): String = buildString {
+        val active = list.count { it.status == SubagentStatus.QUEUED || it.status == SubagentStatus.RUNNING }
+        val failed = list.count { it.status == SubagentStatus.FAILED || it.status == SubagentStatus.CANCELLED }
+        val done = list.count { it.status == SubagentStatus.DONE }
+        append("team ").append(teamId).append(if (active == 0 && failed == 0) " complete" else if (active == 0) " finished_with_failures" else " running")
+        append(" members=").append(list.size).append(" done=").append(done).append(" failed_or_cancelled=").append(failed).append(" active=").append(active)
+        append(" tokens=").append(list.sumOf { it.inputTokens }).append('/').append(list.sumOf { it.outputTokens }).append('\n')
+        append("consolidated evidence below is not consensus; resolve contradictions and verify claims through the supervising agent.\n")
+        val roleOrder = mapOf("planner" to 0, "executor" to 1, "auditor" to 2)
+        list.sortedWith(compareBy({ roleOrder[it.role] ?: 9 }, { it.createdAtMs })).forEach { rec ->
+            append("\n[").append(rec.role).append('/').append(rec.id).append("] ").append(rec.status.name.lowercase()).append('\n')
+            if (rec.dependsOn.isNotEmpty()) append("depends_on: ").append(rec.dependsOn.joinToString(",")).append('\n')
+            if (rec.actions.isNotEmpty()) append("actions: ").append(rec.actions.joinToString(", ")).append('\n')
+            if (rec.result.isNotBlank()) append("result:\n").append(rec.result.take(1_500)).append('\n')
+            if (rec.error.isNotBlank()) append("error: ").append(rec.error.take(500)).append('\n')
+        }
+    }.trimEnd()
+
     private fun render(list: List<com.nexusai.app.SubagentRecord>): String =
         if (list.isEmpty()) "no supervised subagents in this app process" else list.joinToString("\n\n", transform = ::render)
 
@@ -288,6 +319,7 @@ internal class SubagentModule(
         const val DELEGATE_TEAM = "subagent_delegate_team"
         const val LIST = "subagent_list"
         const val RESULT = "subagent_result"
+        const val TEAM_RESULT = "subagent_team_result"
         const val CANCEL = "subagent_cancel"
         const val WRITE_FILE = "subagent_write_file"
         const val EDIT_FILE = "subagent_edit_file"

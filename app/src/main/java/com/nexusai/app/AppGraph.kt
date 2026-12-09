@@ -328,7 +328,7 @@ object AppGraph {
                         title = "Subagent report: ${record.role}",
                         content = "Task: ${record.task.take(500)}\n\n${record.result.take(1800)}",
                         scopeId = record.id,
-                        tags = listOf("subagent", record.role, "report"),
+                        tags = listOfNotNull("subagent", record.role, "report", record.teamId.takeIf { it.isNotBlank() }),
                     )
                 }
             },
