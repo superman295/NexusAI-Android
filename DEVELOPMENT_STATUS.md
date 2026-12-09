@@ -1,3 +1,12 @@
+## 2026-12-09 — NEXUS 6.0.0-alpha11 validation candidate
+
+- Implementado ciclo real de inspeção/cancelamento de jobs worker SSH: `ssh_worker_jobs` lista fila, execução e pedidos de cancelamento; `ssh_worker_cancel` cria marcador remoto somente após confirmação DELETE.
+- Jobs enfileirados são removidos antes de executar; jobs em execução rodam em sessão própria e recebem SIGTERM no grupo de processos, com SIGKILL somente após grace period. Descendentes fora do grupo continuam limitação explícita.
+- Submissão worker agora usa arquivo temporário + rename atômico, rejeita IDs duplicados e limita captura de stdout/stderr para evitar resultado/disco crescendo sem controle.
+- `ssh_worker_cancel` verifica versão/PID do worker para evitar confiar em cancelamento quando um processo antigo ainda está rodando; `ssh_worker_stop` passa a declarar explicitamente que não limpa um job já em execução.
+- Validação final completa registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA11.md`: 1.574 testes/flavor, 0 falhas/erros, lint/build/assinatura/zipalign aprovados e atualização in-place no emulador.
+- Estado: alpha11 validada localmente neste ambiente; não é a versão final completa da plataforma 6.0.
+
 ## 2026-12-09 — NEXUS 6.0.0-alpha10 validation candidate
 
 - Implementada inspeção remota real de processos em runtimes SSH: `runtime_processes` consulta `ps` no servidor para processos pertencentes ao usuário SSH e os distingue como `remote:<pid>`, sem inventar processos destacados.
