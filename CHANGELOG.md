@@ -5,6 +5,7 @@
 ### Universal Agent Platform alpha 7
 - Executor/coder supervisionado ganhou `subagent_multi_edit`: múltiplas substituições exatas em arquivos aprovados são validadas antes da escrita e aplicadas de forma transacional com rollback se qualquer edição falhar.
 - A faixa de escrita continua restrita a arquivos exatos aprovados pelo usuário, com aprovação estrita, backup único, locks semânticos multiarquivo, auditoria sem conteúdo, limite de operações e sem shell/segredos/mensagens/controle do dispositivo.
+- Endurecimento pós-revisão: trechos formados só por tabulação/espaço podem ser substituídos, validações rejeitadas não regravam arquivos intactos e substituições com expansão excessiva são rejeitadas antes de alocar o resultado.
 
 ## [6.0.0-alpha6] - 2026-12-09
 
