@@ -306,6 +306,17 @@ private fun HubDirectory(query: String, onQuery: (String) -> Unit, onOpen: (HubT
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(hubTr("Start here", "Comece por aqui"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text(hubTr("Choose the outcome you want. Each area says exactly what it controls; use search only when you already know the tool name.", "Escolha o resultado desejado. Cada área explica exatamente o que controla; use a busca quando já souber o nome da ferramenta."), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = onQuery,
+                    label = { Text(hubTr("Find a tool or integration", "Buscar ferramenta ou integração")) },
+                    leadingIcon = { Icon(PuIcons.Search, contentDescription = null) },
+                    trailingIcon = if (query.isNotBlank()) {
+                        { TextButton(onClick = { onQuery("") }) { Text(hubTr("Clear", "Limpar")) } }
+                    } else null,
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                )
                 QuickActionCard(
                     hubTr("Check whether everything is working", "Verificar se tudo está funcionando"),
                     hubTr("Tests internet, AI provider, GitHub, Termux, MCP, permissions and storage.", "Testa internet, provedor de IA, GitHub, Termux, MCP, permissões e armazenamento."),
@@ -333,19 +344,6 @@ private fun HubDirectory(query: String, onQuery: (String) -> Unit, onOpen: (HubT
                     hubTr("Build durable workflows with schedules, events, checkpoints and recovery.", "Monte workflows duráveis com agendas, eventos, checkpoints e recuperação."),
                 ) { onOpen(HubTab.WORKFLOWS) }
             }
-        }
-        item {
-            OutlinedTextField(
-                value = query,
-                onValueChange = onQuery,
-                label = { Text(hubTr("Find a tool or integration", "Buscar ferramenta ou integração")) },
-                leadingIcon = { Icon(PuIcons.Search, contentDescription = null) },
-                trailingIcon = if (query.isNotBlank()) {
-                    { TextButton(onClick = { onQuery("") }) { Text(hubTr("Clear", "Limpar")) } }
-                } else null,
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-            )
         }
         val searching = query.isNotBlank()
         if (!searching && !showAllAreas) {
