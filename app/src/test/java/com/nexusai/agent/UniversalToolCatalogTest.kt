@@ -43,4 +43,14 @@ class UniversalToolCatalogTest {
         assertTrue(rendered.contains("inferred metadata is conservative"))
         assertTrue(rendered.contains("termux_exec"))
     }
+    @Test
+    fun sshRemoteProcessToolsHaveNetworkAwareTimeoutsAndRisk() {
+        val processes = UniversalToolCatalog.descriptor(spec("runtime_processes", "list runtime processes"))
+        assertTrue(processes.timeoutMs >= 35_000)
+        assertTrue(processes.dependencies.any { it.contains("SSH") })
+        val cancel = UniversalToolCatalog.descriptor(spec("runtime_cancel", "cancel runtime process"))
+        assertEquals(UniversalToolRisk.EXTERNAL_WRITE, cancel.risk)
+        assertTrue(cancel.timeoutMs >= 30_000)
+    }
+
 }

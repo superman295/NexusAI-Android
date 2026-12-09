@@ -7,6 +7,7 @@ import com.nexusai.termux.TermuxCommandBridge
 import com.nexusai.termux.TermuxCommandRequest
 import com.nexusai.github.GitHubClient
 import com.nexusai.github.GitHubActionsRunCoordinator
+import com.nexusai.security.SecretRedactor
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 
@@ -237,10 +238,44 @@ internal object SshTransportProcessMatcher {
     private val SCP_NO_ARG_OPTIONS = setOf("-3", "-4", "-6", "-A", "-B", "-p", "-q", "-r", "-v")
 }
 
+internal object SshRemoteProcessSupport {
+    data class RemoteProcess(val pid: Int, val ppid: Int, val state: String, val elapsed: String, val command: String)
+
+    const val LIST_USER_PROCESSES_COMMAND = "ps -u \"${'$'}(id -u)\" -o pid=,ppid=,stat=,etime=,args= 2>/dev/null | head -80"
+
+    fun parseProcessTable(output: String, limit: Int = 40): List<RemoteProcess> = output.lineSequence()
+        .map { it.trim() }
+        .filter { it.isNotBlank() }
+        .mapNotNull { line ->
+            val parts = line.split(Regex("\\s+"), limit = 5)
+            if (parts.size < 5) return@mapNotNull null
+            val pid = parts[0].toIntOrNull() ?: return@mapNotNull null
+            val ppid = parts[1].toIntOrNull() ?: return@mapNotNull null
+            RemoteProcess(pid, ppid, parts[2], parts[3], parts[4])
+        }
+        .take(limit)
+        .toList()
+
+    /** Requires the explicit remote: prefix so a numeric remote pid can never be confused with a local bridge handle. */
+    fun remotePid(processId: String): Int? {
+        val raw = processId.trim().removePrefix("remote:")
+        if (raw == processId.trim()) return null
+        return raw.toIntOrNull()?.takeIf { it in 2..4_194_304 }
+    }
+
+    fun isRemoteId(processId: String): Boolean = processId.trim().startsWith("remote:")
+
+    fun terminateCommand(pid: Int): String {
+        require(pid in 2..4_194_304) { "remote pid out of supported range" }
+        return "if ! kill -TERM $pid 2>/dev/null; then echo 'ERROR: unable to signal remote:$pid (not found or not permitted)' >&2; exit 1; fi; sleep 1; if kill -0 $pid 2>/dev/null; then echo 'remote:$pid termination requested; process still exists and may be ignoring SIGTERM or finishing cleanup'; else echo 'remote:$pid terminated or no longer exists after SIGTERM'; fi"
+    }
+}
+
 /** SSH runtime executed through the validated local Termux OpenSSH client; passwords are unsupported by design. */
 class SshRuntime(private val profile: RemoteServerProfile, private val termux: TermuxCommandBridge) : UniversalRuntime {
     override suspend fun capabilities(): RuntimeCapabilities {
         val termuxStatus = runCatching { termux.status() }.getOrNull()
+        val termuxExecutable = termuxStatus?.let { it.httpBridgeReachable || (it.termuxInstalled && it.runCommandPermissionGranted) } == true
         return RuntimeCapabilities(
         id = "ssh:${profile.id}",
         type = RuntimeType.SSH_REMOTE,
@@ -249,10 +284,10 @@ class SshRuntime(private val profile: RemoteServerProfile, private val termux: T
         verified = false,
         canShell = true,
         canTransferFiles = true,
-        canCancel = termuxStatus?.httpBridgeReachable == true,
+        canCancel = termuxExecutable,
         canPersistAfterPhoneSleeps = true,
         resourceClass = "remote Linux server (unknown CPU/memory until probed)",
-        limitations = "Configured but not probed; requires network, trusted host key and key/agent auth. Cancellation needs the authenticated localhost Termux bridge; exact remote process cleanup depends on the remote shell.",
+        limitations = "Configured but not probed; requires network, trusted host key and key/agent auth. Can list and SIGTERM remote processes owned by the SSH user as remote:<pid>; stdout of detached remote processes cannot be recovered unless the command or worker redirected it.",
         )
     }
 
@@ -277,20 +312,51 @@ class SshRuntime(private val profile: RemoteServerProfile, private val termux: T
 
     override suspend fun listProcesses(): String {
         val target = RemoteServerStore.target(profile)
-        val processes = termux.listProcesses().filter { isProfileTransportCommand(it.command) }
+        val local = termux.listProcesses().filter { isProfileTransportCommand(it.command) }
             .sortedWith(compareByDescending<com.nexusai.termux.TermuxProcessInfo> { it.running }.thenByDescending { it.startedAtMs })
-        if (processes.isEmpty()) return "No local ssh/scp process for $target is currently known to the authenticated Termux bridge. Detached remote processes are not invented."
-        return processes.joinToString("\n") { p ->
-            "process=${p.id} running=${p.running} pid=${p.pid ?: "-"} exit=${p.exitCode ?: "-"} transport=termux-openssh command=${p.command.take(220)}"
+        val sections = mutableListOf<String>()
+        if (local.isNotEmpty()) {
+            sections += local.joinToString("\n") { p ->
+                "process=${p.id} running=${p.running} pid=${p.pid ?: "-"} exit=${p.exitCode ?: "-"} transport=termux-openssh command=${p.command.take(220)}"
+            }
+        } else {
+            sections += "No local ssh/scp process for $target is currently known to the authenticated Termux bridge."
         }
+        val probe = execute(RuntimeExecutionRequest(SshRemoteProcessSupport.LIST_USER_PROCESSES_COMMAND, workingDir = ".", timeoutMs = 25_000))
+        if (probe.success) {
+            val remote = SshRemoteProcessSupport.parseProcessTable(probe.stdout)
+            sections += if (remote.isEmpty()) {
+                "No remote processes owned by ${profile.username} were reported by ps on $target."
+            } else {
+                "Remote processes owned by ${profile.username} on $target (bounded ps sample; up to 40 shown; use exact remote:<pid> for cancellation after confirmation):\n" +
+                    remote.joinToString("\n") { p ->
+                        "process=remote:${p.pid} ppid=${p.ppid} state=${p.state} elapsed=${p.elapsed} command=${SecretRedactor.redact(p.command).take(220)}"
+                    }
+            }
+        } else {
+            sections += "Remote process probe failed: ${SecretRedactor.redact((probe.stderr.ifBlank { probe.stdout }).ifBlank { "unknown SSH/ps error" }).take(500)}"
+        }
+        return sections.joinToString("\n")
     }
 
     override suspend fun processLogs(processId: String, tailLines: Int): String {
+        if (SshRemoteProcessSupport.isRemoteId(processId)) {
+            return "ERROR: stdout/stderr of detached remote process $processId is not recoverable through ps/SSH. Use the SSH worker result tools or redirect output to a remote log file when launching long work."
+        }
         profileProcess(processId) ?: return "ERROR: process $processId is not a known ssh/scp process for ${RemoteServerStore.target(profile)}"
         return termux.getProcessLogs(processId, tailLines.coerceIn(1, 1000))
     }
 
     override suspend fun cancelProcess(processId: String): String {
+        val remotePid = SshRemoteProcessSupport.remotePid(processId)
+        if (remotePid != null) {
+            val result = execute(RuntimeExecutionRequest(SshRemoteProcessSupport.terminateCommand(remotePid), workingDir = ".", timeoutMs = 20_000))
+            val detail = SecretRedactor.redact((result.stdout + if (result.stderr.isNotBlank()) "\n" + result.stderr else "").trim())
+            return if (result.success) detail.ifBlank { "remote:$remotePid SIGTERM sent" } else {
+                "ERROR: remote cancellation failed for remote:$remotePid: ${detail.ifBlank { "unknown SSH/kill error" }}"
+            }
+        }
+        if (SshRemoteProcessSupport.isRemoteId(processId)) return "ERROR: invalid remote process id $processId; use remote:<numeric pid> from runtime_processes"
         profileProcess(processId) ?: return "ERROR: refusing to cancel $processId because it is not a known ssh/scp process for ${RemoteServerStore.target(profile)}"
         return termux.cancelProcess(processId)
     }

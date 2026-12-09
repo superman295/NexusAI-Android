@@ -46,12 +46,12 @@ internal class RuntimeModule(
         ),
         ToolSpec(
             "runtime_processes",
-            "List real process entries exposed by a selected runtime. Termux uses the authenticated localhost bridge; unsupported runtimes say so honestly instead of inventing a process table.",
+            "List real process entries exposed by a selected runtime. Termux uses the authenticated localhost bridge; SSH also probes remote processes owned by the SSH user and labels them remote:<pid>. Unsupported runtimes say so honestly instead of inventing a process table.",
             schema(required = listOf("runtime_id"), props = mapOf("runtime_id" to prop("string", "Runtime id from runtime_list."))),
         ),
         ToolSpec(
             "runtime_logs",
-            "Read a real process log tail from a selected runtime when supported, currently the authenticated Termux localhost bridge.",
+            "Read a real process log tail from a selected runtime when supported, currently the authenticated Termux localhost bridge. Detached remote SSH process stdout is not invented; use worker results or explicit remote log redirection.",
             schema(required = listOf("runtime_id", "process_id"), props = mapOf(
                 "runtime_id" to prop("string", "Runtime id from runtime_list."),
                 "process_id" to prop("string", "Exact process id from runtime_processes."),
@@ -60,7 +60,7 @@ internal class RuntimeModule(
         ),
         ToolSpec(
             "runtime_cancel",
-            "Cancel a real process after explicit confirmation when the selected runtime supports it, currently the authenticated Termux localhost bridge. This does not promise remote shell cleanup beyond the real transport.",
+            "Cancel a real process after explicit confirmation when the selected runtime supports it: authenticated Termux localhost bridge processes, matching local ssh/scp transports, or an exact remote:<pid> owned by the SSH user via SIGTERM. This does not promise forced cleanup beyond what the real transport/OS reports.",
             schema(required = listOf("runtime_id", "process_id"), props = mapOf(
                 "runtime_id" to prop("string", "Runtime id from runtime_list."),
                 "process_id" to prop("string", "Exact process id from runtime_processes."),
@@ -142,7 +142,8 @@ internal class RuntimeModule(
         val selected = selectedRuntime(runtimeId) ?: return fail("Runtime not found or not shell-capable: $runtimeId")
         featureBlock(selected.second.type)?.let { return fail(it) }
         if (!selected.second.canCancel) return fail("Runtime ${selected.second.id} does not expose real process cancellation.")
-        if (!gate.confirm(RiskCategory.DELETE, "Cancel process $processId on ${selected.second.label} (${selected.second.id})? This can interrupt incomplete work.")) return declined()
+        val remoteWarning = if (processId.startsWith("remote:")) "\nThis sends SIGTERM to that numeric PID on the remote server; verify the command shown in runtime_processes because the OS may reuse PIDs and child processes are not guaranteed to exit." else ""
+        if (!gate.confirm(RiskCategory.DELETE, "Cancel process $processId on ${selected.second.label} (${selected.second.id})? This can interrupt incomplete work.$remoteWarning")) return declined()
         return ok(selected.first.cancelProcess(processId))
     }
 

@@ -157,4 +157,41 @@ class UniversalRuntimeCenterTest {
         assertFalse(SshTransportProcessMatcher.matches("ssh -o BatchMode=yes 'user@example.com' 'echo -p 2222'", target, 2222))
         assertFalse(SshTransportProcessMatcher.matches("scp -o 'user@example.com' -P 2222 'local.txt' 'other@example.com:remote.txt'", target, 2222))
     }
+
+    @Test
+    fun sshRemoteProcessTableParsesRealPsOutput() {
+        val parsed = SshRemoteProcessSupport.parseProcessTable("""
+              2     0 S      12:00 [kthreadd]
+            421     1 Sl     03:14 python3 worker.py --token=abc123456789
+           1024   421 R+     00:02 ffmpeg -i input.mp4 output.mp4
+        """.trimIndent())
+        assertEquals(3, parsed.size)
+        assertEquals(421, parsed[1].pid)
+        assertEquals(1, parsed[1].ppid)
+        assertEquals("03:14", parsed[1].elapsed)
+        assertTrue(parsed[2].command.contains("ffmpeg"))
+        assertEquals(2, SshRemoteProcessSupport.parseProcessTable("1 0 S 00:01 init\n2 0 S 00:01 kthreadd", limit = 2).size)
+    }
+
+    @Test
+    fun sshRemoteCancellationRequiresExplicitSafeRemotePid() {
+        assertEquals(421, SshRemoteProcessSupport.remotePid("remote:421"))
+        assertEquals(null, SshRemoteProcessSupport.remotePid("421"))
+        assertEquals(null, SshRemoteProcessSupport.remotePid("remote:1"))
+        assertEquals(null, SshRemoteProcessSupport.remotePid("remote:abc"))
+        assertEquals(null, SshRemoteProcessSupport.remotePid("p1"))
+        assertTrue(SshRemoteProcessSupport.isRemoteId("remote:421"))
+        val command = SshRemoteProcessSupport.terminateCommand(421)
+        assertTrue(command.contains("kill -TERM 421"))
+        assertTrue(command.contains("kill -0 421"))
+        assertTrue(command.contains("remote:421"))
+    }
+
+    @Test
+    fun sshRemoteProcessProbeUsesRemoteUserAndBoundedOutput() {
+        assertTrue(SshRemoteProcessSupport.LIST_USER_PROCESSES_COMMAND.contains("ps -u"))
+        assertTrue(SshRemoteProcessSupport.LIST_USER_PROCESSES_COMMAND.contains("id -u"))
+        assertTrue(SshRemoteProcessSupport.LIST_USER_PROCESSES_COMMAND.contains("head -80"))
+    }
+
 }

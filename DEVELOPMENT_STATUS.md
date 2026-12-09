@@ -1,3 +1,11 @@
+## 2026-12-09 — NEXUS 6.0.0-alpha10 validation candidate
+
+- Implementada inspeção remota real de processos em runtimes SSH: `runtime_processes` consulta `ps` no servidor para processos pertencentes ao usuário SSH e os distingue como `remote:<pid>`, sem inventar processos destacados.
+- Implementado cancelamento remoto confirmado por SIGTERM para identificadores explícitos `remote:<pid>`, com validação numérica e verificação posterior; processos locais ssh/scp da ponte continuam isolados por alvo/porta.
+- Logs remotos destacados continuam explicitamente não inventados: a superfície orienta worker/results ou redirecionamento real para arquivo quando trabalho longo precisar de logs.
+- Validação final completa será registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA10.md`.
+- Estado: alpha10 em validação local neste ambiente; não é a versão final completa da plataforma 6.0.
+
 ## 2026-12-09 — NEXUS 6.0.0-alpha9 validation candidate
 
 - Implementada ferramenta `subagent_team_result` para consolidar evidências de equipe multiagente por `team_id`, sem fingir consenso automático.

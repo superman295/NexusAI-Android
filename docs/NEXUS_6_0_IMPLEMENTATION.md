@@ -55,7 +55,7 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - Termux executa via ponte real. SSH executa via OpenSSH no Termux e SCP para transferência.
 - Seleção automática: trabalho normal prefere Termux; trabalho pesado/longo ou `preferRemote` prefere SSH configurado. GitHub Actions agora também aparece como runtime oficial para listar workflows/runs, disparar workflow_dispatch com inputs JSON validados e branch padrão real, correlacionar somente execuções `workflow_dispatch` criadas após o dispatch, aguardar conclusão/timeout, consultar jobs/logs/artifacts e solicitar cancelamento de run; ele não é tratado como shell arbitrário nem escolhido automaticamente para comandos genéricos.
 - Ferramentas `runtime_list`, `runtime_exec` e `runtime_transfer` exigem confirmação para execução/transferência; comandos destrutivos usam categoria DELETE sempre confirmada e runtimes GitHub/Termux/SSH respeitam os grupos de recursos desativados no painel do chat.
-- `runtime_processes`, `runtime_logs` e `runtime_cancel` expõem processos reais da ponte localhost autenticada do Termux; cancelamento exige confirmação DELETE. Processos ssh/scp são filtrados pelo alvo e pela porta configurados antes de inspeção/cancelamento usando parsing de argumentos do comando, e processos remotos destacados não são inventados.
+- `runtime_processes`, `runtime_logs` e `runtime_cancel` expõem processos reais da ponte localhost autenticada do Termux e, em runtimes SSH, também consultam uma amostra limitada de processos remotos pertencentes ao usuário SSH por `ps` sobre OpenSSH. Processos remotos recebem identificadores explícitos `remote:<pid>`; cancelamento remoto exige confirmação DELETE e envia SIGTERM com verificação posterior. Processos ssh/scp são filtrados pelo alvo e pela porta configurados antes de inspeção/cancelamento usando parsing de argumentos do comando. Logs de processos remotos destacados não são inventados: stdout/stderr só existe quando o trabalho usa worker/results ou redirecionamento explícito para arquivo.
 - A aba Termux mostra capacidades/limitações dos runtimes reais.
 
 ### Multiagentes supervisionados
@@ -114,7 +114,7 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - `NexusDoctorReportTest`
 - `UniversalToolCatalogTest`
 - `AgentSkillMatcherTest`
-- `UniversalRuntimeCenterTest`
+- `UniversalRuntimeCenterTest` ampliado para parsing de tabela `ps` remota e validação/geração segura de cancelamento `remote:<pid>`
 - `DynamicModelClientTest`
 - `SubagentOrchestratorTest`
 - `SubagentCenterTest`
@@ -158,6 +158,7 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - `github_commit_files` valida modos Git explícitos (`100644`, `100755`, `120000`), mas não executa validação semântica do alvo de symlinks nem das consequências de converter arquivo↔symlink; a operação permanece atrás de confirmação explícita.
 - A validação Bedrock padrão agora exige UUIDs válidos, versões de três inteiros e campos de módulo, mas ainda não substitui testes dentro do Minecraft/LeviLauncher.
 - Devin/cloud agents/containers externos não foram integrados porque não há API/credencial configurada no aplicativo.
+- O cancelamento remoto SSH usa SIGTERM e depende do sistema operacional/permissões reais; um processo pode ignorar o sinal ou permanecer como zumbi até reaping, e stdout/stderr de processos destacados não pode ser recuperado retroativamente sem redirecionamento/worker.
 - Desktop/Windows/Linux não existe ainda; só há protocolo e separação inicial.
 - Subagentes não executam shell/comandos independentes e não recebem escopo amplo de diretório; escritas de executor são limitadas a arquivos exatos aprovados e a verificação/build continua supervisionada pelo agente principal. Escritas individuais separadas continuam não sendo transacionais entre si; o executor deve usar `subagent_multi_edit` para substituições exatas dependentes, que recebe backup único e rollback. O supervisor deve inspecionar/verificar o resultado.
 - A tradução pt-BR da navegação principal foi preservada/ampliada, mas mensagens dinâmicas/técnicas de provedores ainda podem aparecer em inglês.
