@@ -177,6 +177,11 @@ class SubagentCenter(
                 inputTokens += turn.usage?.inputTokens ?: 0
                 outputTokens += turn.usage?.outputTokens ?: 0
                 update(id) { it.copy(inputTokens = inputTokens, outputTokens = outputTokens, updatedAtMs = now()) }
+                input += turn.reasoning
+                turn.text?.takeIf { it.isNotBlank() }?.let {
+                    finalText = it.trim()
+                    input += InputItem.AssistantText(it)
+                }
                 if (current.teamTokenBudget > 0) {
                     val otherTeamTokens = _records.value
                         .filter { it.teamId == current.teamId && it.id != id }
@@ -184,14 +189,14 @@ class SubagentCenter(
                     val projectedTeamTokens = otherTeamTokens + inputTokens + outputTokens
                     if (projectedTeamTokens > current.teamTokenBudget) {
                         budgetExceeded = true
-                        toolError = "team token budget exceeded: provider-reported tokens $projectedTeamTokens/${current.teamTokenBudget}; remaining team work was stopped"
+                        toolError = "team token budget exceeded: provider-reported tokens $projectedTeamTokens/${current.teamTokenBudget}; the paid partial response was preserved and no further tools or turns ran"
                         break
                     }
-                }
-                input += turn.reasoning
-                turn.text?.takeIf { it.isNotBlank() }?.let {
-                    finalText = it.trim()
-                    input += InputItem.AssistantText(it)
+                    if (projectedTeamTokens == current.teamTokenBudget && turn.calls.isNotEmpty()) {
+                        budgetExceeded = true
+                        toolError = "team token budget exhausted before tool execution: provider-reported tokens $projectedTeamTokens/${current.teamTokenBudget}; requested tool calls were not executed because no verification turn remains"
+                        break
+                    }
                 }
                 if (turn.calls.isEmpty()) break
                 if (tooling == null) {

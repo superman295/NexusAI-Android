@@ -158,6 +158,50 @@ class SubagentCenterTest {
         assertEquals(1, calls)
     }
 
+
+    @Test
+    fun overBudgetFinalResponseIsPreservedAsEvidence() = runTest {
+        val client = object : ModelClient {
+            override suspend fun next(instructions: String, input: List<InputItem>, tools: List<ToolSpec>, onTextDelta: (String) -> Unit) =
+                ModelTurn("paid final report", emptyList(), Usage(80, 40))
+        }
+        val center = SubagentCenter(backgroundScope)
+        val rec = center.start(client, "planner", "planejar", teamId = "team_over", teamTokenBudget = 110)
+        repeat(120) {
+            if (center.get(rec.id)?.status == SubagentStatus.FAILED) return@repeat
+            delay(5)
+        }
+        val done = center.get(rec.id)!!
+        assertEquals(SubagentStatus.FAILED, done.status)
+        assertEquals("paid final report", done.result)
+        assertTrue(done.error.contains("team token budget exceeded"))
+        assertTrue(done.error.contains("preserved"))
+    }
+
+    @Test
+    fun exactBudgetDoesNotExecuteUnverifiedToolCalls() = runTest {
+        var toolExecutions = 0
+        val client = object : ModelClient {
+            override suspend fun next(instructions: String, input: List<InputItem>, tools: List<ToolSpec>, onTextDelta: (String) -> Unit) =
+                ModelTurn(null, listOf(InputItem.FunctionCall("c1", "read_file", "{}")), Usage(60, 50))
+        }
+        val tooling = SubagentTooling(listOf(ToolSpec("read_file", "read", kotlinx.serialization.json.buildJsonObject {}))) { _, _ ->
+            toolExecutions++
+            "read"
+        }
+        val center = SubagentCenter(backgroundScope)
+        val rec = center.start(client, "executor", "executar", tooling, teamId = "team_exact", teamTokenBudget = 110)
+        repeat(120) {
+            if (center.get(rec.id)?.status == SubagentStatus.FAILED) return@repeat
+            delay(5)
+        }
+        val done = center.get(rec.id)!!
+        assertEquals(SubagentStatus.FAILED, done.status)
+        assertEquals(0, toolExecutions)
+        assertTrue(done.error.contains("before tool execution"))
+        assertTrue(done.error.contains("no verification turn remains"))
+    }
+
     @Test
     fun activeLimitRejectsTooManySubagents() = runTest {
         val blocking = object : ModelClient {
