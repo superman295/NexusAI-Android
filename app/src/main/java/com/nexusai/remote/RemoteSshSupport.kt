@@ -74,10 +74,20 @@ object RemoteSshSupport {
     }
 
     fun workerStartCommand(): String =
-        "mkdir -p $WORKER_DIR/jobs $WORKER_DIR/results $WORKER_DIR/cancel; if [ -f $WORKER_DIR/worker.pid ] && kill -0 ${'$'}(cat $WORKER_DIR/worker.pid) 2>/dev/null; then echo worker_already_running; else nohup python3 $WORKER_DIR/worker.py > $WORKER_DIR/worker.log 2>&1 & echo ${'$'}! > $WORKER_DIR/worker.pid; echo worker_started; fi"
+        "mkdir -p $WORKER_DIR/jobs $WORKER_DIR/results $WORKER_DIR/cancel; wpid=\"${'$'}(cat $WORKER_DIR/worker.pid 2>/dev/null)\"; " +
+        "if [ -n \"${'$'}wpid\" ] && kill -0 \"${'$'}wpid\" 2>/dev/null; then " +
+        "if [ ! -r \"/proc/${'$'}wpid/cmdline\" ]; then echo 'ERROR: worker pid exists but its identity cannot be verified through /proc; inspect it manually before removing the stale pid file' >&2; exit 1; fi; " +
+        "wcmd=\"${'$'}(tr '\\0' ' ' < \"/proc/${'$'}wpid/cmdline\" 2>/dev/null)\"; case \"${'$'}wcmd\" in " +
+        "*\"/.opua-worker/worker.py\"*) expected=\"3 pid=${'$'}wpid\"; actual=\"${'$'}(cat $WORKER_DIR/worker.version 2>/dev/null)\"; if [ \"${'$'}actual\" = \"${'$'}expected\" ]; then echo worker_already_running; exit 0; fi; echo 'ERROR: compatible-path worker is already running with an older/unknown version; stop it before starting the new worker' >&2; exit 1;; " +
+        "*) echo worker_starting_after_stale_pid;; esac; fi; " +
+        "nohup python3 $WORKER_DIR/worker.py > $WORKER_DIR/worker.log 2>&1 & echo ${'$'}! > $WORKER_DIR/worker.pid; echo worker_started"
 
     fun workerStatusCommand(): String =
-        "if [ -f $WORKER_DIR/worker.pid ] && kill -0 ${'$'}(cat $WORKER_DIR/worker.pid) 2>/dev/null; then echo worker_running pid=${'$'}(cat $WORKER_DIR/worker.pid); else echo worker_stopped; fi; echo queued=${'$'}(find $WORKER_DIR/jobs -type f -name 'job_*.sh' 2>/dev/null | wc -l); echo running=${'$'}(find $WORKER_DIR/jobs -type f -name 'job_*.running' 2>/dev/null | wc -l); echo results=${'$'}(find $WORKER_DIR/results -type f -name 'job_*.json' 2>/dev/null | wc -l); tail -20 $WORKER_DIR/worker.log 2>/dev/null || true"
+        "wpid=\"${'$'}(cat $WORKER_DIR/worker.pid 2>/dev/null)\"; if [ -n \"${'$'}wpid\" ] && kill -0 \"${'$'}wpid\" 2>/dev/null; then " +
+        "if [ -r \"/proc/${'$'}wpid/cmdline\" ]; then wcmd=\"${'$'}(tr '\\0' ' ' < \"/proc/${'$'}wpid/cmdline\" 2>/dev/null)\"; case \"${'$'}wcmd\" in " +
+        "*\"/.opua-worker/worker.py\"*) expected=\"3 pid=${'$'}wpid\"; actual=\"${'$'}(cat $WORKER_DIR/worker.version 2>/dev/null)\"; if [ \"${'$'}actual\" = \"${'$'}expected\" ]; then echo worker_running_verified pid=${'$'}wpid; else echo worker_running_unverified_version pid=${'$'}wpid; fi;; " +
+        "*) echo worker_pid_mismatch_or_reused pid=${'$'}wpid;; esac; else echo worker_pid_present_no_procfs pid=${'$'}wpid; fi; " +
+        "else echo worker_stopped; fi; echo queued=${'$'}(find $WORKER_DIR/jobs -type f -name 'job_*.sh' 2>/dev/null | wc -l); echo running=${'$'}(find $WORKER_DIR/jobs -type f -name 'job_*.running' 2>/dev/null | wc -l); echo results=${'$'}(find $WORKER_DIR/results -type f -name 'job_*.json' 2>/dev/null | wc -l); tail -20 $WORKER_DIR/worker.log 2>/dev/null || true"
 
     fun workerJobsCommand(): String =
         "echo queued_begin; for f in $WORKER_DIR/jobs/job_*.sh; do [ -e \"${'$'}f\" ] || continue; basename \"${'$'}f\" .sh; done; echo queued_end; " +
@@ -94,7 +104,12 @@ object RemoteSshSupport {
     }
 
     fun workerStopCommand(): String =
-        "if [ -f $WORKER_DIR/worker.pid ]; then kill ${'$'}(cat $WORKER_DIR/worker.pid) 2>/dev/null || true; rm -f $WORKER_DIR/worker.pid; echo worker_stopped; else echo worker_not_running; fi"
+        "if [ ! -f $WORKER_DIR/worker.pid ]; then echo worker_not_running; exit 0; fi; wpid=\"${'$'}(cat $WORKER_DIR/worker.pid 2>/dev/null)\"; " +
+        "if [ -z \"${'$'}wpid\" ] || ! kill -0 \"${'$'}wpid\" 2>/dev/null; then rm -f $WORKER_DIR/worker.pid; echo worker_not_running_stale_pid_removed; exit 0; fi; " +
+        "if [ ! -r \"/proc/${'$'}wpid/cmdline\" ]; then echo 'ERROR: worker pid exists but its identity cannot be verified through /proc; not stopping it' >&2; exit 1; fi; " +
+        "wcmd=\"${'$'}(tr '\\0' ' ' < \"/proc/${'$'}wpid/cmdline\" 2>/dev/null)\"; case \"${'$'}wcmd\" in " +
+        "*\"/.opua-worker/worker.py\"*) kill \"${'$'}wpid\" 2>/dev/null || true; sleep 2; if kill -0 \"${'$'}wpid\" 2>/dev/null && [ -s \"/proc/${'$'}wpid/cmdline\" ]; then echo 'ERROR: worker did not exit after SIGTERM; pid file preserved' >&2; exit 1; fi; rm -f $WORKER_DIR/worker.pid; echo worker_stopped;; " +
+        "*) rm -f $WORKER_DIR/worker.pid; echo worker_not_running_stale_pid_removed;; esac"
 
     fun workerSubmitCommand(jobId: String, script: String): String {
         require(JOB_ID.matches(jobId)) { "invalid job id" }

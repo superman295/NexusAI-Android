@@ -154,6 +154,66 @@ class RemoteSshSupportTest {
         assertTrue(output.contains("live-stderr-tail"))
     }
 
+    @Test fun workerLifecycleCommandsStartVerifyAndStopRealWorker() {
+        assumeTrue(pythonAvailable())
+        val home = tmp.newFolder("worker-lifecycle-home")
+        val root = File(home, ".opua-worker").apply { mkdirs() }
+        File(root, "worker.py").writeText(RemoteSshSupport.WORKER_SCRIPT)
+
+        val start = ProcessBuilder("/bin/sh", "-c", RemoteSshSupport.workerStartCommand()).apply {
+            environment()["HOME"] = home.absolutePath
+            redirectErrorStream(true)
+        }.start()
+        val startOutput = start.inputStream.readBytes().toString(Charsets.UTF_8)
+        assertTrue("workerStartCommand failed: $startOutput", start.waitFor() == 0)
+        assertTrue(startOutput.contains("worker_started"))
+        assertTrue("worker version was not written", waitForFile(File(root, "worker.version")))
+
+        val secondStart = ProcessBuilder("/bin/sh", "-c", RemoteSshSupport.workerStartCommand()).apply {
+            environment()["HOME"] = home.absolutePath
+            redirectErrorStream(true)
+        }.start()
+        val secondStartOutput = secondStart.inputStream.readBytes().toString(Charsets.UTF_8)
+        assertTrue("second workerStartCommand failed: $secondStartOutput", secondStart.waitFor() == 0)
+        assertTrue(secondStartOutput.contains("worker_already_running"))
+
+        val status = ProcessBuilder("/bin/sh", "-c", RemoteSshSupport.workerStatusCommand()).apply {
+            environment()["HOME"] = home.absolutePath
+            redirectErrorStream(true)
+        }.start()
+        val statusOutput = status.inputStream.readBytes().toString(Charsets.UTF_8)
+        assertTrue("workerStatusCommand failed: $statusOutput", status.waitFor() == 0)
+        assertTrue(statusOutput.contains("worker_running_verified"))
+
+        val stop = ProcessBuilder("/bin/sh", "-c", RemoteSshSupport.workerStopCommand()).apply {
+            environment()["HOME"] = home.absolutePath
+            redirectErrorStream(true)
+        }.start()
+        val stopOutput = stop.inputStream.readBytes().toString(Charsets.UTF_8)
+        assertTrue("workerStopCommand failed: $stopOutput", stop.waitFor() == 0)
+        assertTrue(stopOutput.contains("worker_stopped"))
+        assertTrue(!File(root, "worker.pid").exists())
+
+        val badHome = tmp.newFolder("worker-stop-wrongpid-home")
+        val badRoot = File(badHome, ".opua-worker").apply { mkdirs() }
+        val wrongProcess = ProcessBuilder("/bin/sh", "-c", "sleep 30").start()
+        try {
+            val wrongPid = processPid(wrongProcess)
+            File(badRoot, "worker.pid").writeText("$wrongPid\n")
+            val badStop = ProcessBuilder("/bin/sh", "-c", RemoteSshSupport.workerStopCommand()).apply {
+                environment()["HOME"] = badHome.absolutePath
+                redirectErrorStream(true)
+            }.start()
+            val badStopOutput = badStop.inputStream.readBytes().toString(Charsets.UTF_8)
+            assertTrue("workerStopCommand failed on stale pid: $badStopOutput", badStop.waitFor() == 0)
+            assertTrue(badStopOutput.contains("worker_not_running_stale_pid_removed"))
+            assertTrue("workerStopCommand killed a non-worker process", File("/proc/$wrongPid").exists())
+        } finally {
+            wrongProcess.destroy()
+            if (!wrongProcess.waitFor(2, TimeUnit.SECONDS)) wrongProcess.destroyForcibly()
+        }
+    }
+
     @Test fun workerCancelCommandVerifiesLiveWorkerIdentity() {
         assumeTrue(pythonAvailable())
         val home = tmp.newFolder("worker-cancel-command-home")
