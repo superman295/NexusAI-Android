@@ -854,11 +854,24 @@ private fun ProjectsTab(onRunPromptInChat: (String) -> Unit) {
                     Text(p.localDir, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
                     if (p.githubRepo.isNotBlank()) Text(hubTr("GitHub: ${p.githubRepo}", "GitHub: ${p.githubRepo}"), style = MaterialTheme.typography.bodySmall)
                     Text(hubTr("Languages: ${p.languages.joinToString().ifEmpty { "-" }} | Checkpoints: ${p.checkpoints.size}", "Linguagens: ${p.languages.joinToString().ifEmpty { "-" }} | Checkpoints: ${p.checkpoints.size}"), style = MaterialTheme.typography.bodySmall)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = {
-                            onRunPromptInChat(hubTr("Analyze project '${p.name}' at ${p.localDir} and summarize structure, dependencies, and next steps.", "Analise o projeto '${p.name}' em ${p.localDir} e resuma estrutura, dependências e próximos passos."))
-                        }) { Text(hubTr("Open in Agent", "Abrir no agente")) }
-                        TextButton(onClick = { scope.launch { AppGraph.projects.delete(p.id) } }) { Text(hubTr("Remove", "Remover")) }
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = {
+                                onRunPromptInChat("Use nexus_code_open for project_id ${p.id}, inspect the indexed evidence, then summarize structure, dependencies and the safest next coding step in Portuguese.")
+                            }) { Text(hubTr("NEXUS Code", "NEXUS Code")) }
+                            OutlinedButton(onClick = {
+                                onRunPromptInChat("Use nexus_code_status and nexus_code_diff for project_id ${p.id}; report the real plan, changes and missing validation in Portuguese.")
+                            }) { Text(hubTr("Status + diff", "Status + diff")) }
+                            OutlinedButton(onClick = {
+                                onRunPromptInChat("Use nexus_code_verify kind=test for project_id ${p.id}; if no test command exists, diagnose honestly and do not invent success. Report evidence in Portuguese.")
+                            }) { Text(hubTr("Test", "Testar")) }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = {
+                                onRunPromptInChat("Use nexus_code_verify kind=build for project_id ${p.id}; record the real exit code and fix only evidence-backed failures.")
+                            }) { Text(hubTr("Build", "Compilar")) }
+                            TextButton(onClick = { scope.launch { AppGraph.projects.delete(p.id) } }) { Text(hubTr("Remove", "Remover")) }
+                        }
                     }
                 }
             }
