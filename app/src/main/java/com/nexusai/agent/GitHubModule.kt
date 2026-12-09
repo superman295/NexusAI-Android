@@ -351,12 +351,13 @@ internal class GitHubModule(
                     "message" to str("Commit message."),
                     "files" to buildJsonObject {
                         put("type", JsonPrimitive("array"))
-                        put("description", JsonPrimitive("Files to write atomically; each item needs path and full text content. Maximum 100 files."))
+                        put("description", JsonPrimitive("Files to write atomically; each item needs path and full text content. Optional mode is 100644, 100755 or 120000; 120000 creates/updates a symlink whose content is the target path. Maximum 100 files / 500000 total chars."))
                         put("items", buildJsonObject {
                             put("type", JsonPrimitive("object"))
                             put("properties", buildJsonObject {
                                 put("path", str("Repository-relative file path."))
                                 put("content", str("Full UTF-8 file content."))
+                                put("mode", str("Optional Git file mode: 100644 normal, 100755 executable, or 120000 symlink."))
                             })
                             put("required", kotlinx.serialization.json.buildJsonArray {
                                 add(JsonPrimitive("path"))
