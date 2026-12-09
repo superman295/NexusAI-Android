@@ -1,5 +1,14 @@
 # Changelog — NEXUS AI
 
+## [6.0.0-alpha12] - 2026-12-09
+
+### Universal Agent Platform alpha 12
+- O worker persistente SSH passou a gravar metadados PID/início por job e a executar cada job por wrapper que preserva o código de saída mesmo quando o worker reinicia.
+- Jobs `.running` verificáveis são recuperados após reinício do worker: o novo processo valida identidade por `/proc`, continua monitorando timeout/saída/cancelamento e finaliza o resultado com `recovered=true`; jobs legados sem metadata viram `.orphaned` com resultado `interrupted` explícito em vez de ficarem eternamente como execução falsa.
+- `ssh_worker_jobs` agora distingue `running_verified`, `pid_present_unverified`, `pid_present_no_procfs`, `no_live_process`, `untracked_legacy` e lista órfãos, sem transformar marcadores antigos em estado vivo inventado.
+- Nova ferramenta `ssh_worker_output` lê cauda limitada de stdout/stderr enquanto o job ainda executa; o JSON final de `ssh_worker_result` continua sendo a fonte autoritativa.
+- O protocolo de cancelamento foi versionado para worker 3 e continua falhando fechado quando um processo worker antigo ainda está ativo.
+
 ## [6.0.0-alpha11] - 2026-12-09
 
 ### Universal Agent Platform alpha 11
