@@ -206,6 +206,10 @@ class GitHubClientTest {
                         deleteCount += 1
                         MockResponse().setResponseCode(204)
                     }
+                    path == "/repos/o/r/git/refs/heads/release%231" && request.method == "DELETE" -> {
+                        deleteCount += 1
+                        MockResponse().setResponseCode(204)
+                    }
                     else -> MockResponse().setResponseCode(404)
                 }
             }
@@ -225,7 +229,8 @@ class GitHubClientTest {
             }
             assertTrue(failed)
             assertTrue(gh.deleteBranch("o", "r", "feature").contains("Deleted branch"))
-            assertEquals(1, deleteCount)
+            assertTrue(gh.deleteBranch("o", "r", "release#1").contains("release#1"))
+            assertEquals(2, deleteCount)
         } finally {
             server.shutdown()
         }

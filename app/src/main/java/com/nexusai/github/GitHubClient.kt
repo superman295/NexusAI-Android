@@ -21,6 +21,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
 import java.util.Base64
+import java.net.URLEncoder
 
 @Serializable
 data class GitHubRepoInfo(
@@ -90,6 +91,11 @@ data class GitHubArtifact(
 )
 
 class GitHubApiException(val status: Int, message: String) : RuntimeException(message)
+
+/** Git refs keep slash hierarchy in API paths, but every segment still needs percent-encoding for spaces, #, ? and %. */
+private fun encodeGitRefName(ref: String): String = ref.split('/').joinToString("/") { segment ->
+    URLEncoder.encode(segment, Charsets.UTF_8.name()).replace("+", "%20")
+}
 
 /**
  * Official GitHub REST API v3 client for autonomous coding, version control,
@@ -175,11 +181,11 @@ class GitHubClient(
     }
 
     suspend fun createBranch(owner: String, repo: String, newBranch: String, fromBranch: String = "main"): String {
-        val (_, refText) = request("GET", "/repos/$owner/$repo/git/ref/heads/$fromBranch")
+        val (_, refText) = request("GET", "/repos/$owner/$repo/git/ref/heads/${encodeGitRefName(fromBranch)}")
         val sha = json.parseToJsonElement(refText).jsonObject["object"]?.jsonObject?.get("sha")?.jsonPrimitive?.contentOrNull
             ?: throw GitHubApiException(500, "Could not resolve SHA for branch $fromBranch")
         val existingSha = try {
-            val (_, existingText) = request("GET", "/repos/$owner/$repo/git/ref/heads/$newBranch")
+            val (_, existingText) = request("GET", "/repos/$owner/$repo/git/ref/heads/${encodeGitRefName(newBranch)}")
             json.parseToJsonElement(existingText).jsonObject["object"]?.jsonObject?.get("sha")?.jsonPrimitive?.contentOrNull
         } catch (e: GitHubApiException) {
             if (e.status == 404) null else throw e
@@ -198,7 +204,7 @@ class GitHubClient(
 
     suspend fun deleteBranch(owner: String, repo: String, branch: String): String {
         require(branch.isNotBlank()) { "branch is required" }
-        request("DELETE", "/repos/$owner/$repo/git/refs/heads/$branch")
+        request("DELETE", "/repos/$owner/$repo/git/refs/heads/${encodeGitRefName(branch)}")
         return "Deleted branch $branch from $owner/$repo"
     }
 
@@ -243,7 +249,7 @@ class GitHubClient(
             cleanRef
         } else {
             runCatching {
-                val (_, refText) = request("GET", "/repos/$owner/$repo/git/ref/heads/$cleanRef")
+                val (_, refText) = request("GET", "/repos/$owner/$repo/git/ref/heads/${encodeGitRefName(cleanRef)}")
                 json.parseToJsonElement(refText).jsonObject["object"]?.jsonObject?.get("sha")?.jsonPrimitive?.contentOrNull
             }.getOrNull() ?: cleanRef
         }
@@ -299,7 +305,7 @@ class GitHubClient(
         require(cleanModes.size == fileModes.size) { "duplicate mode paths are not allowed in one atomic commit" }
         require(cleanModes.keys.all { key -> cleanFiles.any { it.first == key } }) { "fileModes entries must correspond to written file paths" }
         require(cleanModes.values.all { it in setOf("100644", "100755", "120000") }) { "file mode must be 100644, 100755 or 120000" }
-        val (_, refText) = request("GET", "/repos/$owner/$repo/git/ref/heads/$branch")
+        val (_, refText) = request("GET", "/repos/$owner/$repo/git/ref/heads/${encodeGitRefName(branch)}")
         val baseCommitSha = json.parseToJsonElement(refText).jsonObject["object"]?.jsonObject?.get("sha")?.jsonPrimitive?.contentOrNull
             ?: throw GitHubApiException(500, "Could not resolve commit SHA for branch $branch")
         val (_, commitText) = request("GET", "/repos/$owner/$repo/git/commits/$baseCommitSha")
@@ -425,7 +431,7 @@ class GitHubClient(
             put("sha", JsonPrimitive(newCommitSha))
             put("force", JsonPrimitive(false))
         }
-        request("PATCH", "/repos/$owner/$repo/git/refs/heads/$branch", refPayload)
+        request("PATCH", "/repos/$owner/$repo/git/refs/heads/${encodeGitRefName(branch)}", refPayload)
         val url = newCommitObject["html_url"]?.jsonPrimitive?.contentOrNull.orEmpty()
         val operationSummary = "${cleanFiles.size} write(s)" + if (cleanDeletes.isNotEmpty()) ", ${cleanDeletes.size} deletion(s)" else ""
         return "Committed $operationSummary atomically on $branch (commit ${newCommitSha.take(10)})" +
