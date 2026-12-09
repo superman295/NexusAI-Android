@@ -116,20 +116,24 @@ class SubagentModuleWriteTest {
         val sawPlannerReadOnly = java.util.concurrent.atomic.AtomicBoolean(false)
         val sawExecutorWrite = java.util.concurrent.atomic.AtomicBoolean(false)
         val sawAuditorReadOnly = java.util.concurrent.atomic.AtomicBoolean(false)
+        val promptsByRole = java.util.concurrent.ConcurrentHashMap<String, String>()
         val client = object : ModelClient {
             override suspend fun next(instructions: String, input: List<InputItem>, tools: List<ToolSpec>, onTextDelta: (String) -> Unit): ModelTurn {
                 val prompt = input.filterIsInstance<InputItem.UserText>().first().text
                 val hasWrite = tools.any { it.name == SubagentModule.WRITE_FILE }
                 when {
                     prompt.contains("Role: planner") -> {
+                        promptsByRole["planner"] = prompt
                         if (!hasWrite) sawPlannerReadOnly.set(true)
                         return ModelTurn("plan done", emptyList(), Usage(1, 1))
                     }
                     prompt.contains("Role: executor") -> {
+                        promptsByRole["executor"] = prompt
                         if (hasWrite) sawExecutorWrite.set(true)
                         return ModelTurn("executor done", emptyList(), Usage(1, 1))
                     }
                     prompt.contains("Role: auditor") -> {
+                        promptsByRole["auditor"] = prompt
                         if (!hasWrite) sawAuditorReadOnly.set(true)
                         return ModelTurn("audit done", emptyList(), Usage(1, 1))
                     }
@@ -145,6 +149,7 @@ class SubagentModuleWriteTest {
             put("executor_write_paths", target.absolutePath)
         }, context)
         assertFalse(result.output.startsWith("ERROR"))
+        assertTrue(result.output.contains("structured pipeline"))
         repeat(120) {
             if (center.list().count { it.result.isNotBlank() } == 3) return@repeat
             kotlinx.coroutines.delay(5)
@@ -152,6 +157,10 @@ class SubagentModuleWriteTest {
         assertTrue(sawPlannerReadOnly.get())
         assertTrue(sawExecutorWrite.get())
         assertTrue(sawAuditorReadOnly.get())
+        assertTrue(promptsByRole["executor"].orEmpty().contains("plan done"))
+        assertTrue(promptsByRole["auditor"].orEmpty().contains("executor done"))
+        assertTrue(promptsByRole["executor"].orEmpty().contains("If scoped write tools"))
+        assertFalse(promptsByRole["executor"].orEmpty().contains("You are read-only"))
         assertTrue(gate.confirms.single().second.contains(target.canonicalPath))
         assertTrue(center.list().single { it.role == "executor" }.task.contains("Scoped write access"))
     }

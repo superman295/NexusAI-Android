@@ -43,7 +43,7 @@ internal class SubagentModule(
         ),
         ToolSpec(
             DELEGATE_TEAM,
-            "Delegate a complex objective to distinct planner/executor/auditor supervised subagents. Planner and auditor remain read-only. Executor may receive exact approved file write scope through executor_write_paths, while destructive commands/shell remain unavailable. Prevents duplicate active tasks and may use different configured provider modes.",
+            "Delegate a complex objective to distinct planner/executor/auditor supervised subagents. By default runs a structured pipeline: executor waits for the planner report, auditor waits for planner/executor evidence, and dependency reports are injected as data rather than instructions. Planner and auditor remain read-only. Executor may receive exact approved file write scope through executor_write_paths, while destructive commands/shell remain unavailable. Prevents duplicate active tasks and may use different configured provider modes.",
             obj(
                 "objective" to str("Complex objective requiring coordinated analysis."),
                 "include_executor" to prop("boolean", "Include implementation-focused executor; default true."),
@@ -51,6 +51,7 @@ internal class SubagentModule(
                 "executor_model" to str("Optional configured provider mode for executor."),
                 "auditor_model" to str("Optional configured provider mode for auditor."),
                 "executor_write_paths" to str("Optional comma-separated exact files the executor may write. Maximum 8 files; never directories or broad roots. User confirmation is required."),
+                "pipeline" to prop("boolean", "Run planner→executor→auditor with structured dependency reports; default true. false starts independent parallel agents."),
                 required = listOf("objective"),
             ),
         ),
@@ -100,7 +101,7 @@ internal class SubagentModule(
         if (!confirmationGate.confirm(category, "Start a supervised headless subagent using $modelLabel? This consumes tokens/quota from the configured provider account.$writeNote")) {
             return ToolResult("DECLINED by user", null, null, null)
         }
-        val effectiveTask = if (writeScope.isEmpty()) task else task + "\n\nScoped write access: you may modify only these exact files through subagent_write_file/subagent_edit_file:\n" + writeScope.joinToString("\n") { "- $it" } + WRITE_REPORT_REQUIREMENT
+        val effectiveTask = if (writeScope.isEmpty()) task else task + "\n\nScoped write access: you may modify only these exact files through subagent_write_file/subagent_edit_file/subagent_multi_edit:\n" + writeScope.joinToString("\n") { "- $it" } + WRITE_REPORT_REQUIREMENT
         val rec = center.start(selectedModel, role, effectiveTask, selectedTooling, modelLabel)
         return ok("subagent ${rec.id} ${rec.status.name.lowercase()} (${rec.role}, model=$modelLabel); max ${SubagentCenter.MAX_ACTIVE_TOTAL} active/queued, ${center.activeOrQueued()} now" + if (writeScope.isEmpty()) "" else "; scoped file writes enabled=${writeScope.size}")
     }
@@ -111,7 +112,8 @@ internal class SubagentModule(
         val executorPaths = args.str("executor_write_paths").orEmpty()
         if (!includeExecutor && executorPaths.isNotBlank()) return fail("executor_write_paths requires include_executor=true")
         val executorScope = writeScope(executorPaths, if (includeExecutor) "executor" else "")
-        val assignments = com.nexusai.app.SubagentOrchestrator.assignments(objective, includeExecutor)
+        val pipeline = args.bool("pipeline") ?: true
+        val assignments = com.nexusai.app.SubagentOrchestrator.assignments(objective, includeExecutor, executorScope.isNotEmpty(), pipeline)
         val ownerToken = subagentOwner(context)
         val resolved = assignments.map { assignment ->
             val requested = args.str(assignment.role + "_model").orEmpty()
@@ -119,7 +121,7 @@ internal class SubagentModule(
             if (requested.isNotBlank() && selected == null) return fail("model mode for ${assignment.role} is not configured or supported: $requested")
             val isWriteExecutor = assignment.role == "executor" && executorScope.isNotEmpty()
             val effectiveAssignment = if (!isWriteExecutor) assignment else assignment.copy(
-                task = assignment.task + "\n\nScoped write access: you may modify only these exact files through subagent_write_file/subagent_edit_file:\n" + executorScope.joinToString("\n") { "- $it" } + WRITE_REPORT_REQUIREMENT,
+                task = assignment.task + "\n\nScoped write access: you may modify only these exact files through subagent_write_file/subagent_edit_file/subagent_multi_edit:\n" + executorScope.joinToString("\n") { "- $it" } + WRITE_REPORT_REQUIREMENT,
             )
             ResolvedAgent(
                 assignment = effectiveAssignment,
@@ -138,15 +140,21 @@ internal class SubagentModule(
             return fail("Not enough subagent slots: ${center.activeOrQueued()} active/queued, ${resolved.size} requested, maximum ${com.nexusai.app.SubagentCenter.MAX_ACTIVE_TOTAL}. Nothing was started.")
         }
         val started = mutableListOf<com.nexusai.app.SubagentRecord>()
+        val teamId = "team_" + UUID.randomUUID().toString().take(8)
         try {
             resolved.forEach { item ->
-                started += center.start(item.model, item.assignment.role, item.assignment.task, item.tooling, item.label)
+                val dependencies = if (!pipeline) emptyList() else when (item.assignment.role) {
+                    "executor" -> started.filter { it.role == "planner" }.map { it.id }
+                    "auditor" -> started.map { it.id }
+                    else -> emptyList()
+                }
+                started += center.start(item.model, item.assignment.role, item.assignment.task, item.tooling, item.label, teamId = teamId, dependsOn = dependencies)
             }
         } catch (e: Exception) {
             started.forEach { center.cancel(it.id) }
             return fail("delegation rolled back after partial start failure: ${e.message}; started ids cancelled=${started.joinToString(",") { it.id }.ifBlank { "none" }}")
         }
-        return ok("delegated team: " + started.joinToString(", ") { "${it.role}=${it.id}(${it.status.name.lowercase()}, ${it.modelLabel})" } + "; use subagent_result for each id")
+        return ok("delegated team $teamId (${if (pipeline) "structured pipeline" else "parallel"}): " + started.joinToString(", ") { "${it.role}=${it.id}(${it.status.name.lowercase()}, ${it.modelLabel})" } + "; use subagent_result for each id")
     }
 
     private fun writeScope(raw: String, role: String): List<String> {
@@ -261,6 +269,8 @@ internal class SubagentModule(
 
     private fun render(rec: com.nexusai.app.SubagentRecord): String = buildString {
         append("[${rec.id}] ${rec.status.name.lowercase()} role=${rec.role} tokens=${rec.inputTokens}/${rec.outputTokens}\n")
+        if (rec.teamId.isNotBlank()) append("team: ").append(rec.teamId).append('\n')
+        if (rec.dependsOn.isNotEmpty()) append("depends_on: ").append(rec.dependsOn.joinToString(",")).append('\n')
         append("task: ").append(rec.task.take(500)).append('\n')
         if (rec.actions.isNotEmpty()) append("actions: ").append(rec.actions.joinToString(", ")).append('\n')
         if (rec.result.isNotBlank()) append("result:\n").append(rec.result)

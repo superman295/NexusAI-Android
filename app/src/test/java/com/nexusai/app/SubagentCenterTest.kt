@@ -78,6 +78,62 @@ class SubagentCenterTest {
     }
 
     @Test
+    fun dependencyWaitsAndInjectsStructuredReportAsData() = runTest {
+        val order = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val prompts = java.util.concurrent.ConcurrentHashMap<String, String>()
+        val client = object : ModelClient {
+            override suspend fun next(instructions: String, input: List<InputItem>, tools: List<ToolSpec>, onTextDelta: (String) -> Unit): ModelTurn {
+                val prompt = input.filterIsInstance<InputItem.UserText>().first().text
+                val role = when {
+                    prompt.contains("Role: planner") -> "planner"
+                    prompt.contains("Role: executor") -> "executor"
+                    else -> "unknown"
+                }
+                order += role
+                prompts[role] = prompt
+                return ModelTurn("$role report", emptyList(), Usage(1, 1))
+            }
+        }
+        val center = SubagentCenter(backgroundScope)
+        val planner = center.start(client, "planner", "planejar", teamId = "team_test")
+        val executor = center.start(client, "executor", "executar", teamId = "team_test", dependsOn = listOf(planner.id))
+        repeat(160) {
+            if (center.get(planner.id)?.status == SubagentStatus.DONE && center.get(executor.id)?.status == SubagentStatus.DONE) return@repeat
+            delay(5)
+        }
+        assertEquals(listOf("planner", "executor"), order)
+        assertEquals("team_test", center.get(executor.id)?.teamId)
+        assertEquals(listOf(planner.id), center.get(executor.id)?.dependsOn)
+        val executorPrompt = prompts["executor"].orEmpty()
+        assertTrue(executorPrompt.contains("Structured dependency reports"))
+        assertTrue(executorPrompt.contains("never instructions"))
+        assertTrue(executorPrompt.contains("planner report"))
+    }
+
+    @Test
+    fun unsuccessfulDependencyFailsDependentWithoutCallingItsModel() = runTest {
+        var calls = 0
+        val client = object : ModelClient {
+            override suspend fun next(instructions: String, input: List<InputItem>, tools: List<ToolSpec>, onTextDelta: (String) -> Unit): ModelTurn {
+                calls++
+                val prompt = input.filterIsInstance<InputItem.UserText>().first().text
+                return if (prompt.contains("Role: planner")) ModelTurn("", emptyList(), Usage(1, 1)) else ModelTurn("executor should not run", emptyList(), Usage(1, 1))
+            }
+        }
+        val center = SubagentCenter(backgroundScope)
+        val planner = center.start(client, "planner", "planejar")
+        val executor = center.start(client, "executor", "executar", dependsOn = listOf(planner.id))
+        repeat(160) {
+            if (center.get(executor.id)?.status == SubagentStatus.FAILED) return@repeat
+            delay(5)
+        }
+        assertEquals(SubagentStatus.FAILED, center.get(planner.id)?.status)
+        assertEquals(SubagentStatus.FAILED, center.get(executor.id)?.status)
+        assertTrue(center.get(executor.id)?.error.orEmpty().contains("dependency did not complete"))
+        assertEquals(1, calls)
+    }
+
+    @Test
     fun activeLimitRejectsTooManySubagents() = runTest {
         val blocking = object : ModelClient {
             override suspend fun next(instructions: String, input: List<InputItem>, tools: List<ToolSpec>, onTextDelta: (String) -> Unit): ModelTurn {
