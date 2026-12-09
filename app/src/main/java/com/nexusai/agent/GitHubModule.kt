@@ -47,15 +47,18 @@ internal class GitHubModule(
                     if (!gate.confirm(RiskCategory.CHANGE, summary)) declined() else ok(client.createBranch(owner, repo, branch, from))
                 }
                 "github_list_files" -> {
-                    val (allFiles, truncated) = client.listFiles(
+                    val prefix = args.str("path_prefix").orEmpty().trim().trim('/')
+                    val (files, truncated) = client.listFiles(
                         owner = args.requireStr("owner"),
                         repo = args.requireStr("repo"),
                         ref = args.str("ref") ?: "main",
                         maxEntries = args.int("max_entries") ?: 500,
+                        pathPrefix = prefix,
                     )
-                    val prefix = args.str("path_prefix").orEmpty().trim().trim('/')
-                    val files = if (prefix.isBlank()) allFiles else allFiles.filter { it.path.startsWith("$prefix/") || it.path == prefix }
-                    if (files.isEmpty()) ok("No files found in this repository/ref/path prefix.")
+                    if (files.isEmpty()) ok(
+                        if (truncated) "No files found in the portion returned by GitHub; the repository tree is truncated, so this prefix cannot be ruled out."
+                        else "No files found in this repository/ref/path prefix.",
+                    )
                     else ok(buildString {
                         append("files: ").append(files.size)
                         if (truncated) append(" (truncated; use path_prefix or raise max_entries)")

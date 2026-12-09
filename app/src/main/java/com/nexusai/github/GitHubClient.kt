@@ -185,7 +185,7 @@ class GitHubClient(
 
 
     /** Lists repository files through the official recursive Git Tree API, resolving branch names to commits when needed. */
-    suspend fun listFiles(owner: String, repo: String, ref: String = "main", maxEntries: Int = 500): Pair<List<GitHubTreeEntry>, Boolean> {
+    suspend fun listFiles(owner: String, repo: String, ref: String = "main", maxEntries: Int = 500, pathPrefix: String = ""): Pair<List<GitHubTreeEntry>, Boolean> {
         val cleanRef = ref.ifBlank { "main" }
         val treeRef = if (Regex("[0-9a-fA-F]{7,40}").matches(cleanRef)) {
             cleanRef
@@ -207,8 +207,10 @@ class GitHubClient(
                 size = o["size"]?.jsonPrimitive?.longOrNull ?: 0L,
             )
         }.orEmpty()
-        val limited = entries.take(maxEntries.coerceIn(1, 2_000))
-        val truncated = root["truncated"]?.jsonPrimitive?.contentOrNull == "true" || entries.size > limited.size
+        val prefix = pathPrefix.trim().trim('/')
+        val filtered = if (prefix.isBlank()) entries else entries.filter { it.path == prefix || it.path.startsWith("$prefix/") }
+        val limited = filtered.take(maxEntries.coerceIn(1, 2_000))
+        val truncated = root["truncated"]?.jsonPrimitive?.contentOrNull == "true" || filtered.size > limited.size
         return limited to truncated
     }
 

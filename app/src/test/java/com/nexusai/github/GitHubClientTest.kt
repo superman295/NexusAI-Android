@@ -50,6 +50,29 @@ class GitHubClientTest {
         }
     }
 
+
+    @Test fun listFilesFiltersPrefixBeforeApplyingOutputLimit() = runBlocking {
+        val server = MockWebServer()
+        val entries = (1..50).joinToString(",") { """{"path":"src/file$it.kt","type":"blob","size":1}""" } +
+            """,{"path":"z/late.kt","type":"blob","size":2}"""
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                if (request.path == "/repos/o/r/git/trees/main?recursive=1") {
+                    MockResponse().setBody("""{"tree":[$entries],"truncated":false}""")
+                } else MockResponse().setResponseCode(404)
+        }
+        server.start()
+        try {
+            val gh = GitHubClient(OkHttpClient(), tokenProvider = { "ghp_test_token" }, baseUrl = server.url("").toString())
+            val (files, truncated) = gh.listFiles("o", "r", "main", maxEntries = 10, pathPrefix = "z")
+            assertEquals(1, files.size)
+            assertEquals("z/late.kt", files[0].path)
+            assertEquals(false, truncated)
+        } finally {
+            server.shutdown()
+        }
+    }
+
     @Test fun commitFilesCreatesOneAtomicGitDataCommit() = runBlocking {
         val server = MockWebServer()
         val seenPaths = java.util.Collections.synchronizedList(mutableListOf<String>())
