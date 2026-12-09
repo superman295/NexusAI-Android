@@ -4,8 +4,8 @@
 - Upload/download limpam ou tentam limpar o staging remoto em sucesso, falha de cópia e exceções de transporte; erros de cleanup são reportados sem esconder incerteza quando SSH cai.
 - A superfície continua sem volumes, flags arbitrárias, modo privilegiado, rede host ou escolha arbitrária de caminho do host fora do staging temporário.
 - Evidência local complementar: semântica `docker cp` validada contra daemon Docker real da VM com upload, leitura dentro do container, download e conteúdo idêntico; isso não valida transporte Android/SSH real.
-- Validação final completa será registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA17.md` após build/instalação.
-- Estado: alpha17 em validação local neste ambiente; não é a versão final completa da plataforma 6.0.
+- Validação final completa registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA17.md`: 1.612 testes/flavor, 0 falhas/erros, lint/build/assinatura/zipalign aprovados, semântica `docker cp` validada contra daemon real da VM e atualização alpha16→alpha17 preservada no emulador.
+- Estado: alpha17 validada localmente neste ambiente; não é a versão final completa da plataforma 6.0.
 
 ## 2026-12-09 — NEXUS 6.0.0-alpha16 validation candidate
 
