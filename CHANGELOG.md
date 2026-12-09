@@ -5,6 +5,9 @@
 - `github_commit_files` agora remove arquivos atomicamente no mesmo commit Git Data, exige confirmação DELETE para remoções e aceita modos Git explícitos `100644`/`100755`/`120000`, incluindo executáveis e symlinks.
 - Branches GitHub tornaram-se recuperáveis: criar uma branch já existente no mesmo commit é idempotente, divergência é bloqueada com erro claro e exclusão de branch exige confirmação DELETE.
 - Workflows `workflow_dispatch` aceitam inputs JSON validados e usam o branch padrão real do repositório quando ref é omitida, inclusive no runtime universal.
+- O parser do runtime GitHub Actions preserva espaços dentro de valores JSON, aceita JSON delimitado por aspas externas e reconhece inputs mesmo quando a ref é omitida.
+- Referências Git com caracteres especiais, como `#`, espaços ou `%`, agora são percent-encoded por segmento nas rotas da API sem corromper a hierarquia de `/`.
+- Commits atômicos preservam exatamente nomes de arquivos Git com espaços no início/fim e aplicam modos apenas ao caminho exato correspondente.
 - Leituras truncadas de arquivos/PRs agora são marcadas explicitamente para impedir que o agente confunda conteúdo parcial com arquivo completo.
 
 ## [6.0.0-alpha3] - 2026-12-09

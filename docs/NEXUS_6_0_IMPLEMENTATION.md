@@ -117,7 +117,8 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - `SemanticFileLockExecutorTest`
 - `RuntimeModuleFeatureGateTest`
 - `GitHubClientTest` ampliado para commits atômicos com remoção, modos explícitos, branches idempotentes/exclusão, PRs e check-runs
-- `GitHubModuleTest` para branch padrão real do repositório
+- `GitHubModuleTest` para branch padrão real do repositório e confirmações DELETE/SEND antes de remoções/atualizações de PR
+- `UniversalRuntimeCenterTest` ampliado para inputs `workflow_dispatch` com espaços internos, JSON citado e resolução do branch padrão quando a ref é omitida
 - `PtTranslationsTest` ampliado para cobrir fallback pt-BR de rótulos centrais
 
 ## Cenários de aceitação: estado honesto
