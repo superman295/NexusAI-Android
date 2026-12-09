@@ -22,7 +22,7 @@ internal class RuntimeModule(
         ),
         ToolSpec(
             "runtime_exec",
-            "Execute a shell command in the best real runtime or an explicitly selected runtime. Heavy/long work prefers configured SSH; local work prefers Termux. With runtime_id=github-actions use official workflow operations: workflows|runs|trigger|run|wait|jobs|logs|artifacts|cancel owner/repo ...; Actions is not an arbitrary shell. With runtime_id=docker:<server-id> use controlled operations: status/images/ps/run/start/logs/stop; Docker is not a host shell. Never reports success without the operation result.",
+            "Execute a shell command in the best real runtime or an explicitly selected runtime. Heavy/long work prefers configured SSH; local work prefers Termux. With runtime_id=github-actions use official workflow operations: workflows|runs|trigger|run|wait|jobs|logs|artifacts|cancel owner/repo ...; Actions is not an arbitrary shell. With runtime_id=docker:<server-id> use controlled operations: status/images/ps/run/start/logs/stop/remove; Docker is not a host shell. Never reports success without the operation result.",
             schema(required = listOf("command"), props = mapOf(
                 "command" to prop("string", "Shell command, GitHub Actions operation when runtime_id=github-actions, or controlled Docker operation when runtime_id=docker:<server-id>."),
                 "working_dir" to prop("string", "Optional working directory."),
@@ -101,7 +101,8 @@ internal class RuntimeModule(
             return fail("Runtime ${selected.second.id} is a managed cloud coding agent, not a shell. Use devin_cloud_create/devin_cloud_send for external agent work.")
         }
         val commandRisk = TermuxRiskClassifier.classify(command)
-        val category = if (commandRisk == com.nexusai.termux.CommandRiskLevel.DESTRUCTIVE) RiskCategory.DELETE else RiskCategory.CHANGE
+        val dockerLifecycleMutation = selected.second.type == RuntimeType.CONTAINER && command.trim().matches(Regex("^(stop|remove)\\s+\\S+"))
+        val category = if (commandRisk == com.nexusai.termux.CommandRiskLevel.DESTRUCTIVE || dockerLifecycleMutation) RiskCategory.DELETE else RiskCategory.CHANGE
         val confirmText = "Run command on ${selected.second.label} (${selected.second.id})?\n$command"
         if (!gate.confirm(category, confirmText)) return declined()
         val result = selected.first.execute(request)

@@ -17,7 +17,7 @@ internal data class DockerRunSpec(
 )
 
 internal object DockerCommandSupport {
-    const val USAGE = "Use docker operations: status; images; ps; run <image> [mem=512m] [cpus=1] [network=none] -- <command>; start <nexus-name> <image> [mem=512m] [cpus=1] [network=none] -- <command>; logs <nexus-name>; stop <nexus-name>."
+    const val USAGE = "Use docker operations: status; images; ps; run <image> [mem=512m] [cpus=1] [network=none] -- <command>; start <nexus-name> <image> [mem=512m] [cpus=1] [network=none] -- <command>; logs <nexus-name>; stop <nexus-name>; remove <nexus-name> after it stops."
 
     private val IMAGE = Regex("""^[A-Za-z0-9][A-Za-z0-9._/:@+-]{1,255}$""")
     private val MEMORY = Regex("""^[1-9][0-9]{0,4}[KMGkmg]?$""")
@@ -125,6 +125,11 @@ internal object DockerCommandSupport {
         return "docker stop ${q(name)}"
     }
 
+    fun removeCommand(name: String): String {
+        validateName(name)
+        return "docker rm ${q(name)}"
+    }
+
     fun parseContainerRows(output: String, limit: Int = 60): List<DockerContainerRow> = output.lineSequence()
         .map { it.trimEnd() }
         .filter { it.isNotBlank() }
@@ -174,6 +179,7 @@ class DockerRuntime(
                 line.startsWith("start ") -> DockerCommandSupport.runCommand(DockerCommandSupport.parseRun(line, detached = true), detached = true)
                 line.startsWith("logs ") -> DockerCommandSupport.logsCommand(DockerCommandSupport.parseSingleName(line, "logs"))
                 line.startsWith("stop ") -> DockerCommandSupport.stopCommand(DockerCommandSupport.parseSingleName(line, "stop"))
+                line.startsWith("remove ") -> DockerCommandSupport.removeCommand(DockerCommandSupport.parseSingleName(line, "remove"))
                 else -> return error(request.command, DockerCommandSupport.USAGE)
             }
             val remote = remoteExecute(remoteCommand, request.timeoutMs)

@@ -1,5 +1,6 @@
 package com.nexusai.agent
 
+import com.nexusai.risk.RiskCategory
 import com.nexusai.runtime.RuntimeCapabilities
 import com.nexusai.runtime.RuntimeExecutionRequest
 import com.nexusai.runtime.RuntimeExecutionResult
@@ -79,6 +80,23 @@ class RuntimeModuleFeatureGateTest {
         }, context)
         assertTrue(result.output.contains("runtime=docker:srv1"))
         assertEquals(1, runtime.executions)
+    }
+
+
+    @Test
+    fun dockerStopAndRemoveRequireDeleteConfirmationCategory() = runTest {
+        val runtime = FakeRuntime(RuntimeType.CONTAINER, "docker:srv1")
+        val gate = FakeUserGate()
+        val module = RuntimeModule(UniversalRuntimeCenter(listOf(runtime)), gate) { false }
+        module.run("runtime_exec", buildJsonObject {
+            put("command", "stop nexus-job")
+            put("runtime_id", "docker:srv1")
+        }, context)
+        module.run("runtime_exec", buildJsonObject {
+            put("command", "remove nexus-job")
+            put("runtime_id", "docker:srv1")
+        }, context)
+        assertEquals(listOf(RiskCategory.DELETE, RiskCategory.DELETE), gate.confirms.map { it.first })
     }
 
     @Test

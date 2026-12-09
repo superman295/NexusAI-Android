@@ -93,6 +93,17 @@ class DockerRuntimeTest {
     }
 
     @Test
+    fun removeUsesPlainDockerRmOnlyForValidatedStoppedNexusContainer() = runTest {
+        val calls = mutableListOf<String>()
+        val rt = runtime(calls, stdout = "nexus-job\n")
+        assertTrue(rt.execute(RuntimeExecutionRequest("remove nexus-job")).success)
+        assertEquals("docker rm 'nexus-job'", calls.single())
+        calls.clear()
+        assertFalse(rt.execute(RuntimeExecutionRequest("remove system-sidecar")).success)
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test
     fun statusAndImagesUseRealRemoteDockerCli() = runTest {
         val calls = mutableListOf<String>()
         val rt = runtime(calls, stdout = "docker_binary=/usr/bin/docker\n")
