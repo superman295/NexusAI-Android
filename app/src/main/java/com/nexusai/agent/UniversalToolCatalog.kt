@@ -61,6 +61,8 @@ object UniversalToolCatalog {
         "workflow_run" to Curated(UniversalToolEnvironment.WORKFLOW, UniversalToolRisk.LOCAL_CHANGE, emptyList(), listOf("workflow_store"), 30_000),
         "workflow_create" to Curated(UniversalToolEnvironment.WORKFLOW, UniversalToolRisk.LOCAL_CHANGE, emptyList(), emptyList(), 15_000),
         "ssh_worker_submit" to Curated(UniversalToolEnvironment.REMOTE, UniversalToolRisk.EXTERNAL_WRITE, listOf("configured SSH trust"), listOf("network", "ssh_server"), 30_000),
+        "ssh_worker_jobs" to Curated(UniversalToolEnvironment.REMOTE, UniversalToolRisk.READ_ONLY, listOf("configured SSH trust"), listOf("network", "ssh_server"), 30_000),
+        "ssh_worker_cancel" to Curated(UniversalToolEnvironment.REMOTE, UniversalToolRisk.DESTRUCTIVE, listOf("configured SSH trust", "explicit user confirmation"), listOf("network", "ssh_server"), 30_000),
         "social_publish" to Curated(UniversalToolEnvironment.NETWORK_API, UniversalToolRisk.EXTERNAL_WRITE, listOf("social provider credential"), listOf("internet", "official social api"), 120_000),
         "studio_render" to Curated(UniversalToolEnvironment.STUDIO, UniversalToolRisk.LOCAL_CHANGE, emptyList(), listOf("ffmpeg when rendering"), 600_000),
         "runtime_exec" to Curated(UniversalToolEnvironment.MIXED, UniversalToolRisk.EXTERNAL_WRITE, listOf("runtime-specific execution permission"), listOf("termux, trusted SSH or GitHub token/workflow"), 600_000),

@@ -22,7 +22,7 @@ object ExecutionSurfacePlanner {
 
         if (input.recurring) add(100, "workflow_create/workflow_run — durable schedule/event automation with checkpointed evidence")
         if (input.longRunning) add(95, "bg_task_enqueue — durable background task with checkpoints, cancellation and recovery")
-        if (input.distributed) add(90, "ssh_worker_submit — persistent remote worker for compatible shell jobs after SSH trust/setup")
+        if (input.distributed) add(90, "ssh_worker_submit/jobs/result/cancel — persistent remote worker lifecycle for compatible shell jobs after SSH trust/setup")
         if (input.preferOfficialApi && apiLike) add(88, "official API/MCP connector tool — highest fidelity and lowest UI fragility when credentials/scopes exist")
         if (shellLike) add(78, "termux_exec — local shell/build/media pipeline with explicit risk confirmation")
         if (webLike) add(68, "browser_* — isolated WebView DOM interaction for web pages without an official API")

@@ -142,7 +142,7 @@ class PersistentAgentEngine(
         }
         val envText = when (objective.environment) {
             PersistentExecutionEnvironment.LOCAL -> "LOCAL: use Android/Termux/local files and tools."
-            PersistentExecutionEnvironment.REMOTE -> "REMOTE: prefer the configured SSH worker/server ${objective.workerServerId.ifBlank { "(select configured worker)"}}; use local tools only for coordination. Submit long-running shell work with ssh_worker_submit so the worker can continue while the phone is off; use ssh_worker_result/checkpoints when the phone returns."
+            PersistentExecutionEnvironment.REMOTE -> "REMOTE: prefer the configured SSH worker/server ${objective.workerServerId.ifBlank { "(select configured worker)"}}; use local tools only for coordination. Submit long-running shell work with ssh_worker_submit so the worker can continue while the phone is off; use ssh_worker_jobs/ssh_worker_result/checkpoints when the phone returns and ssh_worker_cancel after confirmation when a queued/running job must stop."
             PersistentExecutionEnvironment.HYBRID -> "HYBRID: divide work deliberately between local Android/Termux and configured remote workers/servers. Put long-running compile/render/download jobs on the remote worker when continuity with the phone off is required, and keep coordination checkpoints in the persistent queue."
         }
         return buildString {
