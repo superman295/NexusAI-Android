@@ -113,7 +113,7 @@ class SemanticFileLockStore(
         fun overlaps(a: String, b: String): Boolean {
             val aa = normalizePath(a)
             val bb = normalizePath(b)
-            return aa == bb || aa.startsWith("$bb/") || bb.startsWith("$aa/")
+            return aa == bb || aa == "/" || bb == "/" || aa.startsWith("$bb/") || bb.startsWith("$aa/")
         }
     }
 }

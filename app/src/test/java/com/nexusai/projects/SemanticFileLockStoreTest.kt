@@ -49,4 +49,8 @@ class SemanticFileLockStoreTest {
         val (ownerReleased, ownerMessage) = store.release("owner-b", afterExpiry!!.id)
         assertTrue(ownerMessage, ownerReleased)
     }
+    @Test
+    fun filesystemRootOverlapsEveryNormalizedPath() {
+        assertTrue(SemanticFileLockStore.overlaps("/", "/storage/emulated/0/project/file.txt"))
+    }
 }
