@@ -34,7 +34,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 PROTOCOL_VERSION = "2025-06-18"
-SERVER_VERSION = "1.2.0"
+SERVER_VERSION = "1.3.0"
 MAX_BODY_BYTES = 4 * 1024 * 1024
 MAX_BINARY_BYTES = 1024 * 1024 * 1024
 MAX_OUTPUT_CHARS = 256_000
@@ -54,53 +54,430 @@ def resolve_workspace_path(workspace_root: str, raw: str | None) -> Path:
     return resolved
 
 
+
 class ProcessRecord:
-    def __init__(self, proc_id: str, command: str, working_dir: str, proc: subprocess.Popen[str]) -> None:
+    def __init__(
+        self,
+        proc_id: str,
+        command: str,
+        working_dir: str,
+        proc: subprocess.Popen[str] | None,
+        *,
+        pid: int | None = None,
+        started_at_ms: int | None = None,
+        persistent: bool = False,
+        stdout_path: str = "",
+        stderr_path: str = "",
+        exit_path: str = "",
+        timeout_ms: int = 0,
+        recovered_running: bool = False,
+        recovered: bool = False,
+        queued: bool = False,
+    ) -> None:
         self.id = proc_id
         self.command = command
         self.working_dir = working_dir
         self.proc = proc
-        self.started_at_ms = int(time.time() * 1000)
+        self.pid = pid if pid is not None else (proc.pid if proc else 0)
+        self.started_at_ms = started_at_ms if started_at_ms is not None else int(time.time() * 1000)
         self.stdout_lines: list[str] = []
         self.stderr_lines: list[str] = []
         self.lock = threading.Lock()
         self.cancelled = False
+        self.timed_out = False
+        self.persistent = persistent
+        self.stdout_path = stdout_path
+        self.stderr_path = stderr_path
+        self.exit_path = exit_path
+        self.timeout_ms = timeout_ms
+        self.recovered_running = recovered_running
+        self.recovered = recovered
+        self.exit_code: int | None = None
+        self.completion_unknown = False
+        self.journal_limited = False
+        self.queued = queued
 
     def is_running(self) -> bool:
-        return self.proc.poll() is None
+        if self.proc is not None:
+            return self.proc.poll() is None
+        return self.recovered_running
+
+    def current_exit_code(self) -> int | None:
+        if self.proc is not None:
+            return self.exit_code if self.exit_code is not None else self.proc.poll()
+        return self.exit_code
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "id": self.id,
             "command": self.command,
             "working_dir": self.working_dir,
-            "pid": self.proc.pid,
+            "pid": self.pid if self.pid > 0 and not self.queued else None,
             "running": self.is_running(),
+            "queued": self.queued,
             "started_at_ms": self.started_at_ms,
-            "exit_code": self.proc.poll(),
+            "exit_code": self.current_exit_code(),
+            "recovered": self.recovered,
+            "completion_unknown": self.completion_unknown,
+            "cancelled": self.cancelled,
+            "timed_out": self.timed_out,
+            "journal_limited": self.journal_limited,
         }
 
 
 class ProcessManager:
+    """Runs shell commands and persists enough background metadata to recover honest state.
+
+    Persistence is a recovery journal, not a promise that Android/Termux keeps a process alive.
+    Output is still bounded in journal files; if the server itself dies, direct file redirection
+    keeps ordinary children from blocking on an orphaned pipe, but a process is never represented
+    as completed unless its exit-status file or live PID/marker evidence proves otherwise.
+    """
+
+    REGISTRY_DIRNAME = ".nexus-termux-processes"
+    SCHEMA_VERSION = 1
+    MAX_JOURNAL_STREAM_BYTES = 1024 * 1024
+    MAX_RUNNING_BACKGROUND = 3
+    SAFE_ID = re.compile(r"^[A-Za-z0-9_.-]{1,80}$")
+    SENSITIVE_WORDS = re.compile(r"(?i)(password|passwd|secret|token|api[_-]?key|credential)")
+
     def __init__(self, default_cwd: str) -> None:
         self.default_cwd = default_cwd
         self._records: dict[str, ProcessRecord] = {}
         self._lock = threading.Lock()
+        self.registry_root = Path(default_cwd).resolve() / self.REGISTRY_DIRNAME
+        self.registry_root.mkdir(parents=True, exist_ok=True)
+        self._load_persistent_records()
+        threading.Thread(target=self._recovery_reaper_loop, daemon=True).start()
 
-    def _pump(self, stream: Any, buf: list[str], lock: threading.Lock) -> None:
-        if stream is None:
+    @staticmethod
+    def _atomic_write_text(path: Path, text: str) -> None:
+        tmp = path.with_name(path.name + ".tmp-" + uuid.uuid4().hex)
+        try:
+            tmp.write_text(text, encoding="utf-8")
+            os.replace(tmp, path)
+        finally:
+            try:
+                tmp.unlink(missing_ok=True)
+            except Exception:
+                pass
+
+    @staticmethod
+    def _read_exit_file(path: str) -> int | None:
+        if not path:
+            return None
+        try:
+            raw = Path(path).read_text(encoding="ascii", errors="replace").strip()
+            return int(raw) if re.fullmatch(r"-?\d{1,4}", raw) else None
+        except Exception:
+            return None
+
+    @staticmethod
+    def _pid_alive(pid: int) -> bool:
+        if pid <= 0:
+            return False
+        try:
+            os.kill(pid, 0)
+            return True
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            return True
+        except Exception:
+            return False
+
+    @staticmethod
+    def _marker(proc_id: str) -> str:
+        return "nexus-process-id:" + proc_id
+
+    def _pid_matches(self, rec: ProcessRecord) -> bool:
+        if not self._pid_alive(rec.pid):
+            return False
+        try:
+            cmdline = Path("/proc") / str(rec.pid) / "cmdline"
+            data = cmdline.read_bytes()
+        except Exception:
+            return False
+        return self._marker(rec.id).encode("ascii") in data
+
+    def _meta_path(self, proc_id: str) -> Path:
+        return self.registry_root / (proc_id + ".json")
+
+    def _command_safe_to_persist(self, command: str) -> bool:
+        return "nexus-re-cases/" in command and not self.SENSITIVE_WORDS.search(command)
+
+    def _save_record(self, rec: ProcessRecord) -> None:
+        if not rec.persistent or not self.SAFE_ID.fullmatch(rec.id):
+            return
+        meta = {
+            "schema_version": self.SCHEMA_VERSION,
+            "id": rec.id,
+            "command": rec.command if self._command_safe_to_persist(rec.command) else "",
+            "command_sha256": hashlib.sha256(rec.command.encode("utf-8", "replace")).hexdigest(),
+            "working_dir": rec.working_dir,
+            "pid": rec.pid,
+            "started_at_ms": rec.started_at_ms,
+            "stdout_path": rec.stdout_path,
+            "stderr_path": rec.stderr_path,
+            "exit_path": rec.exit_path,
+            "timeout_ms": rec.timeout_ms,
+            "cancelled": rec.cancelled,
+            "timed_out": rec.timed_out,
+            "journal_limited": rec.journal_limited,
+            "queued": rec.queued,
+            "recovered": rec.recovered,
+            "server_version": SERVER_VERSION,
+        }
+        self._atomic_write_text(self._meta_path(rec.id), json.dumps(meta, sort_keys=True, separators=(",", ":")))
+
+    def _load_persistent_records(self) -> None:
+        for path in sorted(self.registry_root.glob("*.json")):
+            try:
+                meta = json.loads(path.read_text(encoding="utf-8"))
+                if int(meta.get("schema_version", 0)) != self.SCHEMA_VERSION:
+                    continue
+                proc_id = str(meta.get("id", ""))
+                if not self.SAFE_ID.fullmatch(proc_id) or proc_id in self._records:
+                    continue
+                rec = ProcessRecord(
+                    proc_id,
+                    str(meta.get("command", "")),
+                    str(meta.get("working_dir", self.default_cwd)),
+                    None,
+                    pid=int(meta.get("pid", 0)),
+                    started_at_ms=int(meta.get("started_at_ms", 0)),
+                    persistent=True,
+                    stdout_path=str(meta.get("stdout_path", "")),
+                    stderr_path=str(meta.get("stderr_path", "")),
+                    exit_path=str(meta.get("exit_path", "")),
+                    timeout_ms=int(meta.get("timeout_ms", 0)),
+                    recovered=True,
+                )
+                rec.cancelled = bool(meta.get("cancelled", False))
+                rec.timed_out = bool(meta.get("timed_out", False))
+                rec.journal_limited = bool(meta.get("journal_limited", False))
+                rec.queued = bool(meta.get("queued", False))
+                self._records[proc_id] = rec
+                self._reconcile_record(rec, save=False)
+            except Exception:
+                continue
+
+    def _write_exit_status(self, rec: ProcessRecord, rc: int) -> None:
+        if not rec.exit_path:
+            return
+        path = Path(rec.exit_path)
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            self._atomic_write_text(path, str(rc))
+        except Exception:
+            pass
+
+    def _reconcile_record(self, rec: ProcessRecord, *, save: bool = True) -> None:
+        if rec.queued:
+            rec.recovered_running = False
+            rec.exit_code = None
+            return
+        if rec.proc is not None:
+            rc = rec.proc.poll()
+            if rc is not None and rec.exit_code is None:
+                rec.exit_code = rc
+            return
+
+        file_rc = self._read_exit_file(rec.exit_path)
+        if file_rc is not None:
+            rec.recovered_running = False
+            rec.exit_code = file_rc
+            return
+
+        if self._pid_matches(rec):
+            rec.recovered_running = True
+            rec.exit_code = None
+            self._enforce_timeout(rec)
+            return
+
+        rec.recovered_running = False
+        if rec.exit_code is None:
+            if rec.cancelled or rec.timed_out:
+                rec.exit_code = -15
+            else:
+                rec.exit_code = -1
+                rec.completion_unknown = True
+            if save:
+                self._save_record(rec)
+
+    def _enforce_timeout(self, rec: ProcessRecord) -> None:
+        if not rec.is_running():
             return
         try:
+            sizes = [Path(rec.stdout_path).stat().st_size if rec.stdout_path else 0, Path(rec.stderr_path).stat().st_size if rec.stderr_path else 0]
+            if max(sizes, default=0) > self.MAX_JOURNAL_STREAM_BYTES:
+                rec.journal_limited = True
+                self._write_exit_status(rec, 125)
+                self._save_record(rec)
+                try:
+                    os.killpg(rec.pid, signal.SIGTERM)
+                except Exception:
+                    try:
+                        os.kill(rec.pid, signal.SIGTERM)
+                    except Exception:
+                        pass
+                return
+        except Exception:
+            pass
+        if not rec.timeout_ms:
+            return
+        elapsed = int(time.time() * 1000) - rec.started_at_ms
+        if elapsed < rec.timeout_ms:
+            return
+        rec.timed_out = True
+        self._save_record(rec)
+        try:
+            os.killpg(rec.pid, signal.SIGTERM)
+        except Exception:
+            try:
+                os.kill(rec.pid, signal.SIGTERM)
+            except Exception:
+                pass
+
+    def _recovery_reaper_loop(self) -> None:
+        while True:
+            time.sleep(0.75)
+            with self._lock:
+                records = list(self._records.values())
+            for rec in records:
+                if rec.proc is None and rec.is_running():
+                    self._enforce_timeout(rec)
+            self._maybe_start_queued()
+
+    def _pump(self, stream: Any, buf: list[str], lock: threading.Lock, journal_path: str = "") -> None:
+        if stream is None:
+            return
+        out = None
+        total = 0
+        truncated = False
+        try:
+            if journal_path:
+                Path(journal_path).parent.mkdir(parents=True, exist_ok=True)
+                out = open(journal_path, "wb", buffering=0)
             for line in iter(stream.readline, ""):
                 with lock:
                     buf.append(line)
                     if len(buf) > 4000:
                         del buf[: len(buf) - 4000]
+                if out is not None:
+                    data = line.encode("utf-8", "replace")
+                    if total < self.MAX_JOURNAL_STREAM_BYTES:
+                        allowed = min(len(data), self.MAX_JOURNAL_STREAM_BYTES - total)
+                        out.write(data[:allowed])
+                        total += allowed
+                        if len(data) > allowed and not truncated:
+                            out.write(b"\n[termux-mcp journal stream truncated at 1 MiB]\n")
+                            truncated = True
+                    elif not truncated:
+                        out.write(b"\n[termux-mcp journal stream truncated at 1 MiB]\n")
+                        truncated = True
         finally:
             try:
                 stream.close()
             except Exception:
                 pass
+            if out is not None:
+                try:
+                    out.close()
+                except Exception:
+                    pass
+
+    def _wrapped_command(self, command: str, proc_id: str, exit_path: str, shell_bin: str) -> str:
+        marker = self._marker(proc_id)
+        inner = command + "\n# " + marker + "\n"
+        exit_q = shlex.quote(exit_path)
+        tmp_exit = exit_path + ".tmp-" + proc_id
+        tmp_q = shlex.quote(tmp_exit)
+        return (
+            "# " + marker + "\n"
+            + shlex.quote(shell_bin) + " -lc " + shlex.quote(inner) + "\n"
+            + "rc=$?\n"
+            + "printf '%s' \"$rc\" > " + tmp_q + " 2>/dev/null && mv " + tmp_q + " " + exit_q + "\n"
+            + "exit $rc"
+        )
+
+    def _active_background_count(self) -> int:
+        with self._lock:
+            records = list(self._records.values())
+        count = 0
+        for rec in records:
+            self._reconcile_record(rec, save=False)
+            if rec.persistent and not rec.queued and rec.is_running():
+                count += 1
+        return count
+
+    def _queued_position(self, proc_id: str) -> int:
+        with self._lock:
+            queued = sorted((r for r in self._records.values() if r.queued), key=lambda r: r.started_at_ms)
+        for idx, rec in enumerate(queued, 1):
+            if rec.id == proc_id:
+                return idx
+        return 0
+
+    def _spawn_queued_record(self, rec: ProcessRecord) -> bool:
+        if not rec.command:
+            rec.exit_code = 2
+            rec.completion_unknown = True
+            self._write_exit_status(rec, 2)
+            self._save_record(rec)
+            return False
+        shell_bin = shutil.which("bash") or "/bin/sh"
+        launch_command = self._wrapped_command(rec.command, rec.id, rec.exit_path, shell_bin)
+        stdout_handle = None
+        stderr_handle = None
+        try:
+            Path(rec.stdout_path).parent.mkdir(parents=True, exist_ok=True)
+            stdout_handle = open(rec.stdout_path, "wb", buffering=0)
+            stderr_handle = open(rec.stderr_path, "wb", buffering=0)
+            proc = subprocess.Popen(
+                [shell_bin, "-lc", launch_command],
+                cwd=rec.working_dir if os.path.isdir(rec.working_dir) else self.default_cwd,
+                env=os.environ.copy(),
+                stdout=stdout_handle,
+                stderr=stderr_handle,
+                text=True,
+                errors="replace",
+                start_new_session=True,
+            )
+        except Exception:
+            rec.exit_code = 2
+            rec.completion_unknown = True
+            self._write_exit_status(rec, 2)
+            self._save_record(rec)
+            return False
+        finally:
+            for handle in (stdout_handle, stderr_handle):
+                if handle is not None:
+                    try:
+                        handle.close()
+                    except Exception:
+                        pass
+        rec.proc = proc
+        rec.pid = proc.pid
+        rec.started_at_ms = int(time.time() * 1000)
+        rec.queued = False
+        rec.exit_code = None
+        self._save_record(rec)
+        threading.Thread(target=self._watch_background, args=(rec, rec.timeout_ms), daemon=True).start()
+        return True
+
+    def _maybe_start_queued(self) -> None:
+        while self._active_background_count() < self.MAX_RUNNING_BACKGROUND:
+            with self._lock:
+                queued = sorted((r for r in self._records.values() if r.queued), key=lambda r: r.started_at_ms)
+                rec = queued[0] if queued else None
+                if rec is not None:
+                    # Claim the slot before spawning so concurrent reapers cannot start it twice.
+                    rec.queued = False
+            if rec is None:
+                return
+            if not self._spawn_queued_record(rec):
+                continue
 
     def run_command(
         self,
@@ -120,19 +497,97 @@ class ProcessManager:
                 env[str(k)] = str(v)
 
         proc_id = req_id or uuid.uuid4().hex[:8]
+        if not self.SAFE_ID.fullmatch(proc_id):
+            proc_id = uuid.uuid4().hex[:8]
         started = time.time()
         shell_bin = shutil.which("bash") or "/bin/sh"
-        proc = subprocess.Popen(
-            [shell_bin, "-lc", command],
-            cwd=cwd,
-            env=env,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            errors="replace",
-            start_new_session=True,
+        if background and self._active_background_count() >= self.MAX_RUNNING_BACKGROUND:
+            if env_overrides or not self._command_safe_to_persist(command):
+                return {
+                    "id": proc_id,
+                    "working_dir": cwd,
+                    "exit_code": 125,
+                    "stdout": "",
+                    "stderr": "Termux background concurrency limit (3) is active. Only controlled nexus-re-cases commands without environment overrides or secret-like text can be durably queued; this request was refused instead of being persisted plaintext.",
+                    "timed_out": False,
+                    "cancelled": False,
+                    "duration_ms": int((time.time() - started) * 1000),
+                    "pid": None,
+                    "queued": False,
+                }
+            stdout_path = str((self.registry_root / (proc_id + ".stdout.log")).resolve())
+            stderr_path = str((self.registry_root / (proc_id + ".stderr.log")).resolve())
+            exit_path = str((self.registry_root / (proc_id + ".exit")).resolve())
+            rec = ProcessRecord(
+                proc_id,
+                command,
+                cwd,
+                None,
+                persistent=True,
+                stdout_path=stdout_path,
+                stderr_path=stderr_path,
+                exit_path=exit_path,
+                timeout_ms=timeout_ms,
+                queued=True,
+            )
+            with self._lock:
+                self._records[proc_id] = rec
+            self._save_record(rec)
+            return {
+                "id": proc_id,
+                "working_dir": cwd,
+                "exit_code": 0,
+                "stdout": f"Queued background process {proc_id} (position {self._queued_position(proc_id)})",
+                "stderr": "",
+                "timed_out": False,
+                "cancelled": False,
+                "duration_ms": int((time.time() - started) * 1000),
+                "pid": None,
+                "queued": True,
+            }
+        stdout_path = str((self.registry_root / (proc_id + ".stdout.log")).resolve()) if background else ""
+        stderr_path = str((self.registry_root / (proc_id + ".stderr.log")).resolve()) if background else ""
+        exit_path = str((self.registry_root / (proc_id + ".exit")).resolve()) if background else ""
+        launch_command = self._wrapped_command(command, proc_id, exit_path, shell_bin) if background else command
+        stdout_handle = None
+        stderr_handle = None
+        stdout_target: Any = subprocess.PIPE
+        stderr_target: Any = subprocess.PIPE
+        if background:
+            Path(stdout_path).parent.mkdir(parents=True, exist_ok=True)
+            stdout_handle = open(stdout_path, "wb", buffering=0)
+            stderr_handle = open(stderr_path, "wb", buffering=0)
+            stdout_target = stdout_handle
+            stderr_target = stderr_handle
+        try:
+            proc = subprocess.Popen(
+                [shell_bin, "-lc", launch_command],
+                cwd=cwd,
+                env=env,
+                stdout=stdout_target,
+                stderr=stderr_target,
+                text=True,
+                errors="replace",
+                start_new_session=True,
+            )
+        finally:
+            for handle in (stdout_handle, stderr_handle):
+                if handle is not None:
+                    try:
+                        handle.close()
+                    except Exception:
+                        pass
+        rec = ProcessRecord(
+            proc_id,
+            command,
+            cwd,
+            proc,
+            persistent=background,
+            stdout_path=stdout_path,
+            stderr_path=stderr_path,
+            exit_path=exit_path,
+            timeout_ms=timeout_ms if background else 0,
         )
-        rec = ProcessRecord(proc_id, command, cwd, proc)
         with self._lock:
             self._records[proc_id] = rec
             if len(self._records) > 100:
@@ -140,13 +595,20 @@ class ProcessManager:
                 for old in oldest[:-100]:
                     if not old.is_running():
                         self._records.pop(old.id, None)
+        if background:
+            self._save_record(rec)
 
-        t_out = threading.Thread(target=self._pump, args=(proc.stdout, rec.stdout_lines, rec.lock), daemon=True)
-        t_err = threading.Thread(target=self._pump, args=(proc.stderr, rec.stderr_lines, rec.lock), daemon=True)
-        t_out.start()
-        t_err.start()
+        if not background:
+            t_out = threading.Thread(target=self._pump, args=(proc.stdout, rec.stdout_lines, rec.lock, stdout_path), daemon=True)
+            t_err = threading.Thread(target=self._pump, args=(proc.stderr, rec.stderr_lines, rec.lock, stderr_path), daemon=True)
+            t_out.start()
+            t_err.start()
+        else:
+            t_out = None
+            t_err = None
 
         if background:
+            threading.Thread(target=self._watch_background, args=(rec, timeout_ms), daemon=True).start()
             return {
                 "id": proc_id,
                 "working_dir": cwd,
@@ -184,24 +646,100 @@ class ProcessManager:
             "pid": proc.pid,
         }
 
+    def _watch_background(self, rec: ProcessRecord, timeout_ms: int) -> None:
+        proc = rec.proc
+        if proc is None:
+            return
+        timed_out = False
+        journal_limited = False
+        deadline = time.time() + max(1.0, timeout_ms / 1000.0)
+        while proc.poll() is None:
+            now = time.time()
+            if now >= deadline:
+                timed_out = True
+                rec.timed_out = True
+                self._save_record(rec)
+                self._terminate(proc)
+                break
+            try:
+                sizes = [Path(rec.stdout_path).stat().st_size if rec.stdout_path else 0, Path(rec.stderr_path).stat().st_size if rec.stderr_path else 0]
+                if max(sizes, default=0) > self.MAX_JOURNAL_STREAM_BYTES:
+                    journal_limited = True
+                    rec.journal_limited = True
+                    self._save_record(rec)
+                    self._terminate(proc)
+                    break
+            except Exception:
+                pass
+            time.sleep(0.15)
+        try:
+            proc.wait(timeout=3.0)
+        except Exception:
+            pass
+        rc = proc.poll()
+        if rc is None:
+            rc = -1
+        rec.exit_code = rc
+        if timed_out:
+            rc = 124
+            rec.exit_code = 124
+        elif journal_limited:
+            rc = 125
+            rec.exit_code = 125
+        self._write_exit_status(rec, rc)
+        self._save_record(rec)
+        self._maybe_start_queued()
+
+
     def list_processes(self) -> list[dict[str, Any]]:
+        self._maybe_start_queued()
         with self._lock:
-            return [r.to_dict() for r in sorted(self._records.values(), key=lambda x: -x.started_at_ms)]
+            records = list(self._records.values())
+        for rec in records:
+            self._reconcile_record(rec)
+        return [r.to_dict() for r in sorted(records, key=lambda x: -x.started_at_ms)]
+
+    @staticmethod
+    def _tail_file(path: str, tail: int) -> str:
+        if not path:
+            return ""
+        try:
+            p = Path(path)
+            size = p.stat().st_size
+            with p.open("rb") as fh:
+                if size > 256 * 1024:
+                    fh.seek(-256 * 1024, os.SEEK_END)
+                data = fh.read()
+            lines = data.decode("utf-8", "replace").splitlines(keepends=True)
+            return "".join(lines[-tail:])
+        except Exception:
+            return ""
 
     def get_logs(self, proc_id: str, tail: int = 200) -> dict[str, Any] | None:
         with self._lock:
             rec = self._records.get(proc_id)
         if not rec:
             return None
-        with rec.lock:
-            out = "".join(rec.stdout_lines[-tail:])
-            err = "".join(rec.stderr_lines[-tail:])
+        self._reconcile_record(rec)
+        if rec.persistent:
+            out = self._tail_file(rec.stdout_path, tail)
+            err = self._tail_file(rec.stderr_path, tail)
+        else:
+            with rec.lock:
+                out = "".join(rec.stdout_lines[-tail:])
+                err = "".join(rec.stderr_lines[-tail:])
         return {
             "id": rec.id,
             "running": rec.is_running(),
-            "exit_code": rec.proc.poll(),
+            "queued": rec.queued,
+            "exit_code": rec.current_exit_code(),
             "stdout": out,
             "stderr": err,
+            "recovered": rec.recovered,
+            "completion_unknown": rec.completion_unknown,
+            "cancelled": rec.cancelled,
+            "timed_out": rec.timed_out,
+            "journal_limited": rec.journal_limited,
         }
 
     def cancel(self, proc_id: str) -> bool:
@@ -210,8 +748,23 @@ class ProcessManager:
         if not rec:
             return False
         rec.cancelled = True
+        if rec.queued:
+            rec.queued = False
+            rec.exit_code = -15
+            self._write_exit_status(rec, -15)
+        self._save_record(rec)
+        self._reconcile_record(rec)
         if rec.is_running():
-            self._terminate(rec.proc)
+            if rec.proc is not None:
+                self._terminate(rec.proc)
+            else:
+                try:
+                    os.killpg(rec.pid, signal.SIGTERM)
+                except Exception:
+                    try:
+                        os.kill(rec.pid, signal.SIGTERM)
+                    except Exception:
+                        pass
         return True
 
     @staticmethod

@@ -1,6 +1,6 @@
 # Integração Craft Anything × NEXUS AI — arquitetura, setup e matriz real
 
-Estado desta etapa: **núcleo alpha28 implementado e validado em emulador x86_64**. Esta página não declara a integração completa; ela separa o que já existe, o que foi provado, o que é parcial e o que ainda falta.
+Estado desta etapa: **núcleo alpha29 implementado e validado em emulador x86_64**. Esta página não declara a integração completa; ela separa o que já existe, o que foi provado, o que é parcial e o que ainda falta.
 
 ## 1. Licença e atribuição
 
@@ -55,6 +55,8 @@ O NEXUS **não** injeta centenas de ferramentas Craft diretamente no contexto do
 - Cópias shell são verificadas com SHA-256 antes da análise.
 - Downloads/exportações de artefatos usam streaming, são finalizados atomicamente no armazenamento privado do app e só são aceitos se o SHA-256 conferir.
 - Processos Craft em segundo plano usam o bridge HTTP autenticado, têm id cancelável e não executam uma segunda análise simultânea no mesmo caso.
+- O servidor grava metadados/status/stdout/stderr de processos background em um journal durável; na reconciliação exige marcador de processo/PID e nunca transforma sobrevivência ausente em sucesso.
+- No máximo três processos background rodam simultaneamente; comandos controlados `nexus-re-cases` excedentes entram em fila durável, enquanto comandos não controlados ou secret-like são recusados em vez de persistidos.
 - O proxy MCP roda somente em `127.0.0.1` com bearer token.
 - Cada caso usa id restrito e projeto `.cany` separado.
 - Argumentos MCP de filesystem (`path`, `input`, `output`, `target`, `project`) precisam permanecer dentro do workspace controlado do caso.
@@ -117,6 +119,8 @@ llvm-strip target/x86_64-linux-android/debug/craft-anything-cli
 - Biblioteca ARM64 `libdatastore_shared_counter.so` teve seções e funções analisadas estaticamente.
 - Endpoint autenticado de transferência binária transmitiu 45.057.616 bytes com SHA-256 idêntico.
 - Servidor Termux 1.2.0 leu artefato binário controlado por streaming com SHA-256 idêntico e bloqueou caminho `../` com HTTP 400.
+- Servidor Termux 1.3.0 recuperou processos após reinício real do bridge no emulador: processo continuou visível com comando controlado, finalizou com exit 0 depois da morte do servidor anterior e outro processo recuperado foi cancelado com exit -15.
+- Fila controlada validada no emulador: três processos ocupantes, quarto `qlqueued` permaneceu `queued` após reinício do servidor, iniciou quando uma vaga abriu e terminou exit 0 com log `queued-live-ran`; comando não controlado foi recusado com exit 125.
 - Proxy `/craft-mcp` no Termux executou MCP real contra o Craft:
   - `initialize` retornou `craft-anything`/`0.7.0`;
   - `list_toolsets` retornou 17 toolsets;
@@ -145,7 +149,7 @@ llvm-strip target/x86_64-linux-android/debug/craft-anything-cli
 | Frida/runtime dinâmico | não | não validado | depende | bloqueado; upstream não verificado |
 | Web/browser avançado | WebView NEXUS separado | não | recomendado | ainda não integrado ao Craft |
 | Reconstrução Study→Build→Check→Refine→Ready | não | parcial conceitual | sim | ainda não implementada como fluxo NEXUS |
-| Execução persistente longa | fila NEXUS existente | processos Termux gerenciados | workers SSH existentes | alpha28 implementa processos reais canceláveis/logs; continuidade após morte do servidor ainda limitada |
+| Execução persistente longa | fila NEXUS existente | processos Termux gerenciados/recuperáveis e fila controlada | workers SSH existentes | alpha29 implementa journal durável, reconciliação por marcador/PID, cancelamento recuperado, timeout e fila limitada a 3; checkpoints internos específicos Craft ainda não existem |
 | Galaxy A54 ARM64 físico | — | pendente | — | validação física obrigatória pendente |
 
 ## 8. Limitações honestas atuais
@@ -155,7 +159,7 @@ llvm-strip target/x86_64-linux-android/debug/craft-anything-cli
 3. O emulador é x86_64; ele prova Android/Bionic/Termux, mas não prova desempenho nem execução ARM64 do binário.
 4. Artefatos controlados já podem ser inventariados/exportados, mas grafos/relatórios ricos e navegação semântica ainda são limitados.
 5. Cancelamento/progresso MCP existem no protocolo upstream e no proxy, mas progresso MCP ainda não está completamente mapeado para UI/fila durável do NEXUS.
-6. Investigações longas usam processos reais gerenciados pelo servidor Termux; se o servidor for morto/reiniciado, o registro em memória não prova sobrevivência do processo. Evidências `.cany` persistem, mas ainda não há checkpoint específico por ferramenta.
+6. Investigações longas usam processos reais gerenciados pelo servidor Termux com journal durável. A reconciliação recupera processos vivos/resultados por marcador/PID e arquivos de saída, mas se o PID/marcador ou status não conferir a UI reporta conclusão desconhecida em vez de inventar recuperação. Evidências `.cany` persistem; ainda não há checkpoint interno específico por ferramenta Craft.
 7. JADX/Apktool/Ghidra/Frida/adb/browser avançado não devem ser anunciados como prontos.
 8. Ferramentas upstream não verificadas permanecem não verificadas no NEXUS.
 9. A reconstrução autônoma de software ainda não foi implementada como fluxo completo.
@@ -163,10 +167,9 @@ llvm-strip target/x86_64-linux-android/debug/craft-anything-cli
 
 ## 9. Próximas etapas necessárias
 
-1. Validar anexo binário pelo seletor Android → transferência → análise pelo fluxo real do app; a tentativa atual não encontrou `.so` arbitrário no picker.
-2. Validar `craft_mcp_call` por uma conversa real do agente, além das provas já obtidas por UI/debug e terminal.
-3. Implementar grafos/relatórios mais ricos e recuperação semântica de artefatos.
-4. Integrar progresso MCP e recuperação durável além do registro em memória do servidor.
-5. Implementar roteamento remoto dedicado para ferramentas pesadas.
-6. Implementar fluxo Study→Build→Check→Refine→Ready.
-7. Validar tudo no Galaxy A54 físico antes de qualquer declaração estável/final.
+1. Validar `craft_mcp_call` por uma conversa real do agente, além das provas já obtidas por UI/debug e terminal.
+2. Implementar grafos/relatórios mais ricos e recuperação semântica de artefatos.
+3. Integrar progresso MCP detalhado à UI/fila e investigar checkpoints internos por ferramenta Craft.
+4. Implementar roteamento remoto dedicado para ferramentas pesadas.
+5. Implementar fluxo Study→Build→Check→Refine→Ready.
+6. Validar tudo no Galaxy A54 físico antes de qualquer declaração estável/final.

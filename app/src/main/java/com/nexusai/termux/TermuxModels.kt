@@ -109,6 +109,12 @@ data class TermuxProcessInfo(
     val running: Boolean,
     val startedAtMs: Long,
     val exitCode: Int? = null,
+    val recovered: Boolean = false,
+    val completionUnknown: Boolean = false,
+    val cancelled: Boolean = false,
+    val timedOut: Boolean = false,
+    val journalLimited: Boolean = false,
+    val queued: Boolean = false,
 )
 
 @Serializable
@@ -118,6 +124,12 @@ data class TermuxProcessLog(
     val exitCode: Int?,
     val stdout: String,
     val stderr: String,
+    val recovered: Boolean = false,
+    val completionUnknown: Boolean = false,
+    val cancelled: Boolean = false,
+    val timedOut: Boolean = false,
+    val journalLimited: Boolean = false,
+    val queued: Boolean = false,
 )
 
 @Serializable

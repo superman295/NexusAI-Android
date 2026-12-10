@@ -1,5 +1,17 @@
 # Changelog — NEXUS AI
 
+## [6.0.0-alpha29] - 2026-12-10
+
+### Added
+- Servidor Termux 1.3.0 com registro durável de processos em segundo plano: metadados, stdout/stderr limitados em arquivos, status de saída e reconciliação por marcador/PID após reinício do bridge.
+- Recuperação honesta de processos Craft após reinício do servidor, incluindo cancelamento recuperado por grupo de processos, timeout, distinção de conclusão desconhecida e limite de journal.
+- Fila durável para comandos controlados `nexus-re-cases` quando há mais de três processos background ativos; comandos não controlados ou com texto semelhante a segredo são recusados em vez de persistidos.
+- Reverse Engineering Studio distingue processos em fila, recuperados, com timeout, conclusão desconhecida ou parados por limite de saída, sem reivindicar evidência antes da saída válida.
+
+### Validation
+- Validação live final e limitações registradas em `docs/VALIDATION_NEXUS_6_0_ALPHA29.md`.
+- Continua sendo prerelease: checkpoints internos específicos das ferramentas Craft, pipeline completo de reconstrução e validação física ARM64 permanecem pendentes; não é a versão final completa.
+
 ## [6.0.0-alpha28] - 2026-12-10
 
 ### Added

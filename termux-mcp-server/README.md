@@ -29,6 +29,11 @@ termux-mcp
 3. Paste the Bearer token printed by `install.sh` (or run `cat ~/.opennexusai-mcp/token`).
 4. Tap **Test Connection**.
 
+## Background process durability (server 1.3.0)
+- Background process metadata, bounded stdout/stderr journals and exit-status files are persisted under the workspace `.nexus-termux-processes` directory.
+- After a server restart, live processes are reconciled only when their PID command line contains the process-specific marker; otherwise the server reports completion unknown instead of inventing success.
+- At most three background processes run concurrently. Controlled `nexus-re-cases` commands can be durably queued; commands with environment overrides, secret-like text or no controlled case path are refused rather than persisted.
+
 ## Exposed MCP Tools
 - `shell_exec`, `shell_processes`, `shell_logs`, `shell_cancel`
 - `fs_read`, `fs_write`, `fs_edit`, `fs_search`

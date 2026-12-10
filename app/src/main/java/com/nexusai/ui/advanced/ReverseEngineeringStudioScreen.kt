@@ -511,17 +511,31 @@ fun ReverseEngineeringStudioScreen() {
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(job.caseId, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                val recoveryStates = buildList {
+                                        if (job.recovered) add("recovered after bridge restart")
+                                    if (job.completionUnknown) add("completion unknown")
+                                    if (job.timedOut) add("timed out")
+                                    if (job.journalLimited) add("output limit stopped")
+                                }
+                                val recoveryStatesPt = buildList {
+                                        if (job.recovered) add("recuperado após reinício do bridge")
+                                    if (job.completionUnknown) add("conclusão desconhecida")
+                                    if (job.timedOut) add("limite de tempo")
+                                    if (job.journalLimited) add("limite de saída atingido")
+                                }
+                                val recoveryMarker = if (recoveryStates.isEmpty()) "" else recoveryStates.joinToString(prefix = " · ", separator = " · ")
+                                val recoveryMarkerPt = if (recoveryStatesPt.isEmpty()) "" else recoveryStatesPt.joinToString(prefix = " · ", separator = " · ")
                                 Text(
                                     reTr(
-                                        "process ${job.processId} · ${if (job.running) "running" else "exited(${job.exitCode})"} · pid ${job.pid?.toString() ?: "unknown"}",
-                                        "processo ${job.processId} · ${if (job.running) "executando" else "finalizado(${job.exitCode})"} · pid ${job.pid?.toString() ?: "desconhecido"}",
+                                        "process ${job.processId} · ${if (job.queued) "queued" else if (job.running) "running" else "exited(${job.exitCode})"} · pid ${job.pid?.toString() ?: "unknown"}$recoveryMarker",
+                                        "processo ${job.processId} · ${if (job.queued) "em fila" else if (job.running) "executando" else "finalizado(${job.exitCode})"} · pid ${job.pid?.toString() ?: "desconhecido"}$recoveryMarkerPt",
                                     ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     OutlinedButton(onClick = { openJob(job.processId) }, enabled = busy == null) { Text(reTr("Open status", "Abrir estado")) }
-                                    if (job.running) {
+                                    if (job.running || job.queued) {
                                         OutlinedButton(onClick = { cancelJob(job.processId) }, enabled = busy == null) { Text(reTr("Cancel", "Cancelar")) }
                                     }
                                 }
@@ -587,12 +601,14 @@ private fun formatBackgroundStatus(status: CraftBackgroundStatus): String = buil
     append(reTr("Background process ", "Processo em segundo plano ")).append(status.processId).append('\n')
     append(reTr("case", "caso")).append(": ").append(status.caseId.ifBlank { reTr("not identified", "não identificado") }).append('\n')
     append(reTr("status", "estado")).append(": ").append(
-        if (status.running) reTr("running", "executando") else reTr("finished", "finalizado") + " (${status.exitCode})",
+        if (status.queued) reTr("queued", "em fila") else if (status.running) reTr("running", "executando") else reTr("finished", "finalizado") + " (${status.exitCode})",
     ).append('\n')
     val result = status.result
     if (result != null) {
         append(if (result.success) reTr("completed result", "resultado concluído") else reTr("failed result", "resultado com falha")).append('\n')
         append(result.output.take(4_000))
+    } else if (status.queued) {
+        append(reTr("The process is durably queued behind the concurrency limit; no final result is claimed.", "O processo está em fila durável devido ao limite de concorrência; nenhum resultado final é declarado."))
     } else if (status.running) {
         append(reTr("The process is still running; no final result is claimed.", "O processo ainda está executando; nenhum resultado final é declarado."))
         if (status.stdoutTail.isNotBlank()) append("\nstdout:\n").append(status.stdoutTail.takeLast(800))

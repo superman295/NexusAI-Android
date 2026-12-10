@@ -1,3 +1,13 @@
+## 2026-12-10 — NEXUS 6.0.0-alpha29 validation candidate
+
+- Servidor Termux atualizado para 1.3.0 com journal durável de processos background: metadados JSON, stdout/stderr em arquivos limitados, status de saída atômico, reconciliação por marcador de processo/PID e distinção explícita de conclusão desconhecida.
+- Processos background continuam independentes do processo servidor porque stdout/stderr vão diretamente para journal files; timeout, limite de journal e cancelamento observam o grupo de processos.
+- Validação live no emulador: processo Craft repetido `recovdone2` permaneceu running após reinício real do servidor e terminou exit 0 com log; `recovcraft` recuperado foi cancelado e terminou exit -15.
+- Implementada fila durável controlada: máximo de três processos background ativos; comandos `nexus-re-cases` excedentes entram em fila persistida, enquanto comandos não controlados, com env override ou texto secret-like são recusados em vez de persistidos.
+- Validação live da fila no emulador: `qlqueued` permaneceu queued após restart, iniciou quando uma vaga abriu e terminou exit 0 com `queued-live-ran`; comando não controlado foi recusado com exit 125.
+- Reverse Engineering Studio passa a distinguir queued/recovered/timed out/completion unknown/output-limit sem reivindicar evidência antes de saída válida.
+- Estado: alpha29 validada localmente neste ambiente; não é a versão final completa da plataforma 6.0 nem a plataforma completa de engenharia reversa.
+
 ## 2026-12-10 — NEXUS 6.0.0-alpha28 validation candidate
 
 - Implementada execução Craft em segundo plano usando processos reais do bridge HTTP autenticado do Termux: `craft_bg_analyze`, `craft_bg_compare`, `craft_bg_status` e `craft_bg_cancel` expõem identificadores canceláveis, logs finais e evidência somente depois de saída bem-sucedida verificada.

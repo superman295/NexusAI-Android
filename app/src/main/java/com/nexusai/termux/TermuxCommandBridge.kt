@@ -300,6 +300,12 @@ class TermuxCommandBridge(
                         running = (o["running"] as? JsonPrimitive)?.booleanOrNull == true,
                         startedAtMs = (o["started_at_ms"] as? JsonPrimitive)?.longOrNull ?: 0L,
                         exitCode = (o["exit_code"] as? JsonPrimitive)?.intOrNull,
+                        recovered = (o["recovered"] as? JsonPrimitive)?.booleanOrNull == true,
+                        completionUnknown = (o["completion_unknown"] as? JsonPrimitive)?.booleanOrNull == true,
+                        cancelled = (o["cancelled"] as? JsonPrimitive)?.booleanOrNull == true,
+                        timedOut = (o["timed_out"] as? JsonPrimitive)?.booleanOrNull == true,
+                        journalLimited = (o["journal_limited"] as? JsonPrimitive)?.booleanOrNull == true,
+                        queued = (o["queued"] as? JsonPrimitive)?.booleanOrNull == true,
                     )
                 }
                 _processes.value = list
@@ -326,6 +332,12 @@ class TermuxCommandBridge(
                     exitCode = (obj["exit_code"] as? JsonPrimitive)?.intOrNull,
                     stdout = obj.str("stdout").orEmpty(),
                     stderr = obj.str("stderr").orEmpty(),
+                    recovered = (obj["recovered"] as? JsonPrimitive)?.booleanOrNull == true,
+                    completionUnknown = (obj["completion_unknown"] as? JsonPrimitive)?.booleanOrNull == true,
+                    cancelled = (obj["cancelled"] as? JsonPrimitive)?.booleanOrNull == true,
+                    timedOut = (obj["timed_out"] as? JsonPrimitive)?.booleanOrNull == true,
+                    journalLimited = (obj["journal_limited"] as? JsonPrimitive)?.booleanOrNull == true,
+                    queued = (obj["queued"] as? JsonPrimitive)?.booleanOrNull == true,
                 )
             }
         } catch (_: Exception) {

@@ -102,6 +102,11 @@ data class CraftBackgroundJobSummary(
     val running: Boolean,
     val exitCode: Int?,
     val startedAtMs: Long,
+    val recovered: Boolean = false,
+    val completionUnknown: Boolean = false,
+    val timedOut: Boolean = false,
+    val journalLimited: Boolean = false,
+    val queued: Boolean = false,
 )
 
 data class CraftBackgroundStatus(
@@ -112,6 +117,8 @@ data class CraftBackgroundStatus(
     val result: CraftRunResult?,
     val stdoutTail: String,
     val stderrTail: String,
+    val queued: Boolean = false,
+    val recovered: Boolean = false,
 )
 
 /** Builds the fixed shell commands used by the NEXUS→Craft bridge. Kept pure so quoting is unit-tested. */
@@ -637,6 +644,11 @@ class CraftCliBridge(private val termux: TermuxCommandBridge) {
                 running = process.running,
                 exitCode = process.exitCode,
                 startedAtMs = process.startedAtMs,
+                recovered = process.recovered,
+                completionUnknown = process.completionUnknown,
+                timedOut = process.timedOut,
+                journalLimited = process.journalLimited,
+                queued = process.queued,
             )
         }
 
@@ -645,8 +657,12 @@ class CraftCliBridge(private val termux: TermuxCommandBridge) {
         val log = termux.processLog(processId, 500)
             ?: return CraftBackgroundStatus(processId, "", false, null, CraftRunResult(false, "Craft background process $processId is not known to the authenticated Termux bridge. If the bridge restarted, inspect the persisted case/evidence instead of assuming the process survived."), "", "")
         val caseId = info?.command?.let(CraftCliCommands::caseIdFromCommand).orEmpty()
-        val result = if (log.running) {
+        val result = if (log.running || log.queued) {
             null
+        } else if (log.completionUnknown) {
+            CraftRunResult(false, "Craft background process disappeared without a durable exit-status record (bridge-reported exit ${log.exitCode}). The process is not assumed to have completed successfully; inspect persisted case/evidence before retrying.", caseId = caseId, casePath = if (caseId.isBlank()) "" else CraftCliCommands.casePath(caseId))
+        } else if (log.journalLimited) {
+            CraftRunResult(false, "Craft background process was stopped because its durable output journal exceeded the server safety bound (exit ${log.exitCode}). No result is claimed.", caseId = caseId, casePath = if (caseId.isBlank()) "" else CraftCliCommands.casePath(caseId))
         } else if (log.exitCode == 0) {
             val ev = CraftJsonParser.evidence(log.stdout)
             if (ev != null && caseId.isNotBlank()) {
@@ -665,6 +681,8 @@ class CraftCliBridge(private val termux: TermuxCommandBridge) {
             result = result,
             stdoutTail = log.stdout.takeLast(1200),
             stderrTail = log.stderr.takeLast(1200),
+            queued = log.queued,
+            recovered = log.recovered,
         )
     }
 
