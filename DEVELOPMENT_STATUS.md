@@ -1,3 +1,11 @@
+## 2026-12-10 — NEXUS 6.0.0-alpha21 validation candidate
+
+- Implementada transferência manual real de arquivos na aba Terminal da Central: direção explícita, campos locais/remotos, validação prévia de URI/campos e confirmação obrigatória antes de transferir.
+- Corrigida falha real encontrada pela validação live no download Docker: os argumentos SCP do destino local/staging remoto estavam invertidos; teste unitário ajustado para impedir regressão.
+- Validação live do APK final no emulador: upload telefone→container e download container→telefone executados com confirmação manual, exit 0 visível, conteúdo `nexus-a21-live-transfer-1702` idêntico nas duas direções, container e staging removidos.
+- Validação final completa registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA21.md`: 1.627 testes/flavor, 0 falhas/erros, lint/build/assinatura/zipalign aprovados e instalação in-place do APK final preservada no emulador.
+- Estado: alpha21 validada localmente neste ambiente; não é a versão final completa da plataforma 6.0.
+
 ## 2026-12-10 — NEXUS 6.0.0-alpha20 validation candidate
 
 - Implementada confirmação explícita no console manual de runtimes para comandos destrutivos e alterações de pacotes; operações Docker controladas `stop`/`remove` também pedem confirmação antes de executar.

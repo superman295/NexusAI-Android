@@ -1,5 +1,13 @@
 # Changelog — NEXUS AI
 
+## [6.0.0-alpha21] - 2026-12-10
+
+### Universal Agent Platform alpha 21
+- Nova transferência manual de arquivos na aba Terminal: direção explícita `Enviar para remoto`/`Baixar no telefone`, campos de arquivo local e caminho remoto/URI, validação prévia e confirmação obrigatória antes de executar.
+- Destinos Docker usam `container://nexus-nome/caminho/absoluto`; URIs inválidas e uso indevido de `container://` em SSH simples são bloqueados antes do transporte.
+- Corrigida uma falha real do download Docker descoberta na validação live: o SCP estava com destino local e staging remoto invertidos, fazendo o download falhar mesmo quando o container continha o arquivo.
+- Validação live do APK final no emulador: upload telefone→container e download container→telefone com confirmação manual, exit 0, conteúdo idêntico nas duas direções, cleanup do staging e remoção do container de teste confirmados.
+
 ## [6.0.0-alpha20] - 2026-12-10
 
 ### Universal Agent Platform alpha 20
