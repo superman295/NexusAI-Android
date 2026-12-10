@@ -2,6 +2,7 @@ package com.nexusai.chat
 
 import com.nexusai.model.InputItem
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HistoryBuilderTest {
@@ -110,6 +111,15 @@ class HistoryBuilderTest {
             ),
             items,
         )
+    }
+
+    @Test fun recentBinaryAttachmentCarriesPathHashAndToolGuidance() {
+        val binary = Attachment.binary("a.apk", "app.apk", "/data/data/com.nexusai.android/files/attachments/a.apk", 123, "abc123")
+        val text = (HistoryBuilder.build(listOf(withFiles(MessageRole.USER, "analise", binary))).single() as InputItem.UserText).text
+        assertTrue(text.contains("analise"))
+        assertTrue(text.contains("path: /data/data/com.nexusai.android/files/attachments/a.apk"))
+        assertTrue(text.contains("sha256: abc123"))
+        assertTrue(text.contains("craft_analyze/craft_compare"))
     }
 
     @Test fun sourcesKeepOnlyTheirDomain() {

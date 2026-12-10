@@ -70,10 +70,21 @@ object HistoryBuilder {
                 AttachmentKind.TEXT ->
                     if (withContent) files.append("\n\n").append(fileMark(a.name.orEmpty())).append("\n").append(a.text.orEmpty())
                     else marks += fileMark(a.name.orEmpty())
+                AttachmentKind.BINARY ->
+                    if (withContent) files.append("\n\n").append(binaryMark(a))
+                    else marks += fileMark(a.name.orEmpty())
             }
         }
         val body = (marks + listOfNotNull(text.takeIf { it.isNotEmpty() })).joinToString(" ")
         return InputItem.UserText(if (body.isEmpty()) files.toString().trimStart('\n') else body + files, images)
+    }
+
+    private fun binaryMark(a: Attachment): String = buildString {
+        append("[binary file: ").append(a.name.orEmpty()).append(']')
+        a.path?.takeIf { it.isNotBlank() }?.let { append("\npath: ").append(it) }
+        a.sha256?.takeIf { it.isNotBlank() }?.let { append("\nsha256: ").append(it) }
+        a.sizeBytes?.let { append("\nsize_bytes: ").append(it) }
+        append("\nThe bytes are not model input. For authorized reverse engineering use craft_analyze/craft_compare with this exact path; the bridge transfers the file into a controlled Termux case workspace.")
     }
 
     private fun withSteps(message: ChatMessage): String {
