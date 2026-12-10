@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
@@ -18,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import android.content.Intent
 import com.nexusai.app.AppGraph
+import com.nexusai.app.CraftBackendProvisioning
 import com.nexusai.chat.AttachmentKind
 import com.nexusai.files.AttachmentStore
 import com.nexusai.i18n.tr
@@ -78,6 +81,10 @@ fun ReverseEngineeringStudioScreen() {
     var casesLoaded by remember { mutableStateOf(false) }
     var backgroundJobs by remember { mutableStateOf<List<CraftBackgroundJobSummary>>(emptyList()) }
     var jobsLoaded by remember { mutableStateOf(false) }
+    var rebuildRequest by remember { mutableStateOf("") }
+    var rebuildBackend by remember { mutableStateOf("") }
+    var rebuildBuildWith by remember { mutableStateOf("") }
+    var showBackendCopyDialog by remember { mutableStateOf(false) }
 
     fun run(label: String, block: suspend () -> CraftRunResult) {
         if (busy != null) return
@@ -207,6 +214,102 @@ fun ReverseEngineeringStudioScreen() {
                 val result = craft.cancelBackground(processId)
                 backgroundJobs = craft.listBackgroundJobs()
                 output = result + "\n" + reTr("Evidence already persisted remains available in the case browser.", "Evidências já persistidas continuam disponíveis no navegador de casos.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                output = "ERRO\n" + (e.message ?: e.toString())
+            } finally {
+                busy = null
+            }
+        }
+    }
+
+    fun inspectRebuildBackends() {
+        if (busy != null) return
+        scope.launch {
+            busy = reTr("Reading rebuild backends", "Lendo backends de reconstrução")
+            try {
+                val report = craft.backendReport()
+                output = buildString {
+                    append(reTr("Craft rebuild backends", "Backends de reconstrução Craft")).append('\n')
+                    append(reTr("configured", "configurados")).append(": ").append(report.configured.size).append('\n')
+                    report.configured.take(8).forEach { backend ->
+                        append("- ").append(backend.name).append(" · ").append(backend.kind).append(" · model=").append(backend.model.ifBlank { "default" })
+                            .append(" · key_stored=").append(backend.keyStored).append('\n')
+                    }
+                    append(reTr("detected suggestions", "sugestões detectadas")).append(": ").append(report.detected.size).append('\n')
+                    report.detected.take(8).forEach { backend ->
+                        append("- ").append(backend.name).append(" · ").append(backend.kind).append(" · model=").append(backend.model.ifBlank { "default" }).append('\n')
+                    }
+                    append(reTr("API keys are never shown. No rebuild is claimed without a real configured coding backend.", "As chaves de API nunca são exibidas. Nenhuma reconstrução é declarada sem um backend de codificação real configurado."))
+                }.trimEnd()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                output = "ERRO\n" + (e.message ?: e.toString())
+            } finally {
+                busy = null
+            }
+        }
+    }
+
+    fun configureRebuildBackend() {
+        if (busy != null) return
+        scope.launch {
+            busy = reTr("Configuring rebuild backend", "Configurando backend de reconstrução")
+            try {
+                val config = CraftBackendProvisioning.fromActiveSettings(AppGraph.settings)
+                    ?: throw IllegalStateException(reTr("The active provider cannot be copied automatically. Use an API-key provider supported by Craft or configure an official coding agent in Termux.", "O provedor ativo não pode ser copiado automaticamente. Use um provedor com chave de API suportado pelo Craft ou configure um agente de codificação oficial no Termux."))
+                val result = craft.configureBackend(config)
+                output = (if (result.success) "OK\n" else "ERRO\n") + result.output
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                output = "ERRO\n" + (e.message ?: e.toString())
+            } finally {
+                busy = null
+            }
+        }
+    }
+
+    fun startRebuild() {
+        if (busy != null || targetPath.isBlank() || rebuildRequest.isBlank()) return
+        scope.launch {
+            busy = reTr("Starting reconstruction pipeline", "Iniciando pipeline de reconstrução")
+            try {
+                val case = CraftCliCommands.stableCaseId("rebuild", targetPath, rebuildRequest.take(160), rebuildBackend.trim(), rebuildBuildWith.trim())
+                val job = craft.startRebuildBackground(
+                    caseId = case,
+                    target = targetPath.trim(),
+                    request = rebuildRequest,
+                    deep = deep,
+                    rounds = 2,
+                    backend = rebuildBackend.trim(),
+                    buildWith = rebuildBuildWith.trim(),
+                )
+                caseId = case
+                backgroundJobs = craft.listBackgroundJobs()
+                jobsLoaded = true
+                output = reTr(
+                    "Reconstruction pipeline started.\nprocess: ${job.processId}\ncase: $case\nUpstream stages: Study → Build → Check → Refine → Ready. Open rebuild status; no completion is claimed before the process exits and craft.json records the final state.",
+                    "Pipeline de reconstrução iniciado.\nprocesso: ${job.processId}\ncaso: $case\nEtapas upstream: Study → Build → Check → Refine → Ready. Abra o estado da reconstrução; nenhuma conclusão é declarada antes de o processo terminar e craft.json registrar o estado final.",
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                output = "ERRO\n" + (e.message ?: e.toString())
+            } finally {
+                busy = null
+            }
+        }
+    }
+
+    fun readRebuildStatus() {
+        if (busy != null || caseId.isBlank()) return
+        scope.launch {
+            busy = reTr("Reading reconstruction status", "Lendo estado da reconstrução")
+            try {
+                output = craft.renderRebuildManifest(craft.rebuildManifest(caseId), caseId)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -542,6 +645,81 @@ fun ReverseEngineeringStudioScreen() {
                             }
                         }
                     }
+                }
+            }
+        }
+
+        if (showBackendCopyDialog) {
+            AlertDialog(
+                onDismissRequest = { showBackendCopyDialog = false },
+                title = { Text(reTr("Copy provider key to Craft?", "Copiar chave do provedor para o Craft?")) },
+                text = {
+                    Text(reTr(
+                        "The active NEXUS provider key will be passed only through the authenticated bridge environment and stored by Craft Anything in its owner-only backend store. It is never inserted into shell command text or shown here. Rebuilds may consume provider quota/cost.",
+                        "A chave do provedor ativo do NEXUS será passada somente pelo ambiente do bridge autenticado e armazenada pelo Craft Anything em seu armazenamento restrito ao dono. Ela nunca é inserida no texto de comandos shell nem exibida aqui. Reconstruções podem consumir cota/custo do provedor.",
+                    ))
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showBackendCopyDialog = false
+                        configureRebuildBackend()
+                    }) { Text(reTr("Copy securely", "Copiar com segurança")) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showBackendCopyDialog = false }) { Text(reTr("Cancel", "Cancelar")) }
+                },
+            )
+        }
+
+        if (advanced) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(reTr("Reconstruction pipeline", "Pipeline de reconstrução"), fontWeight = FontWeight.SemiBold)
+                    Text(
+                        reTr(
+                            "Uses Craft Anything's real Study → Build → Check → Refine → Ready workflow in a managed background process. It needs a configured coding backend; missing backend or approval is reported honestly, not simulated.",
+                            "Usa o fluxo real Study → Build → Check → Refine → Ready do Craft Anything em processo gerenciado. É necessário um backend de codificação configurado; backend ou aprovação ausente é relatado com honestidade, não simulado.",
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = rebuildRequest,
+                        onValueChange = { rebuildRequest = it },
+                        label = { Text(reTr("What to rebuild, in bounded terms", "O que reconstruir, em termos objetivos")) },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 2,
+                    )
+                    OutlinedTextField(
+                        value = rebuildBackend,
+                        onValueChange = { rebuildBackend = it },
+                        label = { Text(reTr("Backend name (optional)", "Nome do backend (opcional)")) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = rebuildBuildWith,
+                        onValueChange = { rebuildBuildWith = it },
+                        label = { Text(reTr("Stack override (optional)", "Substituição de stack (opcional)")) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { inspectRebuildBackends() }, enabled = busy == null) { Text(reTr("Backends", "Backends")) }
+                        OutlinedButton(onClick = { showBackendCopyDialog = true }, enabled = busy == null) { Text(reTr("Configure active key", "Configurar chave ativa")) }
+                        OutlinedButton(onClick = { readRebuildStatus() }, enabled = busy == null && caseId.isNotBlank()) { Text(reTr("Rebuild status", "Estado da reconstrução")) }
+                    }
+                    Button(onClick = { startRebuild() }, enabled = busy == null && targetPath.isNotBlank() && rebuildRequest.isNotBlank()) {
+                        Text(reTr("Start reconstruction", "Iniciar reconstrução"))
+                    }
+                    Text(
+                        reTr(
+                            "The target field above may be a local authorized path or an http(s) URL. Use '-' for a target-free build. The request is staged through controlled files rather than embedded in durable shell commands.",
+                            "O campo de alvo acima aceita caminho local autorizado ou URL http(s). Use '-' para construção sem alvo. O pedido é gravado em arquivos controlados em vez de embutido em comandos shell duráveis.",
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }

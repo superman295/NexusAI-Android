@@ -1,5 +1,19 @@
 # Changelog — NEXUS AI
 
+## [6.0.0-alpha30] - 2026-12-10
+
+### Added
+- Pipeline real de reconstrução Craft Anything no NEXUS: `craft_rebuild_backends`, `craft_rebuild_configure`, `craft_rebuild_start` e `craft_rebuild_status` expõem Study → Build → Check → Refine → Ready sem prometer reconstrução perfeita.
+- Reverse Engineering Studio ganhou cartão de pipeline com inspeção de backends, cópia explícita/confirmada da chave ativa, início em processo background gerenciado e leitura do manifest persistido `craft.json`.
+- Target/request são gravados em arquivos controlados do caso em vez de embutidos no texto durável do comando; processos rebuild usam timeout de 10 minutos e contam backend/stack no id estável para permitir nova tentativa com stack diferente.
+- Configuração segura de backend Craft por ambiente autenticado do bridge, sem colocar chave em shell/log; fallback RUN_COMMAND é recusado para essa operação.
+- O prefixo Craft agora inclui o `bin` do Termux no PATH quando disponível, permitindo checks Python reais em processos iniciados pela bridge.
+
+### Validation
+- Validação controlada live no emulador: pipeline NEXUS/UI iniciado pelo usuário terminou `exit_code=0`, manifest `ready`, stack Python e checks `build`+`app-screenshot` aprovados; pipeline Deep manual com alvo `.so` executou Study real e terminou `ready` upstream com ressalva explícita de mecânica não medida; caso de falha controlada executou Refine real após `SyntaxError` e depois passou nos checks.
+- A validação usa backend determinístico controlado `MockLocal`; ela prova orquestração, persistência, checks e integração, não prova qualidade/capacidade de um modelo real nem reconstrução fiel de software arbitrário.
+- Continua sendo prerelease: validação física ARM64, provedor real configurado e decisão espontânea de modelo em conversa permanecem pendentes; não é a versão final completa.
+
 ## [6.0.0-alpha29] - 2026-12-10
 
 ### Added

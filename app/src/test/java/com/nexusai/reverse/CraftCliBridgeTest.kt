@@ -197,4 +197,75 @@ class CraftCliBridgeTest {
         }
         assertTrue(failed)
     }
+    @Test
+    fun rebuildCommandReadsControlledInputsWithoutEmbeddingRequestText() {
+        val case = "rebuild-0123456789abcdef"
+        val targetCtl = CraftCliCommands.casePath(case) + "/control/rebuild-target.txt"
+        val requestCtl = CraftCliCommands.casePath(case) + "/control/rebuild-request.txt"
+        val cmd = CraftCliCommands.rebuildCommand(case, targetCtl, requestCtl, deep = true, rounds = 3, backend = "nexus gemini", buildWith = "Python")
+        assertTrue(cmd.contains("rebuild"))
+        assertTrue(cmd.contains("\$(cat"))
+        assertTrue(cmd.contains("control/rebuild-target.txt"))
+        assertTrue(cmd.contains("control/rebuild-request.txt"))
+        assertTrue(cmd.contains("'--rounds' '3'") || cmd.contains("--rounds 3"))
+        assertTrue(cmd.contains("--unattended"))
+        assertTrue(cmd.contains("--backend 'nexus gemini'") || cmd.contains("'--backend' 'nexus gemini'"))
+        assertFalse(cmd.contains("delete system32"))
+        assertFalse(cmd.contains("--allow-run"))
+    }
+
+    @Test
+    fun rebuildCommandRefusesControlFilesOutsideCaseWorkspace() {
+        var failed = false
+        try {
+            CraftCliCommands.rebuildCommand(
+                "rebuild-0123456789abcdef",
+                "/tmp/target.txt",
+                "/tmp/request.txt",
+                deep = false,
+                rounds = 1,
+            )
+        } catch (_: IllegalArgumentException) {
+            failed = true
+        }
+        assertTrue(failed)
+    }
+
+    @Test
+    fun backendListParserReadsConfiguredAndDetectedMetadataWithoutKeys() {
+        val configured = CraftJsonParser.backendList(
+            """
+            [{"base_url":"http://127.0.0.1:9/v1","enabled":true,"key_stored":true,"kind":"openai_compatible","model":"test-model","name":"TestLocal","ssh_host":null}]
+            """.trimIndent(),
+            detected = false,
+        )
+        assertEquals(1, configured.size)
+        assertEquals("TestLocal", configured.first().name)
+        assertTrue(configured.first().keyStored)
+        val detected = CraftJsonParser.backendList(
+            """
+            [{"needs_key_env":"GEMINI_API_KEY","suggestion":{"base_url":null,"kind":"gemini","model":"gemini-3-flash-preview","name":"Gemini API"}}]
+            """.trimIndent(),
+            detected = true,
+        )
+        assertEquals(1, detected.size)
+        assertEquals("gemini", detected.first().kind)
+        assertFalse(detected.first().keyStored)
+    }
+
+    @Test
+    fun rebuildManifestParserReadsStatusAndChecks() {
+        val parsed = CraftJsonParser.rebuildManifest(
+            """
+            {"version":10,"name":"x","request":"make it","target":{"kind":"none"},"stack":"Python","status":"ready","note":"done","created_ms":1,"updated_ms":2,"checks":[{"round":1,"check":"build","passed":true,"similarity":null,"note":"built"},{"round":2,"check":"web_visual","passed":false,"skipped":true,"similarity":83.5,"note":"optional"}],"last_reply":"finished"}
+            """.trimIndent(),
+        )!!
+        assertEquals("ready", parsed.status)
+        assertEquals("Python", parsed.stack)
+        assertEquals(2, parsed.checks.size)
+        assertEquals(true, parsed.checks.first().passed)
+        assertEquals(83.5, parsed.checks[1].similarity!!, 0.001)
+    }
+
+
 }

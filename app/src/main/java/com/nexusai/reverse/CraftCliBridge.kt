@@ -9,6 +9,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.longOrNull
@@ -121,6 +122,50 @@ data class CraftBackgroundStatus(
     val recovered: Boolean = false,
 )
 
+data class CraftAiBackend(
+    val name: String,
+    val kind: String,
+    val model: String,
+    val baseUrl: String,
+    val enabled: Boolean,
+    val keyStored: Boolean,
+    val sshHost: String,
+)
+
+data class CraftAiBackendReport(
+    val configured: List<CraftAiBackend>,
+    val detected: List<CraftAiBackend>,
+)
+
+data class CraftRebuildCheck(
+    val round: Int,
+    val check: String,
+    val passed: Boolean,
+    val skipped: Boolean,
+    val similarity: Double?,
+    val note: String,
+)
+
+data class CraftRebuildManifest(
+    val status: String,
+    val note: String,
+    val request: String,
+    val stack: String,
+    val targetKind: String,
+    val checks: List<CraftRebuildCheck>,
+    val lastReply: String,
+    val updatedMs: Long,
+)
+
+/** Provider/key material copied only after explicit user approval; never put in shell command text. */
+data class CraftBackendConfig(
+    val name: String,
+    val kind: String,
+    val model: String,
+    val baseUrl: String,
+    val apiKey: String,
+)
+
 /** Builds the fixed shell commands used by the NEXUS→Craft bridge. Kept pure so quoting is unit-tested. */
 object CraftCliCommands {
     const val TERMUX_HOME = "/data/data/com.termux/files/home"
@@ -222,6 +267,99 @@ PY
         val project = projectPath(caseId)
         val full = listOf(if (deep) "--deep" else "--clean-room", "--project", project) + args
         return detectPrefix() + "\nexec \"${'$'}craft\" " + full.joinToString(" ") { q(it) }
+    }
+
+    fun aiListCommand(): String = detectPrefix() + "\nexec \"${'$'}craft\" ai list --format json"
+
+    fun aiDetectCommand(): String = detectPrefix() + "\nexec \"${'$'}craft\" ai detect --format json"
+
+    fun aiAddCommand(config: CraftBackendConfig): String {
+        requireShortField(config.name, "backend name")
+        requireShortField(config.kind, "backend kind")
+        if (config.model.isNotBlank()) requireShortField(config.model, "backend model")
+        if (config.baseUrl.isNotBlank()) requireValidRemoteUrl(config.baseUrl)
+        val args = mutableListOf("ai", "add", config.name, "--kind", config.kind)
+        if (config.model.isNotBlank()) args += listOf("--model", config.model)
+        if (config.baseUrl.isNotBlank()) args += listOf("--base-url", config.baseUrl)
+        args += listOf("--key-env", KEY_ENV_NAME)
+        return detectPrefix() + "\nexec \"${'$'}craft\" " + args.joinToString(" ") { q(it) }
+    }
+
+    fun aiRemoveCommand(name: String): String {
+        requireShortField(name, "backend name")
+        return detectPrefix() + "\nexec \"${'$'}craft\" ai remove " + q(name)
+    }
+
+    fun aiReplaceKeyCommand(name: String): String {
+        requireShortField(name, "backend name")
+        return detectPrefix() + "\nexec \"${'$'}craft\" ai key " + q(name) + " --key-env " + KEY_ENV_NAME
+    }
+
+    fun aiModelCommand(name: String, model: String): String {
+        requireShortField(name, "backend name")
+        requireShortField(model, "backend model")
+        return detectPrefix() + "\nexec \"${'$'}craft\" ai model " + q(name) + " " + q(model)
+    }
+
+    fun aiBuilderCommand(name: String): String {
+        requireShortField(name, "backend name")
+        return detectPrefix() + "\nexec \"${'$'}craft\" ai builder " + q(name)
+    }
+
+    /**
+     * Rebuild command whose target and request are read from controlled files at execution time.
+     * This keeps user request text and URL query strings out of the durable process journal.
+     */
+    fun rebuildCommand(
+        caseId: String,
+        targetControlPath: String,
+        requestControlPath: String,
+        deep: Boolean,
+        rounds: Int,
+        backend: String = "",
+        buildWith: String = "",
+    ): String {
+        requireValidCaseId(caseId)
+        requireControlledPath(targetControlPath, caseId, "target control file")
+        requireControlledPath(requestControlPath, caseId, "request control file")
+        if (backend.isNotBlank()) requireShortField(backend, "backend")
+        if (buildWith.isNotBlank()) requireShortField(buildWith, "build stack")
+        val caseDir = casePath(caseId)
+        val rebuildDir = "$caseDir/rebuild"
+        val args = buildString {
+            append(if (deep) "--deep" else "--clean-room")
+            append(" --project ").append(q(projectPath(caseId)))
+            append(" rebuild")
+            append(" \"${'$'}(cat ").append(q(targetControlPath)).append(")\"")
+            append(" \"${'$'}(cat ").append(q(requestControlPath)).append(")\"")
+            append(" --project-folder ").append(q(rebuildDir))
+            append(" --rounds ").append(rounds.coerceIn(0, 6))
+            append(" --unattended")
+            if (backend.isNotBlank()) append(" --backend ").append(q(backend))
+            if (buildWith.isNotBlank()) append(" --build-with ").append(q(buildWith))
+        }
+        return detectPrefix() + """
+
+target_ctl=${q(targetControlPath)}
+request_ctl=${q(requestControlPath)}
+[ -s "${'$'}target_ctl" ] || { echo "Controlled rebuild target file is missing." >&2; exit 3; }
+[ -s "${'$'}request_ctl" ] || { echo "Controlled rebuild request file is missing." >&2; exit 3; }
+mkdir -p ${q(rebuildDir)} || exit 4
+exec "${'$'}craft" $args
+""".trimIndent()
+    }
+
+    fun rebuildManifestCommand(caseId: String): String {
+        requireValidCaseId(caseId)
+        val manifest = "${casePath(caseId)}/rebuild/craft.json"
+        return """
+manifest=${q(manifest)}
+if [ ! -f "${'$'}manifest" ]; then
+  echo "No rebuild manifest exists for this case yet." >&2
+  exit 3
+fi
+cat "${'$'}manifest"
+""".trimIndent()
     }
 
     fun singleTargetCommand(caseId: String, targetPath: String, deep: Boolean, argsForTarget: (destPath: String) -> List<String>): String {
@@ -339,7 +477,29 @@ exec "${'$'}craft" ${args.joinToString(" ") { q(it) }}
             ?.groupValues
             ?.get(1)
 
+    const val KEY_ENV_NAME = "NEXUS_CRAFT_BUILDER_KEY"
+
+    private fun requireControlledPath(path: String, caseId: String, label: String) {
+        val root = casePath(caseId) + "/"
+        require(path.startsWith(root)) { "$label must stay inside the controlled case workspace" }
+        require(path.length <= 1000 && !path.contains('\u0000') && !path.contains('\n') && !path.contains('\r')) { "$label is invalid" }
+    }
+
+    private fun requireShortField(value: String, label: String) {
+        require(value.isNotBlank() && value.length <= 160) { "$label is required and must be at most 160 chars" }
+        require(value.none { it == '\u0000' || it == '\n' || it == '\r' }) { "$label contains unsupported control characters" }
+    }
+
+    private fun requireValidRemoteUrl(url: String) {
+        require(url.startsWith("http://") || url.startsWith("https://")) { "backend base URL must be http(s)" }
+        require(url.length <= 500 && url.none { it == '\u0000' || it == '\n' || it == '\r' || it.isWhitespace() }) { "backend base URL is invalid" }
+    }
+
     private fun detectPrefix(): String = """
+if [ -d /data/data/com.termux/files/usr/bin ]; then
+  PATH="/data/data/com.termux/files/usr/bin:${'$'}PATH"
+  export PATH
+fi
 craft=""
 if [ -x ${q("$TERMUX_HOME/craft-anything-cli")} ]; then
   craft=${q("$TERMUX_HOME/craft-anything-cli")}
@@ -451,6 +611,55 @@ object CraftJsonParser {
             enginesMissing = engines.filter { it["found"]?.jsonPrimitive?.booleanOrNull != true }.mapNotNull { it.str("id").ifBlank { null } }.take(20),
         )
     }
+
+    fun backendList(text: String, detected: Boolean): List<CraftAiBackend> {
+        val root = jsonArray(text) ?: return emptyList()
+        return root.mapNotNull { el ->
+            val outer = el as? JsonObject ?: return@mapNotNull null
+            val item = if (detected) (outer["suggestion"] as? JsonObject) ?: outer else outer
+            val name = item.str("name")
+            if (name.isBlank()) return@mapNotNull null
+            CraftAiBackend(
+                name = name,
+                kind = item.str("kind"),
+                model = item.str("model"),
+                baseUrl = item.str("base_url"),
+                enabled = item["enabled"]?.jsonPrimitive?.booleanOrNull ?: true,
+                keyStored = item["key_stored"]?.jsonPrimitive?.booleanOrNull ?: false,
+                sshHost = item.str("ssh_host"),
+            )
+        }
+    }
+
+    fun rebuildManifest(text: String): CraftRebuildManifest? {
+        val root = jsonObject(text) ?: return null
+        val target = root["target"] as? JsonObject
+        val checks = (root["checks"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { el ->
+            val item = el as? JsonObject ?: return@mapNotNull null
+            CraftRebuildCheck(
+                round = item["round"]?.jsonPrimitive?.intOrNull ?: 0,
+                check = item.str("check"),
+                passed = item["passed"]?.jsonPrimitive?.booleanOrNull == true,
+                skipped = item["skipped"]?.jsonPrimitive?.booleanOrNull == true,
+                similarity = item["similarity"]?.jsonPrimitive?.doubleOrNull,
+                note = item.str("note"),
+            )
+        }.orEmpty()
+        return CraftRebuildManifest(
+            status = root.str("status"),
+            note = root.str("note"),
+            request = root.str("request"),
+            stack = root.str("stack"),
+            targetKind = target.str("kind"),
+            checks = checks,
+            lastReply = root.str("last_reply"),
+            updatedMs = root["updated_ms"]?.jsonPrimitive?.longOrNull ?: 0L,
+        )
+    }
+
+    private fun jsonArray(text: String): kotlinx.serialization.json.JsonArray? = runCatching {
+        json.parseToJsonElement(text.trim()).jsonArray
+    }.getOrNull()
 
     private fun jsonObject(text: String): JsonObject? = runCatching {
         json.parseToJsonElement(text.trim()).jsonObject
@@ -688,16 +897,16 @@ class CraftCliBridge(private val termux: TermuxCommandBridge) {
 
     suspend fun cancelBackground(processId: String): String = termux.cancelProcess(processId)
 
-    private suspend fun startBackgroundCommand(caseId: String, command: String): CraftBackgroundJob {
+    private suspend fun startBackgroundCommand(caseId: String, command: String, timeoutMs: Long = 15_000): CraftBackgroundJob {
         CraftCliCommands.requireValidCaseId(caseId)
-        val existing = listBackgroundJobs().firstOrNull { it.caseId == caseId && it.running }
+        val existing = listBackgroundJobs().firstOrNull { it.caseId == caseId && (it.running || it.queued) }
         if (existing != null) {
-            throw IllegalStateException("A Craft background process is already running for case $caseId (process ${existing.processId}). Open or cancel it before starting another analysis in the same case.")
+            throw IllegalStateException("A Craft background process is already running or queued for case $caseId (process ${existing.processId}). Open or cancel it before starting another analysis in the same case.")
         }
         if (!termux.pingHttpBridge()) {
             throw IllegalStateException("Background Craft execution requires the authenticated Termux HTTP bridge; the fallback RUN_COMMAND transport cannot expose a cancellable process id.")
         }
-        val res = termux.execute(TermuxCommandRequest(command, timeoutMs = 15_000, background = true))
+        val res = termux.execute(TermuxCommandRequest(command, timeoutMs = timeoutMs, background = true))
         if (!res.isSuccess || res.transport != "http_bridge") {
             throw IllegalStateException("Could not start Craft in the managed Termux background queue: " + renderFailure(res))
         }
@@ -708,6 +917,133 @@ class CraftCliBridge(private val termux: TermuxCommandBridge) {
             casePath = CraftCliCommands.casePath(caseId),
             command = command,
         )
+    }
+
+    suspend fun backendReport(): CraftAiBackendReport {
+        val list = termux.execute(TermuxCommandRequest(CraftCliCommands.aiListCommand(), timeoutMs = 20_000))
+        if (!list.isSuccess) throw IllegalStateException(renderFailure(list))
+        val detect = termux.execute(TermuxCommandRequest(CraftCliCommands.aiDetectCommand(), timeoutMs = 45_000))
+        return CraftAiBackendReport(
+            configured = CraftJsonParser.backendList(list.stdout, detected = false),
+            detected = if (detect.isSuccess) CraftJsonParser.backendList(detect.stdout, detected = true) else emptyList(),
+        )
+    }
+
+    /**
+     * Configures Craft's own backend store through `ai add`/`ai key`. The key travels only in the
+     * authenticated bridge's environment map and is never inserted into shell text; this requires HTTP bridge.
+     */
+    suspend fun configureBackend(config: CraftBackendConfig): CraftRunResult {
+        if (config.apiKey.isBlank()) return CraftRunResult(false, "The selected NEXUS provider has no saved API key. Configure the provider key in NEXUS settings first.")
+        if (!termux.pingHttpBridge()) return CraftRunResult(false, "Secure Craft backend configuration requires the authenticated Termux HTTP bridge; the RUN_COMMAND fallback would expose environment material in shell text and is refused.")
+        val existing = backendReport().configured.firstOrNull { it.name.equals(config.name, ignoreCase = true) }
+        val env = mapOf(CraftCliCommands.KEY_ENV_NAME to config.apiKey)
+        var incompatible = false
+        if (existing != null) {
+            val existingBase = existing.baseUrl.trimEnd('/')
+            val configBase = config.baseUrl.trimEnd('/')
+            incompatible = !existing.kind.equals(config.kind, ignoreCase = true) || existingBase != configBase
+        }
+        if (incompatible && existing != null) {
+            val removed = termux.execute(TermuxCommandRequest(CraftCliCommands.aiRemoveCommand(existing.name), timeoutMs = 30_000))
+            if (!removed.isSuccess) return CraftRunResult(false, "Existing Craft backend has a different kind/endpoint and could not be replaced.\n" + renderFailure(removed))
+        }
+        val firstCommand = if (existing == null || incompatible) {
+            CraftCliCommands.aiAddCommand(config)
+        } else {
+            CraftCliCommands.aiReplaceKeyCommand(existing.name)
+        }
+        val first = termux.execute(TermuxCommandRequest(firstCommand, timeoutMs = 60_000, env = env))
+        if (!first.isSuccess) return CraftRunResult(false, "Craft backend key/configuration failed.\n" + renderFailure(first))
+        if (config.model.isNotBlank()) {
+            val model = termux.execute(TermuxCommandRequest(CraftCliCommands.aiModelCommand(config.name, config.model), timeoutMs = 30_000))
+            if (!model.isSuccess) return CraftRunResult(false, "Craft backend was saved but model selection failed.\n" + renderFailure(model))
+        }
+        val builder = termux.execute(TermuxCommandRequest(CraftCliCommands.aiBuilderCommand(config.name), timeoutMs = 30_000))
+        if (!builder.isSuccess) return CraftRunResult(false, "Craft backend was saved but selecting it as builder failed.\n" + renderFailure(builder))
+        return CraftRunResult(
+            true,
+            "Craft rebuild backend configured without exposing the key in shell commands or logs.\n" +
+                "backend: ${config.name}\nkind: ${config.kind}\nmodel: ${config.model.ifBlank { "backend default" }}\n" +
+                (if (config.baseUrl.isNotBlank()) "base_url: ${config.baseUrl}\n" else "") +
+                "The key is stored by Craft Anything in its owner-only backend store; use Craft's ai key --forget flow to remove it.",
+        )
+    }
+
+    suspend fun startRebuildBackground(
+        caseId: String,
+        target: String,
+        request: String,
+        deep: Boolean,
+        rounds: Int,
+        backend: String = "",
+        buildWith: String = "",
+    ): CraftBackgroundJob {
+        CraftCliCommands.requireValidCaseId(caseId)
+        val cleanTarget = target.trim()
+        val cleanRequest = request.trim()
+        require(cleanRequest.isNotBlank() && cleanRequest.length <= 4000) { "rebuild request is required and must be at most 4000 chars" }
+        val isUrl = cleanTarget.startsWith("https://") || cleanTarget.startsWith("http://")
+        require(isUrl || cleanTarget == "-" || cleanTarget.startsWith("/")) { "rebuild target must be an http(s) URL, '-' or an absolute local path" }
+        if (cleanTarget.startsWith("/")) CraftCliCommands.requireValidAbsolutePath(cleanTarget, "rebuild target")
+        val effectiveTarget = if (cleanTarget.startsWith("/")) {
+            stageTargetIfNeeded(caseId, cleanTarget, CraftCliCommands.targetFileName(cleanTarget))
+        } else {
+            cleanTarget
+        }
+        val targetControl = stageControlText(caseId, "rebuild-target.txt", effectiveTarget)
+        val requestControl = stageControlText(caseId, "rebuild-request.txt", cleanRequest)
+        val cmd = CraftCliCommands.rebuildCommand(caseId, targetControl, requestControl, deep, rounds, backend, buildWith)
+        return startBackgroundCommand(caseId, cmd, timeoutMs = 600_000)
+    }
+
+    suspend fun rebuildManifest(caseId: String): CraftRebuildManifest {
+        CraftCliCommands.requireValidCaseId(caseId)
+        val res = termux.execute(TermuxCommandRequest(CraftCliCommands.rebuildManifestCommand(caseId), timeoutMs = 15_000))
+        if (!res.isSuccess) throw IllegalStateException(renderFailure(res))
+        return CraftJsonParser.rebuildManifest(res.stdout)
+            ?: throw IllegalStateException("Rebuild manifest exists but is not valid Craft JSON. First output: " + res.stdout.take(800))
+    }
+
+    fun renderRebuildManifest(manifest: CraftRebuildManifest, caseId: String): String = buildString {
+        append("Craft rebuild pipeline\n")
+        append("case: ").append(caseId).append('\n')
+        append("status: ").append(manifest.status.ifBlank { "unknown" }).append('\n')
+        if (manifest.note.isNotBlank()) append("note: ").append(manifest.note).append('\n')
+        if (manifest.stack.isNotBlank()) append("stack: ").append(manifest.stack).append('\n')
+        if (manifest.targetKind.isNotBlank()) append("target_kind: ").append(manifest.targetKind).append('\n')
+        if (manifest.checks.isNotEmpty()) {
+            append("checks:\n")
+            manifest.checks.takeLast(8).forEach { check ->
+                append("- round ").append(check.round).append(": ").append(check.check.ifBlank { "check" })
+                    .append(if (check.passed) " passed" else if (check.skipped) " skipped" else " failed")
+                check.similarity?.let { append(" similarity=").append(it.toInt()).append('%') }
+                if (check.note.isNotBlank()) append(" — ").append(check.note.take(240))
+                append('\n')
+            }
+        } else {
+            append("checks: none recorded yet\n")
+        }
+        if (manifest.lastReply.isNotBlank()) append("last_reply: ").append(manifest.lastReply.take(600)).append('\n')
+        append("Stages are produced by Craft Anything's real Study → Build → Check → Refine → Ready workflow. Ready is reported only from the persisted manifest, never inferred by NEXUS.")
+    }.trimEnd()
+
+    /** Writes small control files through the authenticated binary endpoint so request/target text is not embedded in durable shell commands. */
+    private suspend fun stageControlText(caseId: String, name: String, text: String): String {
+        val safeName = name.replace(Regex("[^A-Za-z0-9._-]"), "_").take(80)
+        require(safeName.isNotBlank()) { "invalid control file name" }
+        val remote = CraftCliCommands.casePath(caseId) + "/control/" + safeName
+        val tmp = File.createTempFile("nexus-craft-control", ".txt")
+        try {
+            tmp.writeText(text, Charsets.UTF_8)
+            val result = termux.writeBinaryFile(tmp, remote)
+            if (!result.success) {
+                throw IllegalStateException("Could not stage controlled rebuild input through the authenticated bridge: " + result.error.ifBlank { "unknown transfer error" })
+            }
+            return result.path.ifBlank { remote }
+        } finally {
+            tmp.delete()
+        }
     }
 
     suspend fun listCases(): List<String> {

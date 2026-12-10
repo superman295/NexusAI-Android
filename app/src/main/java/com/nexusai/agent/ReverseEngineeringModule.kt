@@ -21,6 +21,7 @@ internal class ReverseEngineeringModule(
     private val gate: UserGate,
     private val memory: ScopedMemoryStore?,
     private val audit: AuditLogStore?,
+    private val backendConfigProvider: (suspend () -> com.nexusai.reverse.CraftBackendConfig?)? = null,
 ) : ToolModule {
     override val specs: List<ToolSpec> = listOf(
         ToolSpec(
@@ -103,6 +104,36 @@ internal class ReverseEngineeringModule(
             )),
         ),
         ToolSpec(
+            "craft_rebuild_backends",
+            "Inspect Craft Anything rebuild coding backends. Lists configured backend metadata and locally detected suggestions without printing API keys. Use before craft_rebuild_start; a real upstream rebuild requires a configured coding backend or officially supported agent CLI.",
+            schema(),
+        ),
+        ToolSpec(
+            "craft_rebuild_configure",
+            "Copy the currently active NEXUS provider key into Craft Anything's own owner-only backend store after explicit user approval, using the authenticated bridge environment so the key is never inserted into shell command text. Supported API providers map to Craft anthropic/openai/gemini/openai_compatible backends; subscription tokens and unsupported providers are honestly refused.",
+            schema(),
+        ),
+        ToolSpec(
+            "craft_rebuild_start",
+            "Start Craft Anything's real upstream rebuild workflow as a managed background process: Study → Build → Check → Refine → Ready. Target may be an authorized absolute local file/folder path, an http(s) URL, or '-' for a target-free build. Requires a configured rebuild backend and explicit approval because the build may use paid provider quota and write inside the controlled project. The run is unattended, persists craft.json/check evidence, and never claims perfect reconstruction.",
+            schema(required = listOf("target", "request"), props = mapOf(
+                "target" to prop("string", "Authorized absolute local path, http(s) URL, or '-' for target-free rebuild."),
+                "request" to prop("string", "What to build or reconstruct, in specific bounded terms."),
+                "deep" to prop("boolean", "true allows Deep study of target internals and requires explicit approval; false uses Clean room."),
+                "rounds" to prop("integer", "Maximum refine rounds, 0-6."),
+                "backend" to prop("string", "Optional exact Craft backend name; otherwise Craft's selected/automatic builder backend."),
+                "build_with" to prop("string", "Optional exact stack override passed to upstream --build-with."),
+                "case_id" to prop("string", "Optional existing case id to continue; otherwise deterministic."),
+            )),
+        ),
+        ToolSpec(
+            "craft_rebuild_status",
+            "Read the persisted Craft rebuild manifest craft.json for a controlled case and report upstream status, note, stack and recorded checks. Ready is reported only when upstream persisted it; no result is inferred from a running process.",
+            schema(required = listOf("case_id"), props = mapOf(
+                "case_id" to prop("string", "Controlled case id used by craft_rebuild_start."),
+            )),
+        ),
+        ToolSpec(
             "craft_mcp_discover",
             "Use Craft Anything's real progressive MCP protocol through the authenticated Termux stdio proxy: initialize a case, list toolsets, optionally enable a safe analysis toolset (android, native, formats, java, managed, database), and report the currently visible tools compactly without loading hundreds of schemas into model context.",
             schema(required = listOf("case_id"), props = mapOf(
@@ -156,6 +187,10 @@ internal class ReverseEngineeringModule(
             "craft_bg_compare" -> bgCompare(args)
             "craft_bg_status" -> bgStatus(args)
             "craft_bg_cancel" -> bgCancel(args)
+            "craft_rebuild_backends" -> rebuildBackends()
+            "craft_rebuild_configure" -> rebuildConfigure()
+            "craft_rebuild_start" -> rebuildStart(args)
+            "craft_rebuild_status" -> rebuildStatus(args)
             "craft_mcp_discover" -> mcpDiscover(args)
             "craft_mcp_call" -> mcpCall(args)
             "craft_cases" -> cases()
@@ -241,6 +276,85 @@ internal class ReverseEngineeringModule(
         audit?.record("REVERSE_ENGINEERING", "craft_compare", "case=$caseId success=${out.success}", out.success)
         if (out.success) rememberEvidence("Craft artifact comparison", out.output, caseId)
         return result(out)
+    }
+
+    private suspend fun rebuildBackends(): ToolResult {
+        val report = craft.backendReport()
+        val out = buildString {
+            append("Craft rebuild backends\n")
+            append("configured:\n")
+            if (report.configured.isEmpty()) append("- none configured\n")
+            report.configured.forEach { backend ->
+                append("- ${backend.name} · kind=${backend.kind.ifBlank { "unknown" }} · model=${backend.model.ifBlank { "default" }} · enabled=${backend.enabled} · key_stored=${backend.keyStored}")
+                if (backend.baseUrl.isNotBlank()) append(" · base_url=${backend.baseUrl}")
+                append('\n')
+            }
+            append("detected suggestions:\n")
+            if (report.detected.isEmpty()) append("- none detected locally\n")
+            report.detected.take(12).forEach { backend ->
+                append("- ${backend.name} · kind=${backend.kind.ifBlank { "unknown" }} · model=${backend.model.ifBlank { "default" }}")
+                if (backend.baseUrl.isNotBlank()) append(" · base_url=${backend.baseUrl}")
+                append('\n')
+            }
+            append("Keys are never printed. A configured backend or an officially supported coding-agent CLI is required before rebuild; absence is a blocker, not a successful reconstruction.")
+        }.trimEnd()
+        audit?.record("REVERSE_ENGINEERING", "craft_rebuild_backends", "configured=${report.configured.size} detected=${report.detected.size}", true)
+        return ok(out)
+    }
+
+    private suspend fun rebuildConfigure(): ToolResult {
+        val provider = backendConfigProvider
+            ?: return fail("This runtime has no secure provider-key bridge configured.")
+        val config = provider()
+            ?: return fail("The active NEXUS provider cannot be copied to Craft automatically. Supported pasted-key providers are OpenAI API, Claude, Gemini, Grok/xAI and OpenAI-compatible endpoints; subscription sign-ins and Vertex service-account auth are not copied.")
+        if (!gate.confirm(
+                RiskCategory.SECURITY,
+                "Copy the active NEXUS ${config.kind} provider key into Craft Anything's owner-only backend store as '${config.name}'?\nThe key is passed only through the authenticated bridge environment, never inserted into shell commands or shown here. Craft may use this backend for rebuilds and provider usage may incur cost.",
+            )
+        ) return declined()
+        val out = craft.configureBackend(config)
+        audit?.record("REVERSE_ENGINEERING", "craft_rebuild_configure", "backend=${config.name} success=${out.success}", out.success)
+        return result(out)
+    }
+
+    private suspend fun rebuildStart(args: JsonObject): ToolResult {
+        val target = args.requireStr("target")
+        val request = args.requireStr("request")
+        val deep = args.bool("deep") == true
+        val backend = args.str("backend").orEmpty()
+        val buildWith = args.str("build_with").orEmpty()
+        val caseId = args.str("case_id")?.takeIf { it.isNotBlank() }
+            ?: CraftCliCommands.stableCaseId("rebuild", target, request.take(160), backend, buildWith)
+        CraftCliCommands.requireValidCaseId(caseId)
+        if (deep && !gate.confirm(
+                RiskCategory.SECURITY,
+                "Allow Craft Anything Deep mode to inspect target internals before reconstruction?\n$target\nStudy evidence stays inside the controlled case workspace.",
+            )
+        ) return declined()
+        if (!gate.confirm(
+                RiskCategory.SECURITY,
+                "Start a real upstream Craft rebuild in the controlled case '$caseId'?\nThis uses Craft's Study → Build → Check → Refine workflow, may consume configured provider quota/cost, and writes generated project files under the controlled case. It is unattended: external approvals are refused. Reconstruction is bounded and not promised to be perfect.",
+            )
+        ) return declined()
+        val job = craft.startRebuildBackground(
+            caseId = caseId,
+            target = target,
+            request = request,
+            deep = deep,
+            rounds = args.int("rounds") ?: 2,
+            backend = backend,
+            buildWith = buildWith,
+        )
+        audit?.record("REVERSE_ENGINEERING", "craft_rebuild_start", "case=$caseId process=${job.processId}", true)
+        return ok(renderJob(job) + "\nUse craft_rebuild_status with case_id=$caseId for persisted Study/Build/Check/Ready state. Do not claim completion until the process exits and craft.json records the final status.")
+    }
+
+    private suspend fun rebuildStatus(args: JsonObject): ToolResult {
+        val caseId = args.requireStr("case_id")
+        CraftCliCommands.requireValidCaseId(caseId)
+        val manifest = craft.rebuildManifest(caseId)
+        audit?.record("REVERSE_ENGINEERING", "craft_rebuild_status", "case=$caseId status=${manifest.status}", true)
+        return ok(craft.renderRebuildManifest(manifest, caseId))
     }
 
     private suspend fun bgAnalyze(args: JsonObject): ToolResult {

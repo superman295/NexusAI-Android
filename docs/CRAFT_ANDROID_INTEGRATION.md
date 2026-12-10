@@ -129,6 +129,20 @@ llvm-strip target/x86_64-linux-android/debug/craft-anything-cli
 - Reverse Engineering Studio no APK release alpha26 exibiu status `Ready · craft-anything-cli 0.7.0` e analisou um APK real com evidência `ev_295a43d40116ac8ecba212887ca1b292f929cd4790451dc6d568ea922507db84`.
 - Comparação alpha24→alpha25 executada no Termux retornou evidência `ev_e21a762590fa0fa16817bb0e4a4250076cee560c05e5bf47c4c63c8171f63195` (5 adicionados, 5 removidos, 8 alterados, 1.368 inalterados).
 
+
+### Pipeline de reconstrução alpha30
+
+A alpha30 adiciona uma integração inicial real do workflow upstream `rebuild`:
+
+- a UI/agente podem inspecionar backends (`ai list`/`ai detect`) sem exibir chaves;
+- a cópia da chave ativa do NEXUS para o armazenamento owner-only do Craft exige confirmação explícita e usa somente o mapa de ambiente da bridge HTTP autenticada;
+- o alvo e o pedido são gravados em `control/rebuild-target.txt` e `control/rebuild-request.txt` dentro do caso controlado, evitando embutir esses textos no comando shell durável;
+- o processo roda na fila/journal gerenciados do Termux com timeout de 10 minutos;
+- o resultado final é lido de `rebuild/craft.json`; a UI não infere `ready` apenas porque o processo saiu;
+- ids estáveis incluem backend/stack porque o upstream não permite trocar `--build-with` em um projeto já criado.
+
+Evidência controlada no emulador x86_64: um alvo `.so` autorizado executou Study (`core target triage`), Build e Checks em modo Deep, terminando `ready` upstream com a ressalva explícita de que a mecânica/comportamento não foi medida. Separadamente, um processo iniciado pela UI do APK final terminou exit 0 com manifest `ready`, stack Python e checks `build`/`app-screenshot` aprovados. Ambos usaram o backend determinístico controlado `MockLocal`; isso prova orquestração/integração, não qualidade de reconstrução por modelo real.
+
 ## 7. Matriz de compatibilidade atual
 
 | Capacidade | Android nativo no APK | Termux local | Computador/servidor remoto | Estado |
@@ -148,7 +162,7 @@ llvm-strip target/x86_64-linux-android/debug/craft-anything-cli
 | adb/device runtime | não nesta etapa | não validado | opcional | bloqueado na allowlist inicial |
 | Frida/runtime dinâmico | não | não validado | depende | bloqueado; upstream não verificado |
 | Web/browser avançado | WebView NEXUS separado | não | recomendado | ainda não integrado ao Craft |
-| Reconstrução Study→Build→Check→Refine→Ready | não | parcial conceitual | sim | ainda não implementada como fluxo NEXUS |
+| Reconstrução Study→Build→Check→Refine→Ready | não | sim, integrado | sim | alpha30 implementa fluxo NEXUS background/manifest; validado com backend determinístico controlado, ainda sem prova de modelo real |
 | Execução persistente longa | fila NEXUS existente | processos Termux gerenciados/recuperáveis e fila controlada | workers SSH existentes | alpha29 implementa journal durável, reconciliação por marcador/PID, cancelamento recuperado, timeout e fila limitada a 3; checkpoints internos específicos Craft ainda não existem |
 | Galaxy A54 ARM64 físico | — | pendente | — | validação física obrigatória pendente |
 
@@ -162,7 +176,7 @@ llvm-strip target/x86_64-linux-android/debug/craft-anything-cli
 6. Investigações longas usam processos reais gerenciados pelo servidor Termux com journal durável. A reconciliação recupera processos vivos/resultados por marcador/PID e arquivos de saída, mas se o PID/marcador ou status não conferir a UI reporta conclusão desconhecida em vez de inventar recuperação. Evidências `.cany` persistem; ainda não há checkpoint interno específico por ferramenta Craft.
 7. JADX/Apktool/Ghidra/Frida/adb/browser avançado não devem ser anunciados como prontos.
 8. Ferramentas upstream não verificadas permanecem não verificadas no NEXUS.
-9. A reconstrução autônoma de software ainda não foi implementada como fluxo completo.
+9. A reconstrução autônoma existe como fluxo inicial real, mas ainda é limitada pelo backend configurado, pelas ferramentas disponíveis no dispositivo e pelas ressalvas do próprio Craft; não há promessa de reconstrução perfeita.
 10. O modo remoto já pode ser montado com SSH/worker existentes, mas ainda não possui uma ferramenta `craft_remote_*` dedicada.
 
 ## 9. Próximas etapas necessárias
@@ -171,5 +185,5 @@ llvm-strip target/x86_64-linux-android/debug/craft-anything-cli
 2. Implementar grafos/relatórios mais ricos e recuperação semântica de artefatos.
 3. Integrar progresso MCP detalhado à UI/fila e investigar checkpoints internos por ferramenta Craft.
 4. Implementar roteamento remoto dedicado para ferramentas pesadas.
-5. Implementar fluxo Study→Build→Check→Refine→Ready.
+5. Validar o fluxo Study→Build→Check→Refine→Ready com provedor/modelo real e alvos representativos autorizados, incluindo custo/tempo e qualidade das reconstruções.
 6. Validar tudo no Galaxy A54 físico antes de qualquer declaração estável/final.

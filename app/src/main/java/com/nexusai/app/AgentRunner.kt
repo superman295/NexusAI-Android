@@ -936,7 +936,9 @@ class AgentRunner(
                                 deps.confirming,
                                 AppGraph.scopedMemory,
                                 AppGraph.audit,
-                            ),
+                            ) {
+                                CraftBackendProvisioning.fromActiveSettings(settings)
+                            },
                             com.nexusai.agent.SelfEvolutionModule(AppGraph.selfEvolution, deps.confirming),
                             com.nexusai.agent.AutonomyControlModule(AppGraph.autonomy, deps.confirming),
                             com.nexusai.agent.SmartSetupAndStudioModule(AppGraph.smartSetup, AppGraph.socialConnectors, AppGraph.creativeStudio, deps.gate),

@@ -1,3 +1,13 @@
+## 2026-12-10 — NEXUS 6.0.0-alpha30 validation candidate
+
+- Implementada integração inicial real do pipeline Craft Anything Study → Build → Check → Refine → Ready: configuração/inspeção de backends, início background gerenciado, leitura de `rebuild/craft.json` e superfícies `craft_rebuild_*`/UI.
+- Chaves do provedor ativo só são copiadas após confirmação explícita e passam pelo mapa de ambiente do bridge HTTP autenticado; nunca entram no texto shell persistido. A operação recusa fallback RUN_COMMAND.
+- Target/request são escritos como arquivos controlados dentro do caso e lidos pelo shell em runtime, evitando vazar pedidos/URLs no journal durável de processos.
+- Rebuild usa timeout background de 10 minutos. IDs estáveis agora incluem backend/stack, corrigindo falha real encontrada na validação: upstream não permite trocar `--build-with` em um projeto já criado, então uma nova variante de stack precisa de caso separado.
+- Validação controlada no emulador com backend determinístico `MockLocal`: comando manual Deep com alvo `.so` executou `core target triage`, Build e Checks, terminando `ready` upstream com mecânica/behavior ainda não medido; processo iniciado pela UI/APK final terminou exit 0, manifest `ready`, stack Python e checks build/app-screenshot passaram; caso `refinelive1` validou Refine real: primeiro build com SyntaxError, melhoria upstream e segundo ciclo de checks aprovado.
+- Limitação essencial: MockLocal prova orquestração/integração, não capacidade de modelo real nem fidelidade de reconstrução. Provedor real, validação física ARM64 e uso espontâneo em conversa permanecem pendentes.
+- Estado: alpha30 em validação local; não é a versão final completa da plataforma 6.0 nem a plataforma completa de engenharia reversa.
+
 ## 2026-12-10 — NEXUS 6.0.0-alpha29 validation candidate
 
 - Servidor Termux atualizado para 1.3.0 com journal durável de processos background: metadados JSON, stdout/stderr em arquivos limitados, status de saída atômico, reconciliação por marcador de processo/PID e distinção explícita de conclusão desconhecida.
