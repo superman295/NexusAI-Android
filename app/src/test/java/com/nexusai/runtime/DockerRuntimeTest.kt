@@ -164,8 +164,7 @@ class DockerRuntimeTest {
         assertTrue(result.success)
         assertEquals(2, remoteCalls.size)
         assertTrue(remoteCalls[0].contains("docker cp 'nexus-job:/tmp/output.txt' '/tmp/nexus-docker-transfer-"))
-        assertTrue(transfers.single().startsWith("download:/tmp/nexus-docker-transfer-"))
-        assertTrue(transfers.single().endsWith("->/phone/download.txt"))
+        assertTrue(transfers.single().startsWith("download:/phone/download.txt->/tmp/nexus-docker-transfer-"))
         assertTrue(remoteCalls[1].startsWith("rm -rf -- '/tmp/nexus-docker-transfer-"))
     }
 

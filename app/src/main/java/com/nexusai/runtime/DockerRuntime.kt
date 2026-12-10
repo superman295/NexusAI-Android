@@ -316,7 +316,7 @@ class DockerRuntime(
             )
         }
         val downloaded = try {
-            backend(stage, localPath, false, timeoutMs)
+            backend(localPath, stage, false, timeoutMs)
         } catch (e: Exception) {
             val cleanupNote = attemptStageCleanup(stage)
             return RuntimeExecutionResult(
