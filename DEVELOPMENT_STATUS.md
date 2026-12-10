@@ -414,3 +414,24 @@ Final 3.0.0 validation: 1,347 unit tests passed (0 failures/errors, 1 skipped); 
 - No emulador/Termux, o Craft analisou o APK alpha25 e uma biblioteca ARM64 `.so` com exit 0 e evidências persistidas. Isto não é ainda integração NEXUS nem validação física ARM64.
 - Decisão técnica: iniciar por bridge CLI controlada e binário Android/NDK pinado; MCP progressivo completo exige adapter porque o NEXUS atual é HTTP/SSE-only, cacheia tools e limita 40 ferramentas por servidor.
 - Próximos passos: implementar prova de integração NEXUS→Craft, armazenamento de casos/evidências, anexos binários/APK, distribuição verificada do CLI Android e testes reais.
+
+## 2026-12-10 — Craft Anything alpha26 (núcleo inicial, não final)
+
+### Implementado
+- Ponte real NEXUS→Craft Anything em `com.nexusai.reverse`: CLI controlada, descoberta MCP progressiva, política conservadora de ferramentas, workspaces `nexus-re-cases`, evidências `.cany` e instalação pinada por SHA-256.
+- Proxy `/craft-mcp` no `termux-mcp-server` 1.1.0 para transformar o MCP stdio upstream em chamadas localhost autenticadas; endpoint binário streaming confinado a `nexus-re-cases` com SHA-256 e escrita atômica.
+- Anexos binários locais passaram a preservar caminho/tamanho/hash sem injetar bytes no contexto do modelo; orientação no histórico direciona `craft_analyze`/`craft_compare`.
+- Reverse Engineering Studio simples/avançado integrado ao hub; validação de UI descobriu e corrigiu um bug real em que o estado do motor nunca era atualizado após `craft_status`.
+- Documentação `docs/CRAFT_ANDROID_INTEGRATION.md` e `NOTICE` com atribuição/licença upstream.
+
+### Evidências de validação
+- Suíte completa final: 1.653 testes/flavor, 0 falhas, 0 erros, 1 skipped; `lintLiteRelease`, `lintFullRelease`, `assembleLiteRelease` e `assembleFullRelease` aprovados.
+- Testes Python do servidor endurecido: 5/5; proxy MCP live retornou `craft-anything`/`0.7.0` após hardening de reinicialização/serialização.
+- APK lite release alpha26 assinado/zipalinhado instalado in-place sobre alpha25 no emulador (`versionCode` 45→46), preservando assinatura esperada.
+- Reverse Engineering Studio no APK release final exibiu `Ready · craft-anything-cli 0.7.0` e analisou APK real em Deep mode com evidência `ev_295a43d40116ac8ecba212887ca1b292f929cd4790451dc6d568ea922507db84`.
+- Em validações de implementação/debug: descoberta MCP retornou 17 toolsets/38 ferramentas visíveis; `android_package_show` via MCP retornou evidência persistida para APK real; proxy manual retornou evidência `ev_0700935907cf4d2091529d5c1009f9c250bb682f392f4b45d3e9474fae9f3e08`.
+- Comparação alpha24→alpha25 no Termux retornou evidência `ev_e21a762590fa0fa16817bb0e4a4250076cee560c05e5bf47c4c63c8171f63195` com 5 adicionados, 5 removidos, 8 alterados e 1.368 inalterados.
+- Relatório detalhado: `docs/VALIDATION_NEXUS_6_0_ALPHA26.md`.
+
+### Não concluído / não declarado
+- Não é a plataforma final completa de engenharia reversa. Galaxy A54 ARM64 físico, validação com assets pinados publicados, reconstrução Study→Build→Check→Refine→Ready, roteamento remoto dedicado, fila durável específica, ferramentas pesadas JADX/Apktool/Ghidra/Frida/adb/browser avançado e fluxo completo de jogos/web continuam pendentes ou bloqueados conforme a matriz.

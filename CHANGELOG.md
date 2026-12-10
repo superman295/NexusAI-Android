@@ -1,5 +1,17 @@
 # Changelog — NEXUS AI
 
+## [6.0.0-alpha26] - 2026-12-10
+
+### Added
+- Primeira integração real NEXUS × Craft Anything: ponte CLI controlada, proxy MCP stdio autenticado, descoberta progressiva de toolsets e superfície curada `craft_*`.
+- Reverse Engineering Studio com modo simples/avançado, instalação pinada por SHA-256, análise APK/triage/nativo, comparação, evidências e ações MCP reais.
+- Anexos binários locais com hash/metadados, transferência streaming confinada para workspaces `nexus-re-cases` e cópias verificadas antes da análise.
+- Documentação de auditoria/integração, matriz de compatibilidade e NOTICE de atribuição Craft Anything.
+
+### Validation
+- Emulador Android x86_64/Termux: app analisou APK real via CLI e via MCP com evidência persistida; descoberta MCP retornou 17 toolsets; análise retornou `android_package_show` com assinatura v1/v2/v3 verificada.
+- Validação física Galaxy A54 ARM64 e integração completa de reconstrução/ferramentas pesadas continuam pendentes; esta não é a versão estável final.
+
 ## [6.0.0-alpha25] - 2026-12-10
 
 ### Universal Agent Platform alpha 25
