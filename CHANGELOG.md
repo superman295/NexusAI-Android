@@ -1,5 +1,14 @@
 # Changelog — NEXUS AI
 
+## [6.0.0-alpha23] - 2026-12-10
+
+### Universal Agent Platform alpha 23
+- Criação/importação simples de projetos ficou menos propensa a erro: se o diretório padrão `NexusAIProjects` não for alterado, o NEXUS usa uma subpasta derivada do nome do projeto em vez de importar a raiz compartilhada inteira.
+- O formulário explica em português quando usar o padrão automático e quando informar o diretório exato de um projeto existente; campos são limpos após salvar e erros de criação são exibidos sem crash.
+- Caminhos já importados não criam workspaces duplicados; comparação usa caminho canônico com fallback textual seguro.
+- Remover um projeto agora exige confirmação explícita e informa que arquivos do diretório não são apagados; a confirmação remove somente registro/checkpoints/histórico do workspace no NEXUS.
+- Validação live do APK final no emulador: criação automática da subpasta, bloqueio de duplicidade, cancelamento da remoção, remoção confirmada e preservação real do diretório físico.
+
 ## [6.0.0-alpha22] - 2026-12-10
 
 ### Universal Agent Platform alpha 22

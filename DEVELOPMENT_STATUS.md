@@ -1,3 +1,12 @@
+## 2026-12-10 — NEXUS 6.0.0-alpha23 validation candidate
+
+- Corrigida criação/importação simples de projetos: diretório padrão inalterado agora vira subpasta derivada do nome do projeto, evitando importar acidentalmente toda a raiz `NexusAIProjects` como workspace.
+- Formulário ganhou orientação clara em português, tratamento de erro sem crash, limpeza de campos após salvar e prevenção de workspaces duplicados pelo caminho canônico.
+- Remoção de projeto passou a exigir confirmação explícita e informa que arquivos físicos do diretório são preservados; apenas registro/checkpoints/histórico do workspace no NEXUS são removidos.
+- Validação live do APK final no emulador: subpasta automática criada, duplicidade bloqueada, cancelamento preservou workspace, remoção confirmada removeu registro e manteve diretório físico.
+- Validação final completa registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA23.md`: 1.633 testes/flavor, 0 falhas/erros, lint/build/assinatura/zipalign aprovados e atualização alpha22→alpha23 preservada no emulador.
+- Estado: alpha23 validada localmente neste ambiente; não é a versão final completa da plataforma 6.0.
+
 ## 2026-12-10 — NEXUS 6.0.0-alpha22 validation candidate
 
 - Implementadas ações diretas reais na aba Projetos: `Analisar agora`, `Status + diff`, `Testar` e `Compilar` executam o próprio NEXUS Code/Termux sem depender de uma rodada de modelo apenas para operar um workspace já importado.
