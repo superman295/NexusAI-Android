@@ -366,7 +366,7 @@ class TermuxCommandBridge(
             val intent = Intent(ACTION_RUN_COMMAND).apply {
                 setClassName(TERMUX_PACKAGE, TERMUX_RUN_COMMAND_SERVICE)
                 putExtra(EXTRA_COMMAND_PATH, TERMUX_BASH)
-                putExtra(EXTRA_ARGUMENTS, arrayOf("-lc", shellCommand))
+                putExtra(EXTRA_ARGUMENTS, arrayOf("-lc", TermuxRunCommandInstrumentation.instrument(shellCommand, id)))
                 putExtra(EXTRA_WORKDIR, request.workingDir)
                 putExtra(EXTRA_BACKGROUND, true)
                 putExtra(EXTRA_SESSION_ACTION, "0")

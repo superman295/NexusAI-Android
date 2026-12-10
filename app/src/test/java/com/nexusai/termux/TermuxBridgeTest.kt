@@ -33,6 +33,29 @@ class TermuxBridgeTest {
     }
 
     @Test
+    fun runCommandInstrumentationPreservesStdoutAndRecoversMissingExit() {
+        val requestId = "abc12345"
+        val shell = TermuxRunCommandInstrumentation.instrument("printf 'out\\n'; false", requestId)
+        val process = ProcessBuilder("bash", "-lc", shell).start()
+        val stdout = process.inputStream.readBytes().toString(Charsets.UTF_8)
+        val exit = process.waitFor()
+
+        assertEquals(1, exit)
+        val parsed = TermuxRunCommandInstrumentation.parse(requestId, stdout, -1)
+        assertEquals("out\n", parsed.stdout)
+        assertEquals(1, parsed.exitCode)
+        assertTrue(parsed.markerSeen)
+    }
+
+    @Test
+    fun runCommandParserPrefersReportedExitAndLeavesPlainOutputUntouched() {
+        val parsed = TermuxRunCommandInstrumentation.parse("abc12345", "plain output\n", 0)
+        assertEquals("plain output\n", parsed.stdout)
+        assertEquals(0, parsed.exitCode)
+        assertFalse(parsed.markerSeen)
+    }
+
+    @Test
     fun httpBridgeExecutesAndAuthenticatesWithBearerToken() = runTest {
         val server = MockWebServer()
         server.enqueue(MockResponse().setResponseCode(200).setBody("""{"status":"ok"}"""))
