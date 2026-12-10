@@ -12,8 +12,13 @@ internal object TermuxRunCommandInstrumentation {
 
     fun token(requestId: String): String = "__NEXUS_EXIT_CODE_${requestId}__"
 
-    fun instrument(command: String, requestId: String): String =
-        "(\n$command\n)\nrc=${'$'}?; printf '\\n${token(requestId)}=%s\\n' \"${'$'}rc\"; exit ${'$'}rc;"
+    fun instrument(command: String, requestId: String): String {
+        val stdoutFile = "nexus-stdout-$requestId"
+        return "stdout_file=\"${'$'}{TMPDIR:-/tmp}/$stdoutFile\"\n" +
+            "rm -f \"${'$'}stdout_file\"\n" +
+            "(\n$command\n) > \"${'$'}stdout_file\"\n" +
+            "rc=${'$'}?; printf '${token(requestId)}=%s\\n' \"${'$'}rc\"; cat \"${'$'}stdout_file\"; rm -f \"${'$'}stdout_file\"; exit ${'$'}rc;"
+    }
 
     fun parse(requestId: String, stdout: String, reportedExitCode: Int): Parsed {
         val marker = Regex("(?m)^${Regex.escape(token(requestId))}=([0-9]{1,3})\\r?$").findAll(stdout).lastOrNull()
