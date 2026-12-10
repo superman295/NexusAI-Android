@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import com.nexusai.app.AppGraph
 import com.nexusai.app.OperationMode
 import com.nexusai.app.ProjectDirectActions
+import com.nexusai.projects.ProjectImportPlanner
 import com.nexusai.app.AgentOperationLevel
 import com.nexusai.i18n.Lang
 import com.nexusai.i18n.tr
@@ -974,13 +975,21 @@ private data class PendingProjectVerification(
 private fun ProjectsTab() {
     val scope = rememberCoroutineScope()
     val projects by AppGraph.projects.projects.collectAsState()
+    val defaultProjectsDir = remember { File(Environment.getExternalStorageDirectory(), "NexusAIProjects").absolutePath }
     var name by remember { mutableStateOf("") }
-    var dir by remember { mutableStateOf(File(Environment.getExternalStorageDirectory(), "NexusAIProjects").absolutePath) }
+    var dir by remember { mutableStateOf(defaultProjectsDir) }
     var repo by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
     val projectOutputs = remember { mutableStateMapOf<String, String>() }
     var runningProjectAction by remember { mutableStateOf<String?>(null) }
     var pendingProjectVerification by remember { mutableStateOf<PendingProjectVerification?>(null) }
+    var pendingProjectDeletion by remember { mutableStateOf<com.nexusai.projects.ProjectRecord?>(null) }
+
+    fun sameWorkspacePath(left: String, right: String): Boolean = runCatching {
+        File(left).canonicalPath == File(right).canonicalPath
+    }.getOrElse {
+        left.trim().trimEnd(File.separatorChar) == right.trim().trimEnd(File.separatorChar)
+    }
 
     fun runProjectAction(projectId: String, action: String, block: suspend () -> String) {
         if (runningProjectAction != null) return
@@ -1020,14 +1029,51 @@ private fun ProjectsTab() {
                     Text(hubTr("New / Import Project", "Novo / Importar projeto"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(hubTr("Project name", "Nome do projeto")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                     OutlinedTextField(value = dir, onValueChange = { dir = it }, label = { Text(hubTr("Local directory", "Diretório local")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    Text(
+                        hubTr(
+                            "If the default directory is unchanged, NEXUS uses a child folder named after the project. To import an existing project, enter its exact directory.",
+                            "Se o diretório padrão não for alterado, o NEXUS usa uma subpasta com o nome do projeto. Para importar um projeto existente, informe o diretório exato dele.",
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     OutlinedTextField(value = repo, onValueChange = { repo = it }, label = { Text(hubTr("GitHub repo (optional owner/name)", "Repositório GitHub (opcional dono/nome)")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = {
                             scope.launch {
-                                val rec = AppGraph.projects.createOrImport(name.ifBlank { "NewProject" }, dir, "", repo)
-                                AppGraph.audit.record("TOOL", "project_create", "${rec.name} (${rec.type}) at ${rec.localDir}")
-                                status = hubTr("Saved project '${rec.name}' (${rec.type})", "Projeto '${rec.name}' salvo (${rec.type})")
-                                name = ""
+                                val projectName = name.trim().ifBlank { "NewProject" }
+                                val targetDir = ProjectImportPlanner.targetDirectory(dir, projectName, defaultProjectsDir)
+                                status = when {
+                                    targetDir.isBlank() -> hubTr("Enter a local project directory.", "Informe um diretório local para o projeto.")
+                                    ProjectImportPlanner.hasControlCharacters(targetDir) -> hubTr("The project directory contains unsupported control characters.", "O diretório do projeto contém caracteres de controle não suportados.")
+                                    else -> {
+                                        val existing = projects.firstOrNull { sameWorkspacePath(it.localDir, targetDir) }
+                                        if (existing != null) {
+                                            hubTr(
+                                                "This directory is already imported as '${existing.name}'.",
+                                                "Este diretório já está importado como '${existing.name}'.",
+                                            )
+                                        } else {
+                                            runCatching {
+                                                AppGraph.projects.createOrImport(projectName, targetDir, "", repo)
+                                            }.fold(
+                                                onSuccess = { rec ->
+                                                    AppGraph.audit.record("TOOL", "project_create", "${rec.name} (${rec.type}) at ${rec.localDir}")
+                                                    name = ""
+                                                    dir = defaultProjectsDir
+                                                    repo = ""
+                                                    hubTr("Saved project '${rec.name}' (${rec.type})", "Projeto '${rec.name}' salvo (${rec.type})")
+                                                },
+                                                onFailure = { e ->
+                                                    hubTr(
+                                                        "Could not save project: ${e.message ?: e.javaClass.simpleName}",
+                                                        "Não foi possível salvar o projeto: ${e.message ?: e.javaClass.simpleName}",
+                                                    )
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }) { Text(hubTr("Create / Import", "Criar / Importar")) }
                         OutlinedButton(onClick = {
@@ -1077,7 +1123,7 @@ private fun ProjectsTab() {
                                 enabled = runningProjectAction == null,
                                 onClick = { requestVerification(p, "build") },
                             ) { Text(hubTr("Build", "Compilar")) }
-                            TextButton(onClick = { scope.launch { AppGraph.projects.delete(p.id) } }) { Text(hubTr("Remove", "Remover")) }
+                            TextButton(onClick = { pendingProjectDeletion = p }) { Text(hubTr("Remove", "Remover")) }
                         }
                         projectOutputs[p.id]?.takeIf { it.isNotBlank() }?.let { output ->
                             Text(output.take(5000), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
@@ -1119,6 +1165,36 @@ private fun ProjectsTab() {
             },
             dismissButton = {
                 TextButton(onClick = { pendingProjectVerification = null }) { Text(hubTr("Cancel", "Cancelar")) }
+            },
+        )
+    }
+    pendingProjectDeletion?.let { pending ->
+        AlertDialog(
+            onDismissRequest = { pendingProjectDeletion = null },
+            title = { Text(hubTr("Remove project workspace?", "Remover workspace do projeto?")) },
+            text = {
+                Text(
+                    hubTr(
+                        "This removes the project registration, checkpoints and NEXUS workspace history. Files in the directory are not deleted.",
+                        "Isto remove o registro do projeto, checkpoints e histórico do workspace no NEXUS. Os arquivos do diretório não são apagados.",
+                    ) + "\n\n" + hubTr("Project", "Projeto") + ": " + pending.name +
+                        "\n" + hubTr("Directory", "Diretório") + ": " + pending.localDir,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val confirmed = pending
+                    pendingProjectDeletion = null
+                    scope.launch {
+                        AppGraph.projects.delete(confirmed.id)
+                        projectOutputs.remove(confirmed.id)
+                        AppGraph.audit.record("TOOL", "project_remove", "${confirmed.name} at ${confirmed.localDir}")
+                        status = hubTr("Project workspace removed; files were kept.", "Workspace do projeto removido; os arquivos foram mantidos.")
+                    }
+                }) { Text(hubTr("Remove workspace", "Remover workspace")) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingProjectDeletion = null }) { Text(hubTr("Cancel", "Cancelar")) }
             },
         )
     }
