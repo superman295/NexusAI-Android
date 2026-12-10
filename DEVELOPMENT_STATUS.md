@@ -1,3 +1,13 @@
+## 2026-12-10 — NEXUS 6.0.0-alpha31 validated prerelease
+
+- Implementada camada Adaptive Intelligence inspirada no Harness² sem retreinar pesos: schema SQLite v9, memória estruturada de experiências, recuperação seletiva por domínio/modelo/projeto, blocos explicitamente não privilegiados e captura real de execuções no AgentRunner.
+- Implementados Evolution Manager versionado com aprovação/ativação/snapshot/rollback, Propose–Probe–Compose paralelo/sequencial com probes supervisionados read-only, autoavaliação objetiva, recuperação categorizada, AutoSkills por recorrência medida e reversão de regressão por métricas reais.
+- Implementado Evolution Center em português com modos, orçamento, experiências editáveis/excluíveis, import/export EXPERIENCE.md, versões, avaliações, experimentos, comparação medida e controle de regressão.
+- Segurança: injeção em inglês/português fica em quarentena, credenciais são redigidas/rejeitadas, quarentena não pode ser reativada, scripts/skills executáveis exigem validação/aprovação e limpeza total remove dados adaptativos.
+- Validação final registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA31.md`: 1.693 testes/flavor (0 falhas/erros), lint/build/assinatura/zipalign aprovados, instalação sem wipe em schema v9, crash real de avaliação corrigido e exercício final sem fatal/ANR.
+- Validação live no emulador: falha controlada sem custo de provedor gerou memória em português, proposta pendente de aprovação e avaliação objetiva; chat exibiu transparência adaptativa e force-stop/reabertura preservou run/experiência/evolução/avaliação.
+- Estado: alpha31 validada localmente como prerelease de infraestrutura adaptativa; não é a versão final completa nem prova de autoevolução com modelo real. Prova física ARM64, benchmark causal de eficiência/qualidade e experimentos Propose–Probe–Compose com provedores reais continuam pendentes.
+
 ## 2026-12-10 — NEXUS 6.0.0-alpha30 validation candidate
 
 - Implementada integração inicial real do pipeline Craft Anything Study → Build → Check → Refine → Ready: configuração/inspeção de backends, início background gerenciado, leitura de `rebuild/craft.json` e superfícies `craft_rebuild_*`/UI.
