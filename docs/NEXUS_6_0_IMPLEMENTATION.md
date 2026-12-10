@@ -215,6 +215,10 @@ O console manual da aba Terminal agora executa comandos normais imediatamente, m
 
 O registry de runtimes deixou de exibir o dump técnico `available=...` na superfície principal. `RuntimeUserPresentation` renderiza guia rápido, rótulos claros (`Termux neste telefone`, `Servidor SSH ...`, `Docker em ...`), disponibilidade/verificação, capacidades shell/arquivos/cancelamento, uso recomendado e limitação real; limitações conhecidas são traduzidas quando há texto controlado pelo NEXUS e preservadas sem invenção quando são dados técnicos/customizados. A busca da Central passou a associar `docker`, `container`, `runtime` e `execução manual` às áreas reais de terminal/remoto, e o relatório é regenerado ao trocar idioma. A validação alpha20 no emulador executou o ciclo Docker real `status`, `start`, `ps`, `logs`, `stop` confirmado e `remove` confirmado contra o servidor autorizado da VM, tudo com exit 0.
 
+## Interface simplificada alpha24
+
+O Painel de trabalho agora usa linguagem orientada ao resultado em português: `Acompanhamento dos projetos`, contagens de projetos/tarefas/automações/agentes, pontos de recuperação e ações compreensíveis (`Retomar no chat`, `Salvar ponto de recuperação`). `HubStatusLabels` centraliza rótulos legíveis para estados conhecidos de tarefas/automação e tipos de projeto, preservando valores desconhecidos sem inventar significado. A confirmação de remoção de projeto ficou mais direta e continua deixando explícito que arquivos físicos não são apagados. Isso melhora a superfície principal sem alterar o comportamento de execução ou as proteções já validadas.
+
 ## Limitações conhecidas
 
 - OAuth simplificado de OpenAI/Anthropic/Gemini nem sempre existe para API; chaves continuam necessárias quando o provedor exige.

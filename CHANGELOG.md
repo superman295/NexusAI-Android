@@ -1,5 +1,14 @@
 # Changelog — NEXUS AI
 
+## [6.0.0-alpha24] - 2026-12-10
+
+### Universal Agent Platform alpha 24
+- Painel de trabalho reescrito em português mais claro: acompanhamento de projetos, tarefas em andamento, automações ativas, agentes trabalhando e pontos de recuperação substituem jargões como workspace/job/checkpoint nos textos principais.
+- Estados conhecidos de tarefas/automação e tipos de projeto ganham rótulos legíveis; `CUSTOM` aparece como `Tipo ainda não identificado`.
+- Botão de checkpoint virou `Salvar ponto de recuperação`; a confirmação de remoção de projeto usa linguagem direta e reafirma que arquivos físicos são preservados.
+- Textos rápidos iniciais sobre automação, ambiente de execução e recuperação foram simplificados.
+- Validação live do APK final no emulador: Central, Painel de trabalho, cartão de projeto, criação manual de ponto de recuperação e confirmação de remoção verificados em português claro.
+
 ## [6.0.0-alpha23] - 2026-12-10
 
 ### Universal Agent Platform alpha 23

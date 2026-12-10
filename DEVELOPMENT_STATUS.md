@@ -1,3 +1,13 @@
+## 2026-12-10 — NEXUS 6.0.0-alpha24 validation candidate
+
+- Reestruturado o Painel de trabalho para português claro: acompanhamento de projetos, contagens compreensíveis, estados traduzidos e ações explicadas sem depender de jargão workspace/job/checkpoint nos textos principais.
+- Tipos de projeto e estados de tarefas/automação agora possuem rótulos legíveis centralizados em `HubStatusLabels`.
+- Ação de checkpoint virou `Salvar ponto de recuperação`; remoção de projeto usa confirmação mais direta e continua preservando arquivos físicos.
+- Textos rápidos da Central sobre automação, ambiente de execução e recuperação foram simplificados.
+- Validação live do APK final no emulador: texto rápido da Central, resumo do painel, cartão de projeto, criação manual de ponto de recuperação e confirmação de remoção verificados em português claro.
+- Validação final completa registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA24.md`: 1.636 testes/flavor, 0 falhas/erros, lint/build/assinatura/zipalign aprovados e atualização alpha23→alpha24 preservada no emulador.
+- Estado: alpha24 validada localmente neste ambiente; não é a versão final completa da plataforma 6.0.
+
 ## 2026-12-10 — NEXUS 6.0.0-alpha23 validation candidate
 
 - Corrigida criação/importação simples de projetos: diretório padrão inalterado agora vira subpasta derivada do nome do projeto, evitando importar acidentalmente toda a raiz `NexusAIProjects` como workspace.
