@@ -96,6 +96,10 @@ Esta etapa implementa a infraestrutura central real da 6.0 sem reiniciar o proje
 - Comandos são executados com `cd` explícito validado para a raiz do projeto, evitando evidência produzida no diretório errado; diffs combinam HEAD→índice/worktree em um único resultado dentro do limite solicitado, com fallback para staged antes do primeiro commit e aviso explícito quando o diff é truncado.
 - Se a inspeção Git for bloqueada pelo painel de recursos ou falhar, `nexus_code_finish` declara que a árvore não foi inspecionada em vez de afirmar falsamente que não há mudanças.
 - Patches ficam confinados ao projeto gerenciado, exigem confirmação, respeitam locks semânticos e são registrados no histórico de modificações com redaction de segredos.
+- A aba Projetos também executa ações diretas determinísticas do próprio NEXUS Code (`Analisar agora`, `Status + diff`, `Testar`, `Compilar`) sem depender de uma rodada de modelo para operar um workspace já importado; saídas técnicas são mostradas no cartão do projeto e auditadas.
+- Teste/compilação direta abre confirmação em português com projeto, diretório e comando exato. O argumento interno `expected_command` faz `nexus_code_verify` falhar fechado se a configuração mudou depois da revisão, evitando executar um comando diferente do confirmado.
+- Comandos Git do NEXUS Code passam `safe.directory` somente para a raiz canônica exata do projeto, necessário em repositórios no armazenamento compartilhado Android/Termux; isso não altera `.gitconfig` global nem concede confiança ampla fora do workspace gerenciado.
+- Os botões de ação do projeto usam `FlowRow` para permanecer visíveis em telas estreitas em vez de esconder compilação/remoção em rolagem horizontal.
 
 
 ### Locks semânticos multiagente
@@ -227,7 +231,7 @@ O registry de runtimes deixou de exibir o dump técnico `available=...` na super
 ## Próximas etapas recomendadas
 
 1. Validar no Galaxy A54 com credenciais reais: GitHub Device Flow, dois provedores para troca de modelo, Termux, MCP e SSH.
-2. Validar no aparelho a superfície integrada NEXUS Code com um projeto real, diff Git e comandos de teste no Termux.
+2. Validar no Galaxy A54 físico a superfície integrada NEXUS Code com um projeto real, diff Git e comandos de teste no Termux; alpha22 já validou esse fluxo no emulador com projeto Python real.
 3. Validar GitHub Actions com um repositório real contendo `workflow_dispatch`, artifact e cancelamento de run.
 4. Validar no Galaxy A54/servidor real do usuário o ciclo Docker controlado completo e a transferência telefone↔container; alpha19 já validou `status`/`run` e alpha20 validou `status/start/ps/logs/stop/remove` reais no emulador contra a VM autorizada.
 5. Validar Devin Cloud com credencial organizacional real e depois avaliar anexos/artifact flows quando necessários.

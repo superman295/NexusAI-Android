@@ -1,5 +1,14 @@
 # Changelog — NEXUS AI
 
+## [6.0.0-alpha22] - 2026-12-10
+
+### Universal Agent Platform alpha 22
+- A aba Projetos agora executa ações reais do NEXUS Code em vez de apenas preparar prompts de chat: análise/indexação, status/diff Git, teste e compilação usam o módulo real e a ponte Termux existentes.
+- Testar/compilar exigem confirmação em português com projeto, diretório e comando exato; a execução revalida o comando confirmado e falha fechado se a configuração mudou depois da revisão.
+- Comandos Git do NEXUS Code usam `safe.directory` restrito à raiz exata do projeto para funcionar em repositórios no armazenamento compartilhado Android/Termux sem alterar a configuração global do usuário.
+- Corrigida a resolução do modo `AUTO` nas ações diretas, encontrada durante a validação live; botões agora quebram linha para manter `Compilar`/`Remover` visíveis.
+- Validação live do APK final no emulador: projeto Python real importado, diff Git exibido sem configuração global de Git, `pytest` confirmado/executado com `1 passed` e compilação `py_compile` confirmada/executada com exit 0.
+
 ## [6.0.0-alpha21] - 2026-12-10
 
 ### Universal Agent Platform alpha 21

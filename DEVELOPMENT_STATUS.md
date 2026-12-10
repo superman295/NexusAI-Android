@@ -1,3 +1,14 @@
+## 2026-12-10 — NEXUS 6.0.0-alpha22 validation candidate
+
+- Implementadas ações diretas reais na aba Projetos: `Analisar agora`, `Status + diff`, `Testar` e `Compilar` executam o próprio NEXUS Code/Termux sem depender de uma rodada de modelo apenas para operar um workspace já importado.
+- Testes e compilação exigem diálogo em português com projeto, diretório e comando exato; a execução revalida `expected_command` para impedir comando alterado depois da confirmação.
+- Corrigida lacuna real encontrada na validação live: modo operacional `AUTO` agora é resolvido antes da política de recursos nas ações diretas.
+- Comandos Git do NEXUS Code passam `safe.directory` somente para a raiz exata do projeto, cobrindo repositórios no armazenamento compartilhado Android/Termux sem editar configuração global do usuário.
+- Botões do projeto passaram a usar `FlowRow`, evitando que `Compilar`/`Remover` fiquem escondidos em rolagem horizontal.
+- Validação live do APK final no emulador: importação de projeto Python real, análise, status/diff Git, confirmação e execução de `pytest` com `1 passed`, confirmação e compilação `python3 -m py_compile` com exit 0.
+- Validação final completa registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA22.md`: 1.629 testes/flavor, 0 falhas/erros, lint/build/assinatura/zipalign aprovados e atualização alpha21→alpha22 preservada no emulador.
+- Estado: alpha22 validada localmente neste ambiente; não é a versão final completa da plataforma 6.0.
+
 ## 2026-12-10 — NEXUS 6.0.0-alpha21 validation candidate
 
 - Implementada transferência manual real de arquivos na aba Terminal da Central: direção explícita, campos locais/remotos, validação prévia de URI/campos e confirmação obrigatória antes de transferir.
