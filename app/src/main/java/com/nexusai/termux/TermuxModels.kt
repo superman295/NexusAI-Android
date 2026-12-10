@@ -74,6 +74,23 @@ data class TermuxCommandResult(
 }
 
 @Serializable
+data class TermuxMcpBridgeResult(
+    val success: Boolean,
+    val httpCode: Int = 0,
+    val body: String = "",
+    val error: String = "",
+)
+
+@Serializable
+data class TermuxBinaryWriteResult(
+    val success: Boolean,
+    val path: String = "",
+    val bytes: Long = 0L,
+    val sha256: String = "",
+    val error: String = "",
+)
+
+@Serializable
 data class TermuxProcessInfo(
     val id: String,
     val command: String,

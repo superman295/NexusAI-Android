@@ -3,11 +3,14 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 import tempfile
 import threading
 import unittest
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -88,6 +91,92 @@ class TermuxMcpServerTest(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertFalse(wrote["result"]["isError"])
         self.assertEqual((Path(self.tmp.name) / "hello.txt").read_text(encoding="utf-8"), "oi derik\n")
+
+    def test_binary_file_write_is_streamed_hashed_and_workspace_confined(self) -> None:
+        payload = b"\x00\x01fake-apk-binary" * 4096
+        quoted = urllib.parse.quote("nexus-re-cases/case-a/input/target.apk", safe="")
+        req = urllib.request.Request(
+            f"{self.base}/files/write-binary?path={quoted}",
+            data=payload,
+            headers={
+                "Authorization": f"Bearer {self.token}",
+                "Content-Type": "application/octet-stream",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        self.assertEqual(resp.status, 200)
+        target = Path(self.tmp.name) / "nexus-re-cases" / "case-a" / "input" / "target.apk"
+        self.assertEqual(target.read_bytes(), payload)
+        self.assertEqual(data["path"], str(target.resolve()))
+        self.assertEqual(data["bytes"], len(payload))
+        self.assertEqual(data["sha256"], hashlib.sha256(payload).hexdigest())
+        self.assertFalse((target.parent / "target.apk.tmp-anything").exists())
+
+        escaped = urllib.parse.quote("../outside.bin", safe="")
+        req = urllib.request.Request(
+            f"{self.base}/files/write-binary?path={escaped}",
+            data=b"x",
+            headers={"Authorization": f"Bearer {self.token}"},
+            method="POST",
+        )
+        with self.assertRaises(urllib.error.HTTPError) as raised:
+            urllib.request.urlopen(req, timeout=10)
+        self.assertEqual(raised.exception.code, 400)
+        self.assertFalse((Path(self.tmp.name).parent / "outside.bin").exists())
+
+    def test_craft_mcp_proxy_dispatches_jsonrpc_and_notifications(self) -> None:
+        fake = Path(self.tmp.name) / "fake-craft-mcp.py"
+        fake.write_text(
+            "#!/usr/bin/env python3\n"
+            "import json,sys\n"
+            "for line in sys.stdin:\n"
+            "    msg=json.loads(line)\n"
+            "    if msg.get('method')=='initialize':\n"
+            "        print(json.dumps({'jsonrpc':'2.0','id':msg.get('id'),'result':{'serverInfo':{'name':'fake-craft'}}}), flush=True)\n"
+            "    elif msg.get('method')=='tools/list':\n"
+            "        print(json.dumps({'jsonrpc':'2.0','method':'notifications/tools/list_changed'}), flush=True)\n"
+            "        print(json.dumps({'jsonrpc':'2.0','id':msg.get('id'),'result':{'tools':[{'name':'android_package_show'}]}}), flush=True)\n",
+            encoding="utf-8",
+        )
+        fake.chmod(0o700)
+        old = os.environ.get("CRAFT_ANYTHING_CLI")
+        os.environ["CRAFT_ANYTHING_CLI"] = str(fake)
+        try:
+            code, init, _ = self._req(
+                "/craft-mcp?case_id=case-a",
+                method="POST",
+                body={"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
+            )
+            self.assertEqual(code, 200)
+            self.assertEqual(init["result"]["serverInfo"]["name"], "fake-craft")
+
+            code, listed, _ = self._req(
+                "/craft-mcp?case_id=case-a",
+                method="POST",
+                body={"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
+            )
+            self.assertEqual(code, 200)
+            self.assertEqual(listed["result"]["tools"][0]["name"], "android_package_show")
+
+            code, notes, _ = self._req("/craft-mcp/notifications?case_id=case-a")
+            self.assertEqual(code, 200)
+            self.assertEqual(notes["notifications"][0]["method"], "notifications/tools/list_changed")
+            self.assertTrue(notes["diagnostics"]["running"])
+
+            code, err, _ = self._req(
+                "/craft-mcp?case_id=../escape",
+                method="POST",
+                body={"jsonrpc": "2.0", "id": 3, "method": "initialize", "params": {}},
+            )
+            self.assertEqual(code, 502)
+            self.assertIn("invalid case_id", err["error"])
+        finally:
+            if old is None:
+                os.environ.pop("CRAFT_ANYTHING_CLI", None)
+            else:
+                os.environ["CRAFT_ANYTHING_CLI"] = old
 
 
 if __name__ == "__main__":

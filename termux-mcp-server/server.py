@@ -13,11 +13,13 @@ Zero third-party dependencies (Python 3 stdlib only) for instant installation on
 from __future__ import annotations
 
 import argparse
+import hashlib
 import hmac
 import json
 import os
 import re
 import secrets
+import shlex
 import shutil
 import signal
 import subprocess
@@ -32,9 +34,24 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 PROTOCOL_VERSION = "2025-06-18"
-SERVER_VERSION = "1.0.0"
+SERVER_VERSION = "1.1.0"
 MAX_BODY_BYTES = 4 * 1024 * 1024
-MAX_OUTPUT_CHARS = 32_000
+MAX_BINARY_BYTES = 1024 * 1024 * 1024
+MAX_OUTPUT_CHARS = 256_000
+
+
+def resolve_workspace_path(workspace_root: str, raw: str | None) -> Path:
+    """Resolve a file-transfer path inside the server workspace and nowhere else."""
+    if not raw or not str(raw).strip():
+        raise ValueError("path is required")
+    root = Path(workspace_root).resolve()
+    candidate = Path(str(raw)).expanduser()
+    if not candidate.is_absolute():
+        candidate = root / candidate
+    resolved = candidate.resolve()
+    if resolved != root and root not in resolved.parents:
+        raise ValueError(f"path escapes workspace: {raw}")
+    return resolved
 
 
 class ProcessRecord:
@@ -471,12 +488,223 @@ class McpToolRouter:
             return f"Error: {exc}", True
 
 
+class CraftMcpProcess:
+    """Persistent newline-delimited JSON-RPC Craft MCP child with response dispatch and buffered notifications."""
+
+    def __init__(self, command: str, cwd: str) -> None:
+        self.command = command
+        self.cwd = cwd
+        self.proc: subprocess.Popen[str] | None = None
+        self.cond = threading.Condition()
+        self.responses: dict[Any, dict[str, Any]] = {}
+        self.notifications: list[dict[str, Any]] = []
+        self.stderr_lines: list[str] = []
+        self.started_at_ms = 0
+        self.start_error = ""
+        self.client_initialized = False
+        self.io_lock = threading.Lock()
+
+    def ensure_started(self) -> None:
+        if self.proc is not None and self.proc.poll() is None:
+            return
+        shell_bin = shutil.which("bash") or "/bin/sh"
+        try:
+            self.proc = subprocess.Popen(
+                [shell_bin, "-lc", self.command],
+                cwd=self.cwd,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                bufsize=1,
+                start_new_session=True,
+            )
+        except Exception as exc:
+            self.start_error = str(exc)
+            self.proc = None
+            raise
+        self.started_at_ms = int(time.time() * 1000)
+        self.start_error = ""
+        self.client_initialized = False
+        threading.Thread(target=self._read_stdout, daemon=True).start()
+        threading.Thread(target=self._read_stderr, daemon=True).start()
+
+    def _read_stdout(self) -> None:
+        assert self.proc is not None and self.proc.stdout is not None
+        try:
+            for line in self.proc.stdout:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    msg = json.loads(line)
+                except Exception:
+                    msg = {"method": "craft/stdout", "params": {"text": line[:4000]}}
+                with self.cond:
+                    if "id" in msg:
+                        self.responses[msg.get("id")] = msg
+                    else:
+                        self.notifications.append(msg)
+                        if len(self.notifications) > 200:
+                            del self.notifications[: len(self.notifications) - 200]
+                    self.cond.notify_all()
+        finally:
+            with self.cond:
+                self.cond.notify_all()
+
+    def _read_stderr(self) -> None:
+        assert self.proc is not None and self.proc.stderr is not None
+        try:
+            for line in self.proc.stderr:
+                with self.cond:
+                    self.stderr_lines.append(line.rstrip("\n"))
+                    if len(self.stderr_lines) > 200:
+                        del self.stderr_lines[: len(self.stderr_lines) - 200]
+        except Exception:
+            pass
+
+    def _write(self, msg: dict[str, Any]) -> None:
+        assert self.proc is not None
+        if self.proc.poll() is not None:
+            raise RuntimeError(f"Craft MCP process exited with code {self.proc.returncode}")
+        if self.proc.stdin is None:
+            raise RuntimeError("Craft MCP stdin is unavailable")
+        wire = json.dumps(msg, ensure_ascii=False, separators=(",", ":"))
+        self.proc.stdin.write(wire + "\n")
+        self.proc.stdin.flush()
+
+    def _roundtrip(self, msg: dict[str, Any], timeout_ms: int) -> dict[str, Any]:
+        self._write(msg)
+        deadline = time.time() + max(1.0, timeout_ms / 1000.0)
+        req_id = msg.get("id")
+        with self.cond:
+            while time.time() < deadline:
+                if req_id in self.responses:
+                    return self.responses.pop(req_id)
+                if self.proc is not None and self.proc.poll() is not None:
+                    raise RuntimeError(f"Craft MCP process exited with code {self.proc.returncode}")
+                self.cond.wait(timeout=min(0.5, max(0.05, deadline - time.time())))
+        raise TimeoutError(f"Craft MCP response timed out after {timeout_ms} ms")
+
+    def _ensure_protocol_initialized(self) -> None:
+        if self.client_initialized:
+            return
+        init = {
+            "jsonrpc": "2.0",
+            "id": "termux-proxy-init",
+            "method": "initialize",
+            "params": {
+                "protocolVersion": "2025-06-18",
+                "capabilities": {},
+                "clientInfo": {"name": "nexus-termux-mcp-proxy", "version": SERVER_VERSION},
+            },
+        }
+        self._roundtrip(init, 10_000)
+        self._write({"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}})
+        self.client_initialized = True
+
+    def call(self, msg: dict[str, Any], timeout_ms: int) -> dict[str, Any] | None:
+        # Serialize each child process conversation. Besides avoiding interleaved stdio writes, this lets the proxy
+        # transparently re-run initialize when Android/Termux or Craft restarts the child but the app still has a
+        # client-side initialized cache entry.
+        with self.io_lock:
+            self.ensure_started()
+            method = msg.get("method")
+            if method != "initialize":
+                self._ensure_protocol_initialized()
+            if method == "initialize":
+                self.client_initialized = False
+            if "id" not in msg:
+                self._write(msg)
+                return None
+            response = self._roundtrip(msg, timeout_ms)
+            if method == "initialize" and "result" in response:
+                self.client_initialized = True
+            return response
+
+    def drain_notifications(self) -> list[dict[str, Any]]:
+        with self.cond:
+            out = list(self.notifications)
+            self.notifications.clear()
+            return out
+
+    def diagnostics(self) -> dict[str, Any]:
+        proc = self.proc
+        with self.cond:
+            err = list(self.stderr_lines[-20:])
+        return {
+            "running": proc is not None and proc.poll() is None,
+            "pid": proc.pid if proc is not None else None,
+            "exit_code": proc.poll() if proc is not None else None,
+            "started_at_ms": self.started_at_ms,
+            "start_error": self.start_error,
+            "stderr_tail": err,
+        }
+
+    def stop(self) -> None:
+        proc = self.proc
+        if proc and proc.poll() is None:
+            try:
+                os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+            except Exception:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+
+
+class CraftMcpManager:
+    def __init__(self, workspace_root: str) -> None:
+        self.workspace_root = Path(workspace_root).resolve()
+        self.processes: dict[str, CraftMcpProcess] = {}
+        self.lock = threading.Lock()
+
+    @staticmethod
+    def valid_case(case_id: str) -> bool:
+        return bool(re.fullmatch(r"[a-z0-9][a-z0-9_.-]{0,80}", case_id or ""))
+
+    def _command(self, case_id: str, deep: bool) -> tuple[str, str]:
+        home = Path.home()
+        binary = Path(os.environ.get("CRAFT_ANYTHING_CLI", str(home / "craft-anything-cli")))
+        if not binary.is_file():
+            raise RuntimeError(f"Craft Anything CLI not found at {binary}")
+        case_dir = self.workspace_root / "nexus-re-cases" / case_id
+        project = case_dir / "craft.cany"
+        case_dir.mkdir(parents=True, exist_ok=True)
+        project.mkdir(parents=True, exist_ok=True)
+        mode = "--deep" if deep else "--clean-room"
+        cmd = "exec " + shlex.quote(str(binary)) + " mcp --restricted " + mode + " --project " + shlex.quote(str(project))
+        return cmd, str(case_dir)
+
+    def get(self, case_id: str, deep: bool) -> CraftMcpProcess:
+        if not self.valid_case(case_id):
+            raise ValueError("invalid case_id")
+        key = case_id + (":deep" if deep else ":clean")
+        with self.lock:
+            proc = self.processes.get(key)
+            if proc is None or (proc.proc is not None and proc.proc.poll() is not None):
+                cmd, cwd = self._command(case_id, deep)
+                proc = CraftMcpProcess(cmd, cwd)
+                self.processes[key] = proc
+            return proc
+
+    def stop_all(self) -> None:
+        with self.lock:
+            procs = list(self.processes.values())
+            self.processes.clear()
+        for proc in procs:
+            proc.stop()
+
+
 def create_server(host: str, port: int, token: str, workspace_root: str) -> ThreadingHTTPServer:
     if host not in {"127.0.0.1", "localhost", "::1"}:
         raise ValueError(f"Refusing to bind Termux MCP server to non-loopback host: {host}")
 
     pm = ProcessManager(workspace_root)
     router = McpToolRouter(pm, workspace_root)
+    craft_mcp = CraftMcpManager(workspace_root)
     sessions: set[str] = set()
 
     class Handler(BaseHTTPRequestHandler):
@@ -531,6 +759,26 @@ def create_server(host: str, port: int, token: str, workspace_root: str) -> Thre
                 else:
                     self._send_json(HTTPStatus.OK, logs)
                 return
+            if parsed.path == "/craft-mcp/notifications":
+                qs = parse_qs(parsed.query)
+                case_id = (qs.get("case_id") or ["default"])[0]
+                deep = (qs.get("deep") or ["0"])[0] in {"1", "true", "yes"}
+                try:
+                    proc = craft_mcp.get(case_id, deep)
+                    self._send_json(HTTPStatus.OK, {"notifications": proc.drain_notifications(), "diagnostics": proc.diagnostics()})
+                except Exception as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                return
+            if parsed.path == "/craft-mcp/diagnostics":
+                qs = parse_qs(parsed.query)
+                case_id = (qs.get("case_id") or ["default"])[0]
+                deep = (qs.get("deep") or ["0"])[0] in {"1", "true", "yes"}
+                try:
+                    proc = craft_mcp.get(case_id, deep)
+                    self._send_json(HTTPStatus.OK, proc.diagnostics())
+                except Exception as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                return
             if parsed.path == "/sse":
                 # Legacy MCP SSE discovery endpoint
                 payload = f"event: endpoint\ndata: /messages\n\n".encode("utf-8")
@@ -559,10 +807,41 @@ def create_server(host: str, port: int, token: str, workspace_root: str) -> Thre
                 self._send_json(HTTPStatus.UNAUTHORIZED, {"error": "Unauthorized"})
                 return
             parsed = urlparse(self.path)
+
+            if parsed.path == "/files/write-binary":
+                try:
+                    result = self._write_binary_file(parsed)
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                except Exception as exc:
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
+                else:
+                    self._send_json(HTTPStatus.OK, result)
+                return
+
             try:
                 data = self._read_json()
             except Exception as exc:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                return
+
+            if parsed.path == "/craft-mcp":
+                qs = parse_qs(parsed.query)
+                case_id = (qs.get("case_id") or ["default"])[0]
+                deep = (qs.get("deep") or ["0"])[0] in {"1", "true", "yes"}
+                timeout_ms = int((qs.get("timeout_ms") or ["120000"])[0])
+                try:
+                    proc = craft_mcp.get(case_id, deep)
+                    reply = proc.call(data, timeout_ms=timeout_ms)
+                except Exception as exc:
+                    self._send_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
+                else:
+                    if reply is None:
+                        self.send_response(HTTPStatus.ACCEPTED)
+                        self.send_header("Content-Length", "0")
+                        self.end_headers()
+                    else:
+                        self._send_json(HTTPStatus.OK, reply)
                 return
 
             if parsed.path == "/exec":
@@ -588,6 +867,47 @@ def create_server(host: str, port: int, token: str, workspace_root: str) -> Thre
                 return
 
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+
+        def _write_binary_file(self, parsed: Any) -> dict[str, Any]:
+            qs = parse_qs(parsed.query)
+            raw_path = (qs.get("path") or [""])[0]
+            target = resolve_workspace_path(workspace_root, raw_path)
+            transfer_root = (Path(workspace_root).resolve() / "nexus-re-cases").resolve()
+            if target != transfer_root and transfer_root not in target.parents:
+                raise ValueError("binary transfers must stay inside nexus-re-cases controlled workspaces")
+            length_raw = self.headers.get("Content-Length")
+            if length_raw is None:
+                raise ValueError("Content-Length is required")
+            try:
+                remaining = int(length_raw)
+            except ValueError as exc:
+                raise ValueError("invalid Content-Length") from exc
+            if remaining < 0 or remaining > MAX_BINARY_BYTES:
+                raise ValueError(f"binary body size must be 0..{MAX_BINARY_BYTES} bytes")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            tmp = target.with_name(target.name + ".tmp-" + uuid.uuid4().hex)
+            digest = hashlib.sha256()
+            try:
+                with tmp.open("wb") as out:
+                    while remaining:
+                        chunk = self.rfile.read(min(256 * 1024, remaining))
+                        if not chunk:
+                            raise ValueError("request body ended before Content-Length")
+                        out.write(chunk)
+                        digest.update(chunk)
+                        remaining -= len(chunk)
+                os.replace(tmp, target)
+            finally:
+                try:
+                    tmp.unlink(missing_ok=True)
+                except Exception:
+                    pass
+            return {
+                "path": str(target),
+                "bytes": int(length_raw),
+                "sha256": digest.hexdigest(),
+                "workspace_root": str(Path(workspace_root).resolve()),
+            }
 
         def _handle_mcp(self, msg: dict[str, Any]) -> None:
             method = msg.get("method")
