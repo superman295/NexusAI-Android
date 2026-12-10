@@ -48,6 +48,24 @@ class TermuxBridgeTest {
     }
 
     @Test
+    fun runCommandParserRecoversZeroAndExplicitExitMarkers() {
+        val zero = TermuxRunCommandInstrumentation.parse("abc12345", "out\n\n__NEXUS_EXIT_CODE_abc12345__=0\n", -1)
+        assertEquals("out\n", zero.stdout)
+        assertEquals(0, zero.exitCode)
+        assertTrue(zero.markerSeen)
+
+        val requestId = "exit1234"
+        val shell = TermuxRunCommandInstrumentation.instrument("printf 'early\\n'; exit 7", requestId)
+        val process = ProcessBuilder("bash", "-lc", shell).start()
+        val stdout = process.inputStream.readBytes().toString(Charsets.UTF_8)
+        assertEquals(7, process.waitFor())
+        val explicitExit = TermuxRunCommandInstrumentation.parse(requestId, stdout, -1)
+        assertEquals("early\n", explicitExit.stdout)
+        assertEquals(7, explicitExit.exitCode)
+        assertTrue(explicitExit.markerSeen)
+    }
+
+    @Test
     fun runCommandParserPrefersReportedExitAndLeavesPlainOutputUntouched() {
         val parsed = TermuxRunCommandInstrumentation.parse("abc12345", "plain output\n", 0)
         assertEquals("plain output\n", parsed.stdout)

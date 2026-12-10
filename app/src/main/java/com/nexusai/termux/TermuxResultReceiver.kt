@@ -13,11 +13,17 @@ internal object TermuxRunCommandInstrumentation {
     fun token(requestId: String): String = "__NEXUS_EXIT_CODE_${requestId}__"
 
     fun instrument(command: String, requestId: String): String =
-        "{\n$command\nrc=${'$'}?; printf '\\n${token(requestId)}=%s\\n' \"${'$'}rc\"; exit ${'$'}rc;\n}"
+        "(\n$command\n)\nrc=${'$'}?; printf '\\n${token(requestId)}=%s\\n' \"${'$'}rc\"; exit ${'$'}rc;"
 
     fun parse(requestId: String, stdout: String, reportedExitCode: Int): Parsed {
-        val marker = Regex("\\n?${Regex.escape(token(requestId))}=([0-9]{1,3})\\n?$").find(stdout)
-        val cleanStdout = marker?.let { stdout.removeRange(it.range) } ?: stdout
+        val marker = Regex("(?m)^${Regex.escape(token(requestId))}=([0-9]{1,3})\\r?$").findAll(stdout).lastOrNull()
+        val cleanStdout = marker?.let { match ->
+            var start = match.range.first
+            if (start > 0 && stdout[start - 1] == '\n') start--
+            var endExclusive = match.range.last + 1
+            if (endExclusive < stdout.length && stdout[endExclusive] == '\n') endExclusive++
+            stdout.removeRange(start until endExclusive)
+        } ?: stdout
         val markerExit = marker?.groupValues?.getOrNull(1)?.toIntOrNull()
         return Parsed(
             stdout = cleanStdout,
