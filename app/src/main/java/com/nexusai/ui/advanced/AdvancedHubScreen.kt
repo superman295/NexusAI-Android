@@ -80,6 +80,7 @@ import com.nexusai.remote.RemoteServerStore
 import com.nexusai.remote.RemoteSshSupport
 import com.nexusai.runtime.RuntimeExecutionRequest
 import com.nexusai.runtime.RuntimeManualSafety
+import com.nexusai.runtime.RuntimeManualTransfer
 import com.nexusai.runtime.RuntimeUserPresentation
 import com.nexusai.security.SecretRedactor
 import com.nexusai.termux.TermuxCommandRequest
@@ -1051,6 +1052,58 @@ private fun TermuxTab() {
     var running by remember { mutableStateOf(false) }
     var runtimeRunning by remember { mutableStateOf(false) }
     var runtimeConfirmationVisible by remember { mutableStateOf(false) }
+    var transferLocalPath by remember { mutableStateOf("") }
+    var transferRemotePath by remember { mutableStateOf("") }
+    var transferUpload by remember { mutableStateOf(true) }
+    var transferOutput by remember { mutableStateOf("") }
+    var transferRunning by remember { mutableStateOf(false) }
+    var transferConfirmationVisible by remember { mutableStateOf(false) }
+
+    fun transferProblemText(problem: RuntimeManualTransfer.Problem): String = when (problem) {
+        RuntimeManualTransfer.Problem.RUNTIME_REQUIRED -> hubTr("Choose an explicit runtime id such as ssh:<server-id> or docker:<server-id>; automatic selection is not used for file transfer.", "Escolha um id explícito de runtime como ssh:<server-id> ou docker:<server-id>; seleção automática não é usada para transferência de arquivos.")
+        RuntimeManualTransfer.Problem.LOCAL_REQUIRED -> hubTr("Enter the local file path visible to Termux on this phone.", "Informe o caminho local do arquivo visível ao Termux neste telefone.")
+        RuntimeManualTransfer.Problem.REMOTE_REQUIRED -> hubTr("Enter the remote server path or container://nexus-name/absolute/path target.", "Informe o caminho remoto do servidor ou o destino container://nexus-nome/caminho/absoluto.")
+        RuntimeManualTransfer.Problem.CONTROL_CHARACTERS -> hubTr("Paths cannot contain control characters or line breaks.", "Os caminhos não podem conter caracteres de controle ou quebras de linha.")
+        RuntimeManualTransfer.Problem.DOCKER_URI_REQUIRED -> hubTr("Docker transfer requires a target like container://nexus-name/absolute/path.", "A transferência Docker exige um destino como container://nexus-nome/caminho/absoluto.")
+        RuntimeManualTransfer.Problem.INVALID_DOCKER_URI -> hubTr("The container target is invalid. Use a managed nexus-* container and an absolute path inside it.", "O destino do container é inválido. Use um container gerenciado nexus-* e um caminho absoluto dentro dele.")
+        RuntimeManualTransfer.Problem.SSH_CONTAINER_URI_UNSUPPORTED -> hubTr("container:// targets belong to docker:<server-id>, not plain ssh:<server-id>.", "Destinos container:// pertencem a docker:<server-id>, não a ssh:<server-id> simples.")
+    }
+
+    fun executeManualTransfer() {
+        if (transferRunning) return
+        val requestedUpload = transferUpload
+        val requestedLocalPath = transferLocalPath.trim()
+        val requestedRemotePath = transferRemotePath.trim()
+        scope.launch {
+            transferRunning = true
+            transferOutput = hubTr("Running...", "Executando...")
+            val result = runCatching {
+                val selected = AppGraph.runtimeCenter.select(
+                    RuntimeExecutionRequest(command = "transfer", runtimeId = runtimeId.trim(), timeoutMs = 120_000),
+                ) ?: error(hubTr("The selected runtime is not registered.", "O runtime selecionado não está registrado."))
+                if (!selected.second.available || !selected.second.canTransferFiles) {
+                    error(hubTr("This runtime is not currently available for real file transfer.", "Este runtime não está disponível agora para transferência real de arquivos."))
+                }
+                selected.first.transfer(
+                    localPath = requestedLocalPath,
+                    remotePath = requestedRemotePath,
+                    upload = requestedUpload,
+                    timeoutMs = 120_000,
+                )
+            }.getOrElse { e ->
+                transferOutput = hubTr("Error: ${e.message}", "Erro: ${e.message}")
+                transferRunning = false
+                return@launch
+            }
+            AppGraph.audit.record(
+                "RUNTIME",
+                "manual_transfer",
+                "runtime=${result.runtimeId} exit=${result.exitCode} upload=$requestedUpload local=${SecretRedactor.redact(requestedLocalPath).take(120)} remote=${SecretRedactor.redact(requestedRemotePath).take(120)}",
+            )
+            transferOutput = result.render()
+            transferRunning = false
+        }
+    }
 
     fun executeManualRuntime() {
         if (runtimeRunning) return
@@ -1172,6 +1225,53 @@ private fun TermuxTab() {
         item {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(hubTr("Manual file transfer", "Transferência manual de arquivos"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(hubTr("Transfer one real file through the explicit runtime id above. Use ssh:<server-id> with a server path, or docker:<server-id> with container://nexus-name/absolute/path. Local paths must be visible to Termux on this phone. Every transfer asks for confirmation because it can overwrite data.", "Transfira um arquivo real usando o id explícito de runtime acima. Use ssh:<server-id> com um caminho do servidor, ou docker:<server-id> com container://nexus-nome/caminho/absoluto. Caminhos locais precisam estar visíveis ao Termux neste telefone. Toda transferência pede confirmação porque pode sobrescrever dados."), style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (transferUpload) {
+                            Button(onClick = { transferUpload = true }) { Text(hubTr("Upload to remote", "Enviar para remoto")) }
+                            OutlinedButton(onClick = { transferUpload = false }) { Text(hubTr("Download to phone", "Baixar no telefone")) }
+                        } else {
+                            OutlinedButton(onClick = { transferUpload = true }) { Text(hubTr("Upload to remote", "Enviar para remoto")) }
+                            Button(onClick = { transferUpload = false }) { Text(hubTr("Download to phone", "Baixar no telefone")) }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = transferLocalPath,
+                        onValueChange = { transferLocalPath = it },
+                        label = { Text(hubTr("Local file visible to Termux", "Arquivo local visível ao Termux")) },
+                        placeholder = { Text("/data/data/com.termux/files/home/arquivo.txt") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = transferRemotePath,
+                        onValueChange = { transferRemotePath = it },
+                        label = { Text(hubTr("Remote path or container URI", "Caminho remoto ou URI do container")) },
+                        placeholder = { Text("container://nexus-nome/tmp/arquivo.txt") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                    Button(
+                        enabled = !transferRunning && transferLocalPath.isNotBlank() && transferRemotePath.isNotBlank(),
+                        onClick = {
+                            val problem = RuntimeManualTransfer.validate(runtimeId, transferLocalPath, transferRemotePath)
+                            if (problem == null) {
+                                transferConfirmationVisible = true
+                            } else {
+                                transferOutput = transferProblemText(problem)
+                            }
+                        },
+                    ) { Text(if (transferRunning) hubTr("Transferring...", "Transferindo...") else hubTr("Transfer file", "Transferir arquivo")) }
+                    if (transferOutput.isNotBlank()) {
+                        Text(transferOutput, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(hubTr("Direct Terminal Runner", "Terminal direto"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     OutlinedTextField(
                         value = command,
@@ -1237,6 +1337,41 @@ private fun TermuxTab() {
                 TextButton(onClick = {
                     runtimeConfirmationVisible = false
                     runtimeOutput = hubTr("Execution cancelled before running.", "Execução cancelada antes de iniciar.")
+                }) { Text(hubTr("Cancel", "Cancelar")) }
+            },
+        )
+    }
+
+    if (transferConfirmationVisible) {
+        AlertDialog(
+            onDismissRequest = { transferConfirmationVisible = false },
+            title = { Text(hubTr("Confirm file transfer", "Confirmar transferência de arquivo")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        if (transferUpload) {
+                            hubTr("This upload can overwrite the destination file on the server/container. Review both paths before continuing.", "Este envio pode sobrescrever o arquivo de destino no servidor/container. Revise os dois caminhos antes de continuar.")
+                        } else {
+                            hubTr("This download can overwrite the local file visible to Termux on this phone. Review both paths before continuing.", "Este download pode sobrescrever o arquivo local visível ao Termux neste telefone. Revise os dois caminhos antes de continuar.")
+                        },
+                    )
+                    Text(hubTr("Runtime: ", "Runtime: ") + runtimeId.trim(), style = MaterialTheme.typography.bodySmall)
+                    Text((if (transferUpload) hubTr("Upload: ", "Enviar: ") else hubTr("Download: ", "Baixar: ")) + transferLocalPath + " ↔ " + transferRemotePath, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !transferRunning,
+                    onClick = {
+                        transferConfirmationVisible = false
+                        executeManualTransfer()
+                    },
+                ) { Text(hubTr("Transfer anyway", "Transferir mesmo assim")) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    transferConfirmationVisible = false
+                    transferOutput = hubTr("Transfer cancelled before running.", "Transferência cancelada antes de iniciar.")
                 }) { Text(hubTr("Cancel", "Cancelar")) }
             },
         )
