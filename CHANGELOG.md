@@ -1,5 +1,14 @@
 # Changelog — NEXUS AI
 
+## [6.0.0-alpha20] - 2026-12-10
+
+### Universal Agent Platform alpha 20
+- O console manual de runtimes agora distingue comandos normais de operações sensíveis: comandos destrutivos e alterações de pacotes exigem diálogo explícito de confirmação antes de executar.
+- Mutações controladas Docker (`stop`/`remove`) também abrem confirmação manual, mantendo o aviso de que podem interromper containers/processos ou remover recursos.
+- O registry de runtimes foi reescrito para usuários em português: guia rápido, nomes claros (`Termux neste telefone`, `Docker em ...`), disponibilidade, capacidades, uso recomendado e limite real, sem o dump técnico `available=...`.
+- A busca da Central passou a encontrar áreas reais de terminal/execução por `docker`, `container`, `runtime` e `execução manual`.
+- Validação live do APK final no emulador: ciclo Docker controlado `status`, `start`, `ps`, `logs`, `stop` confirmado e `remove` confirmado executado com exit 0 contra o servidor autorizado da VM.
+
 ## [6.0.0-alpha19] - 2026-12-10
 
 ### Universal Agent Platform alpha 19

@@ -1,3 +1,12 @@
+## 2026-12-10 — NEXUS 6.0.0-alpha20 validation candidate
+
+- Implementada confirmação explícita no console manual de runtimes para comandos destrutivos e alterações de pacotes; operações Docker controladas `stop`/`remove` também pedem confirmação antes de executar.
+- Reescrita a apresentação do registry de runtimes para usuários em português, com guia rápido, nomes compreensíveis, disponibilidade/capacidades, uso recomendado e limites reais, sem dump técnico `available=...`.
+- Busca da Central ampliada para encontrar terminal/execução por `docker`, `container`, `runtime` e `execução manual`; o relatório de runtimes é regenerado quando o idioma muda.
+- Validação live do APK final no emulador: pesquisa `docker` encontrou Terminal local/remoto; registry exibiu `Guia rápido`, `Termux neste telefone` e `Docker em ...`; ciclo Docker real `status/start/ps/logs/stop/remove` completou com exit 0 no servidor autorizado da VM, com confirmação manual nos passos destrutivos e remoção confirmada no host.
+- Validação final completa registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA20.md`: 1.623 testes/flavor, 0 falhas/erros, lint/build/assinatura/zipalign aprovados e atualização alpha19→alpha20 preservada no emulador.
+- Estado: alpha20 validada localmente neste ambiente; não é a versão final completa da plataforma 6.0.
+
 ## 2026-12-10 — NEXUS 6.0.0-alpha19 validation candidate
 
 - Implementado console manual de runtimes universais na aba Terminal, com seleção automática ou ids explícitos `ssh:<server-id>`/`docker:<server-id>` e aviso de execução imediata sob responsabilidade do usuário.
