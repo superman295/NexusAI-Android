@@ -429,6 +429,7 @@ class AgentRunner(
                         st.deviceUsed, st.stayInApp, st.outcome, st.runTitle, routine, st.serviceLost.get(), st.failureCode,
                         st.runExecutor?.usedToolNames?.toList().orEmpty(), st.runExecutor?.touchedFiles?.toList().orEmpty(),
                         st.inputTokens, st.outputTokens,
+                        text, st.adaptiveProvider, st.adaptiveModel, st.adaptiveStartedAtMs, st.adaptiveRunId, st.adaptiveExperienceIds,
                     ),
                     runJob, voice,
                 )
@@ -590,7 +591,37 @@ class AgentRunner(
                     economyInstructions
             }
             val instructions = regularInstructions + voice?.voiceInstructions().orEmpty()
-            val memoryNote = AgentPrompt.memoryNote(chosen, policy.inject)
+            st.adaptiveProvider = backend.mode.name
+            st.adaptiveModel = selectedModel
+            st.adaptiveStartedAtMs = System.currentTimeMillis()
+            val adaptiveRetrieval = if (!simpleConversation) {
+                runCatching {
+                    AppGraph.adaptiveIntelligence.retrievalBlock(
+                        taskText = text,
+                        provider = backend.mode.name,
+                        model = selectedModel,
+                        conversationId = id,
+                    )
+                }.getOrElse { "" to emptyList() }
+            } else {
+                "" to emptyList()
+            }
+            st.adaptiveExperienceIds = adaptiveRetrieval.second
+            if (!simpleConversation) {
+                runCatching {
+                    st.adaptiveRunId = AppGraph.adaptiveIntelligence.beginRun(
+                        conversationId = id,
+                        taskText = text,
+                        provider = backend.mode.name,
+                        model = selectedModel,
+                        mode = AppGraph.adaptiveIntelligence.modeFor(text, id).name,
+                    )
+                }.onFailure { Log.w(TAG, "adaptive begin-run persistence failed", it) }
+            }
+            val memoryNote = listOfNotNull(
+                AgentPrompt.memoryNote(chosen, policy.inject),
+                adaptiveRetrieval.first.takeIf { it.isNotBlank() },
+            ).joinToString("\n\n").ifBlank { null }
             val title = chats.conversations().first().firstOrNull { it.id == id }?.title
             st.runTitle = title
             st.progress = watchProgress(id, title ?: text)
@@ -939,6 +970,35 @@ class AgentRunner(
                             ) {
                                 CraftBackendProvisioning.fromActiveSettings(settings)
                             },
+                            com.nexusai.agent.AdaptiveIntelligenceModule(
+                                AppGraph.adaptiveIntelligence,
+                                AppGraph.adaptiveExperiences,
+                                com.nexusai.adaptive.ExperimentationEngine(
+                                    AppGraph.adaptiveDb,
+                                    startProbe = { role, probeTask, probeModelMode, teamId, teamTokenBudget, teamExpectedSize ->
+                                        val selected = if (probeModelMode.isBlank()) null else subagentModelFor(probeModelMode)
+                                        if (probeModelMode.isNotBlank() && selected == null) {
+                                            throw IllegalArgumentException("probe model mode is not configured: $probeModelMode")
+                                        }
+                                        AppGraph.subagents.start(
+                                            selected?.first ?: model,
+                                            role,
+                                            probeTask,
+                                            subagentTooling,
+                                            selected?.second ?: "adaptive-probe",
+                                            teamId = teamId,
+                                            teamTokenBudget = teamTokenBudget,
+                                            teamExpectedSize = teamExpectedSize,
+                                        ).id
+                                    },
+                                    cancelProbe = { probeId -> AppGraph.subagents.cancel(probeId, "adaptive experiment time budget reached") },
+                                    probeSnapshot = { probeId -> AppGraph.adaptiveProbeSnapshot(probeId) },
+                                ),
+                                deps.confirming,
+                                AppGraph.agentSkills,
+                                AppGraph.adaptiveEvaluation,
+                                AppGraph.selfEvolution,
+                            ),
                             com.nexusai.agent.SelfEvolutionModule(AppGraph.selfEvolution, deps.confirming),
                             com.nexusai.agent.AutonomyControlModule(AppGraph.autonomy, deps.confirming),
                             com.nexusai.agent.SmartSetupAndStudioModule(AppGraph.smartSetup, AppGraph.socialConnectors, AppGraph.creativeStudio, deps.gate),
@@ -1144,6 +1204,11 @@ class AgentRunner(
         @Volatile var reasoningCachedTokens = 0
         @Volatile var reasoningLatencyMs = 0L
         @Volatile var reasoningSentEffort: String? = null
+        @Volatile var adaptiveExperienceIds: List<String> = emptyList()
+        @Volatile var adaptiveProvider: String = ""
+        @Volatile var adaptiveModel: String = ""
+        @Volatile var adaptiveStartedAtMs: Long = 0L
+        @Volatile var adaptiveRunId: String = ""
     }
 
     /** What a run leaves for [endRun]; kept out of run() itself, whose size already trips the verifier on device. */
@@ -1176,6 +1241,12 @@ class AgentRunner(
         val filesModified: List<String> = emptyList(),
         val inputTokens: Int = 0,
         val outputTokens: Int = 0,
+        val taskText: String = "",
+        val adaptiveProvider: String = "",
+        val adaptiveModel: String = "",
+        val adaptiveStartedAtMs: Long = 0L,
+        val adaptiveRunId: String = "",
+        val adaptiveExperienceIds: List<String> = emptyList(),
     )
 
     /** The end of a run: touches back, the reply stored, usage and tips recorded, and the user told. */
@@ -1196,6 +1267,57 @@ class AgentRunner(
         // Not on the "Stopped" reply of a Stop that came just after the failure.
         val usageLimit = !e.cancelled && e.failureCode == ModelException.PLAN_USAGE_LIMIT
         if (e.outcome == RunOutcome.FINISHED) liftPlanPause()
+        var adaptiveLearnedNote = ""
+        if (e.taskText.isNotBlank()) {
+            runCatching {
+                val inCostRate = runCatching { settings.inputCostPerMillionUsd.first() }.getOrDefault(0.0)
+                val outCostRate = runCatching { settings.outputCostPerMillionUsd.first() }.getOrDefault(0.0)
+                val estCost = if (inCostRate > 0.0 || outCostRate > 0.0) {
+                    (e.inputTokens / 1_000_000.0) * inCostRate + (e.outputTokens / 1_000_000.0) * outCostRate
+                } else {
+                    0.0
+                }
+                val experienceBefore = runCatching { AppGraph.adaptiveExperiences.list(500, includeInactive = true).map { it.id }.toSet() }.getOrDefault(emptySet())
+                val evolutionBefore = runCatching { AppGraph.adaptiveEvolution.list(500, includeInactive = true).map { it.id }.toSet() }.getOrDefault(emptySet())
+                val adaptiveRun = AppGraph.adaptiveIntelligence.recordRun(
+                    conversationId = id,
+                    taskText = e.taskText,
+                    provider = e.adaptiveProvider,
+                    model = e.adaptiveModel,
+                    mode = AppGraph.adaptiveIntelligence.modeFor(e.taskText, id).name,
+                    status = e.outcome.name,
+                    startedAtMs = if (e.adaptiveStartedAtMs > 0) e.adaptiveStartedAtMs else System.currentTimeMillis(),
+                    finishedAtMs = System.currentTimeMillis(),
+                    steps = e.runSteps.size,
+                    inputTokens = e.inputTokens,
+                    outputTokens = e.outputTokens,
+                    costUsd = estCost,
+                    tools = e.toolsUsed,
+                    files = e.filesModified,
+                    errorText = listOfNotNull(e.failureCode, if (e.outcome != RunOutcome.FINISHED) e.reply else null).joinToString("\n"),
+                    summary = e.reply.orEmpty(),
+                    runId = e.adaptiveRunId,
+                    usedExperienceIds = e.adaptiveExperienceIds,
+                )
+                val evidenceText = e.reply.orEmpty()
+                val objectiveEvidence = linkedMapOf<String, Boolean>().apply {
+                    if (Regex("(?i)build successful|compilação bem-sucedida|compile passed|compilation passed").containsMatchIn(evidenceText)) put("compile_marker", true)
+                    if (Regex("(?i)tests? passed|testes? passaram|\b0 failed\b|exit_code=0|ready: all .*checks pass").containsMatchIn(evidenceText)) put("test_or_check_marker", true)
+                    if (Regex("(?i)build failed|test failed|falhou|error:").containsMatchIn(evidenceText)) put("failure_marker_absent", false)
+                }
+                runCatching { AppGraph.adaptiveEvaluation.evaluateRun(adaptiveRun, objectiveEvidence) }
+                val newExperiences = runCatching {
+                    AppGraph.adaptiveExperiences.list(500, includeInactive = true).filter { it.id !in experienceBefore }.map { it.title }
+                }.getOrDefault(emptyList())
+                val newEvolutions = runCatching {
+                    AppGraph.adaptiveEvolution.list(500, includeInactive = true).filter { it.id !in evolutionBefore }.map { it.name + if (it.requiresApproval) " (pendente de aprovação)" else "" }
+                }.getOrDefault(emptyList())
+                val learnedParts = mutableListOf<String>()
+                if (newExperiences.isNotEmpty()) learnedParts += "memória: " + newExperiences.distinct().take(3).joinToString("; ")
+                if (newEvolutions.isNotEmpty()) learnedParts += "melhoria proposta: " + newEvolutions.distinct().take(3).joinToString("; ")
+                if (learnedParts.isNotEmpty()) adaptiveLearnedNote = "\n\nNovo aprendizado adaptativo registrado: " + learnedParts.joinToString(" | ") + "."
+            }.onFailure { Log.w(TAG, "adaptive run capture failed", it) }
+        }
         if (id != null && answer != null) {
             try {
                 val cited = synchronized(e.sources) { e.sources.values.toList() }
@@ -1203,9 +1325,16 @@ class AgentRunner(
                     e.searches, cited, usedMemories = e.usedMemories, remembered = e.remembered, forgotten = e.forgotten,
                     planUsageLimit = usageLimit,
                 )
+                var adaptiveTransparency = if (e.adaptiveExperienceIds.isNotEmpty()) {
+                    val titles = e.adaptiveExperienceIds.distinct().mapNotNull { expId ->
+                        runCatching { AppGraph.adaptiveExperiences.get(expId)?.title }.getOrNull()
+                    }.take(4)
+                    if (titles.isEmpty()) "" else "\n\nAprendizado adaptativo utilizado: " + titles.joinToString("; ") + "."
+                } else ""
+                adaptiveTransparency += adaptiveLearnedNote
                 // A run that read third-party text flags the conversation in the same write as its reply.
                 chats.addMessage(
-                    id, MessageRole.ASSISTANT, answer, e.runSteps, withSources(e.runCards, cited), extras,
+                    id, MessageRole.ASSISTANT, answer + adaptiveTransparency, e.runSteps, withSources(e.runCards, cited), extras,
                     thirdParty = e.thirdPartySeen,
                 )
             } catch (x: Exception) {

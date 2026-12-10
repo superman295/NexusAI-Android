@@ -53,6 +53,13 @@ object FullWipe {
                     AppGraph.memories.deleteAll()
                     AppGraph.memories.deleteAllTips()
                     runCatching { AppGraph.autonomy.clearLearnings() }
+                    runCatching {
+                        val db = ChatDb.get(app).writable
+                        listOf(
+                            "adaptive_experiences", "adaptive_evolution", "adaptive_snapshots", "adaptive_experiments",
+                            "adaptive_runs", "adaptive_evaluations", "adaptive_settings",
+                        ).forEach { table -> db.execSQL("DELETE FROM " + table) }
+                    }
                 },
                 tr("About me", "나에 대해") to {
                     val p = AppGraph.settings.personalization.first()
