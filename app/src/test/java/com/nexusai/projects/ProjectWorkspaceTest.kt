@@ -1,6 +1,8 @@
 package com.nexusai.projects
 
 import com.nexusai.files.AdvancedFileTools
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -122,6 +124,63 @@ class ProjectWorkspaceTest {
         assertNotNull(restored)
         assertEquals("completed", restored!!.steps.first().status)
         assertEquals(1, restored.consecutiveFailures)
+    }
+
+    @Test fun duplicateProjectDirectoryIsRejectedAtomically() = runBlocking {
+        val root = tmp.newFolder("duplicate_project")
+        val tools = AdvancedFileTools(root)
+        val store = ProjectWorkspaceStore(File(root, "projects.json"), tools)
+        val dir = File(root, "same-project")
+        store.createOrImport("first", dir.absolutePath)
+
+        var duplicateError: ProjectAlreadyExistsException? = null
+        try {
+            store.createOrImport("second", dir.absolutePath)
+        } catch (e: ProjectAlreadyExistsException) {
+            duplicateError = e
+        }
+
+        assertNotNull(duplicateError)
+        assertEquals("first", duplicateError!!.existing.name)
+        assertEquals(1, store.load().size)
+    }
+
+    @Test fun concurrentProjectCreationKeepsOnlyOneWorkspaceForSameDirectory() = runBlocking {
+        val root = tmp.newFolder("duplicate_project_race")
+        val tools = AdvancedFileTools(root)
+        val store = ProjectWorkspaceStore(File(root, "projects.json"), tools)
+        val dir = File(root, "raced-project")
+
+        val results = coroutineScope {
+            listOf(
+                async { runCatching { store.createOrImport("first", dir.absolutePath) } },
+                async { runCatching { store.createOrImport("second", dir.absolutePath) } },
+            ).map { it.await() }
+        }
+
+        assertEquals(1, results.count { it.isSuccess })
+        assertEquals(1, results.count { it.exceptionOrNull() is ProjectAlreadyExistsException })
+        assertEquals(1, store.load().size)
+    }
+
+    @Test fun aliasedProjectDirectoryIsStillRejectedAfterCanonicalization() = runBlocking {
+        val root = tmp.newFolder("duplicate_project_alias")
+        val tools = AdvancedFileTools(root)
+        val store = ProjectWorkspaceStore(File(root, "projects.json"), tools)
+        val realDir = File(root, "real-project")
+        val alias = File(root, "alias-project")
+        java.nio.file.Files.createSymbolicLink(alias.toPath(), realDir.toPath())
+        store.createOrImport("first", realDir.absolutePath)
+
+        var duplicateError: ProjectAlreadyExistsException? = null
+        try {
+            store.createOrImport("second", alias.absolutePath)
+        } catch (e: ProjectAlreadyExistsException) {
+            duplicateError = e
+        }
+
+        assertNotNull(duplicateError)
+        assertEquals(1, store.load().size)
     }
 
 }

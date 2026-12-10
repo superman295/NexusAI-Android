@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import com.nexusai.app.AppGraph
 import com.nexusai.app.OperationMode
 import com.nexusai.app.ProjectDirectActions
+import com.nexusai.projects.ProjectAlreadyExistsException
 import com.nexusai.projects.ProjectImportPlanner
 import com.nexusai.app.AgentOperationLevel
 import com.nexusai.i18n.Lang
@@ -990,6 +991,7 @@ private fun ProjectsTab() {
     var runningProjectAction by remember { mutableStateOf<String?>(null) }
     var pendingProjectVerification by remember { mutableStateOf<PendingProjectVerification?>(null) }
     var pendingProjectDeletion by remember { mutableStateOf<com.nexusai.projects.ProjectRecord?>(null) }
+    var projectSaveRunning by remember { mutableStateOf(false) }
 
     fun sameWorkspacePath(left: String, right: String): Boolean = runCatching {
         File(left).canonicalPath == File(right).canonicalPath
@@ -1045,52 +1047,94 @@ private fun ProjectsTab() {
                     )
                     OutlinedTextField(value = repo, onValueChange = { repo = it }, label = { Text(hubTr("GitHub repo (optional owner/name)", "Repositório GitHub (opcional dono/nome)")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = {
-                            scope.launch {
-                                val projectName = name.trim().ifBlank { "NewProject" }
-                                val targetDir = ProjectImportPlanner.targetDirectory(dir, projectName, defaultProjectsDir)
-                                status = when {
-                                    targetDir.isBlank() -> hubTr("Enter a local project directory.", "Informe um diretório local para o projeto.")
-                                    ProjectImportPlanner.hasControlCharacters(targetDir) -> hubTr("The project directory contains unsupported control characters.", "O diretório do projeto contém caracteres de controle não suportados.")
-                                    else -> {
-                                        val existing = projects.firstOrNull { sameWorkspacePath(it.localDir, targetDir) }
-                                        if (existing != null) {
-                                            hubTr(
-                                                "This directory is already imported as '${existing.name}'.",
-                                                "Este diretório já está importado como '${existing.name}'.",
-                                            )
-                                        } else {
-                                            runCatching {
-                                                AppGraph.projects.createOrImport(projectName, targetDir, "", repo)
-                                            }.fold(
-                                                onSuccess = { rec ->
-                                                    AppGraph.audit.record("TOOL", "project_create", "${rec.name} (${rec.type}) at ${rec.localDir}")
-                                                    name = ""
-                                                    dir = defaultProjectsDir
-                                                    repo = ""
-                                                    hubTr("Saved project '${rec.name}' (${rec.type})", "Projeto '${rec.name}' salvo (${rec.type})")
-                                                },
-                                                onFailure = { e ->
+                        Button(
+                            enabled = !projectSaveRunning,
+                            onClick = {
+                                if (projectSaveRunning) return@Button
+                                projectSaveRunning = true
+                                scope.launch {
+                                    try {
+                                        val projectName = name.trim()
+                                        val targetDir = ProjectImportPlanner.targetDirectory(dir, projectName, defaultProjectsDir)
+                                        status = when {
+                                            projectName.isBlank() -> hubTr("Enter a project name.", "Informe um nome para o projeto.")
+                                            targetDir.isBlank() -> hubTr("Enter a local project directory.", "Informe um diretório local para o projeto.")
+                                            ProjectImportPlanner.hasControlCharacters(targetDir) -> hubTr("The project directory contains unsupported control characters.", "O diretório do projeto contém caracteres de controle não suportados.")
+                                            else -> {
+                                                val existing = projects.firstOrNull { sameWorkspacePath(it.localDir, targetDir) }
+                                                if (existing != null) {
                                                     hubTr(
-                                                        "Could not save project: ${e.message ?: e.javaClass.simpleName}",
-                                                        "Não foi possível salvar o projeto: ${e.message ?: e.javaClass.simpleName}",
+                                                        "This directory is already imported as '${existing.name}'.",
+                                                        "Este diretório já está importado como '${existing.name}'.",
                                                     )
-                                                },
-                                            )
+                                                } else {
+                                                    runCatching {
+                                                        AppGraph.projects.createOrImport(projectName, targetDir, "", repo)
+                                                    }.fold(
+                                                        onSuccess = { rec ->
+                                                            AppGraph.audit.record("TOOL", "project_create", "${rec.name} (${rec.type}) at ${rec.localDir}")
+                                                            name = ""
+                                                            dir = defaultProjectsDir
+                                                            repo = ""
+                                                            hubTr("Saved project '${rec.name}' (${rec.type})", "Projeto '${rec.name}' salvo (${rec.type})")
+                                                        },
+                                                        onFailure = { e ->
+                                                            if (e is ProjectAlreadyExistsException) {
+                                                                hubTr(
+                                                                    "This directory is already imported as '${e.existing.name}'.",
+                                                                    "Este diretório já está importado como '${e.existing.name}'.",
+                                                                )
+                                                            } else {
+                                                                hubTr(
+                                                                    "Could not save project: ${e.message ?: e.javaClass.simpleName}",
+                                                                    "Não foi possível salvar o projeto: ${e.message ?: e.javaClass.simpleName}",
+                                                                )
+                                                            }
+                                                        },
+                                                    )
+                                                }
+                                            }
                                         }
+                                    } finally {
+                                        projectSaveRunning = false
                                     }
                                 }
-                            }
-                        }) { Text(hubTr("Create / Import", "Criar / Importar")) }
-                        OutlinedButton(onClick = {
-                            scope.launch {
-                                val addonName = name.ifBlank { "MyBedrockAddon" }
-                                val target = File(dir, addonName).absolutePath
-                                val msg = AppGraph.codingEngine.scaffoldBedrockAddon(target, addonName, "Bedrock Add-on")
-                                AppGraph.projects.createOrImport(addonName, target, "Minecraft Bedrock Add-on", repo)
-                                status = msg
-                            }
-                        }) { Text(hubTr("Scaffold Bedrock", "Criar base Bedrock")) }
+                            },
+                        ) { Text(if (projectSaveRunning) hubTr("Saving…", "Salvando…") else hubTr("Create / Import", "Criar / Importar")) }
+                        OutlinedButton(
+                            enabled = !projectSaveRunning,
+                            onClick = {
+                                if (projectSaveRunning) return@OutlinedButton
+                                projectSaveRunning = true
+                                scope.launch {
+                                    try {
+                                        status = if (name.trim().isBlank()) {
+                                            hubTr("Enter a project name.", "Informe um nome para o projeto.")
+                                        } else runCatching {
+                                            val addonName = name.trim()
+                                            val target = File(dir, addonName).absolutePath
+                                            val msg = AppGraph.codingEngine.scaffoldBedrockAddon(target, addonName, "Bedrock Add-on")
+                                            AppGraph.projects.createOrImport(addonName, target, "Minecraft Bedrock Add-on", repo)
+                                            msg
+                                        }.getOrElse { e ->
+                                            if (e is ProjectAlreadyExistsException) {
+                                                hubTr(
+                                                    "This directory is already imported as '${e.existing.name}'.",
+                                                    "Este diretório já está importado como '${e.existing.name}'.",
+                                                )
+                                            } else {
+                                                hubTr(
+                                                    "Could not create the Bedrock project: ${e.message ?: e.javaClass.simpleName}",
+                                                    "Não foi possível criar o projeto Bedrock: ${e.message ?: e.javaClass.simpleName}",
+                                                )
+                                            }
+                                        }
+                                    } finally {
+                                        projectSaveRunning = false
+                                    }
+                                }
+                            },
+                        ) { Text(hubTr("Scaffold Bedrock", "Criar base Bedrock")) }
                     }
                     if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall)
                 }

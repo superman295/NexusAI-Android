@@ -11,6 +11,10 @@ import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.UUID
 
+class ProjectAlreadyExistsException(val existing: ProjectRecord) : IllegalArgumentException(
+    "project directory is already imported as '${existing.name}' (id=${existing.id})",
+)
+
 /**
  * Persistent JSON-backed store for managed software projects, checkpoints, tasks, logs, and modification history.
  */
@@ -49,6 +53,12 @@ class ProjectWorkspaceStore(
         tmp.renameTo(storeFile)
     }
 
+    private fun directoryKey(file: File): String = runCatching {
+        file.canonicalFile.absolutePath
+    }.getOrElse {
+        file.absoluteFile.absolutePath
+    }.trimEnd(File.separatorChar)
+
     suspend fun createOrImport(
         name: String,
         localDir: String,
@@ -58,6 +68,10 @@ class ProjectWorkspaceStore(
     ): ProjectRecord = mutex.withLock {
         ensureLoadedLocked()
         val dirFile = File(localDir)
+        val dirKey = directoryKey(dirFile)
+        _projects.value.firstOrNull { directoryKey(File(it.localDir)) == dirKey }?.let { existing ->
+            throw ProjectAlreadyExistsException(existing)
+        }
         dirFile.mkdirs()
 
         val analysis = fileTools?.let { runCatching { it.analyzeProject(localDir) }.getOrNull() }
