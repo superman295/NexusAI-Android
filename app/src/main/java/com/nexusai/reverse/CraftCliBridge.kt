@@ -1,6 +1,7 @@
 package com.nexusai.reverse
 
 import com.nexusai.remote.RemoteServerStore
+import com.nexusai.termux.TermuxBinaryReadResult
 import com.nexusai.termux.TermuxCommandBridge
 import com.nexusai.termux.TermuxCommandRequest
 import com.nexusai.termux.TermuxCommandResult
@@ -10,6 +11,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
@@ -70,6 +72,48 @@ data class CraftCaseEvidence(
     val unknownCount: Int,
 )
 
+data class CraftArtifact(
+    val name: String,
+    val relativePath: String,
+    val path: String,
+    val kind: String,
+    val sizeBytes: Long,
+    val sha256: String,
+)
+
+data class CraftArtifactInventory(
+    val artifacts: List<CraftArtifact>,
+    val total: Int,
+    val skipped: Int,
+)
+
+data class CraftBackgroundJob(
+    val processId: String,
+    val pid: Int?,
+    val caseId: String,
+    val casePath: String,
+    val command: String,
+)
+
+data class CraftBackgroundJobSummary(
+    val processId: String,
+    val pid: Int?,
+    val caseId: String,
+    val running: Boolean,
+    val exitCode: Int?,
+    val startedAtMs: Long,
+)
+
+data class CraftBackgroundStatus(
+    val processId: String,
+    val caseId: String,
+    val running: Boolean,
+    val exitCode: Int?,
+    val result: CraftRunResult?,
+    val stdoutTail: String,
+    val stderrTail: String,
+)
+
 /** Builds the fixed shell commands used by the NEXUS→Craft bridge. Kept pure so quoting is unit-tested. */
 object CraftCliCommands {
     const val TERMUX_HOME = "/data/data/com.termux/files/home"
@@ -102,6 +146,66 @@ for project in "${'$'}root"/*/craft.cany; do
   printf '%s\n' "${'$'}case_id"
 done
 """.trimIndent()
+
+    fun listArtifactsCommand(caseId: String): String {
+        requireValidCaseId(caseId)
+        return """
+pybin=""
+if command -v python3 >/dev/null 2>&1; then
+  pybin="${'$'}(command -v python3)"
+elif [ -x /data/data/com.termux/files/usr/bin/python3 ]; then
+  pybin=/data/data/com.termux/files/usr/bin/python3
+fi
+if [ -z "${'$'}pybin" ]; then
+  echo "python3 is required in Termux to inventory controlled case artifacts." >&2
+  exit 2
+fi
+"${'$'}pybin" - ${q(casePath(caseId))} <<'PY'
+import hashlib
+import json
+import os
+import sys
+
+root = os.path.realpath(sys.argv[1])
+entries = []
+skipped = 0
+hash_limit = 64 * 1024 * 1024
+for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+    dirnames[:] = [d for d in dirnames if not os.path.islink(os.path.join(dirpath, d))]
+    for name in filenames:
+        path = os.path.join(dirpath, name)
+        if os.path.islink(path) or not os.path.isfile(path):
+            skipped += 1
+            continue
+        rel = os.path.relpath(path, root).replace(os.sep, "/")
+        size = os.path.getsize(path)
+        sha = ""
+        if size <= hash_limit:
+            h = hashlib.sha256()
+            with open(path, "rb") as src:
+                while True:
+                    chunk = src.read(256 * 1024)
+                    if not chunk:
+                        break
+                    h.update(chunk)
+            sha = h.hexdigest()
+        lower = rel.lower()
+        if lower.startswith("input/"):
+            kind = "input-copy"
+        elif lower.startswith("craft.cany/evidence/"):
+            kind = "evidence-record"
+        elif lower.startswith("craft.cany/annotations/"):
+            kind = "annotation"
+        elif any(part in lower for part in ("export", "output", "report", "generated", "artifact")):
+            kind = "produced-artifact"
+        else:
+            kind = "workspace-file"
+        entries.append({"name": name, "relative_path": rel, "path": os.path.realpath(path), "kind": kind, "size_bytes": size, "sha256": sha})
+entries.sort(key=lambda item: item["relative_path"])
+print(json.dumps({"artifacts": entries[:200], "total": len(entries), "skipped": skipped}, separators=(",", ":")))
+PY
+""".trimIndent()
+    }
 
     fun simpleCommand(binaryArgs: List<String>): String = detectPrefix() +
         "\nexec \"${'$'}craft\" " + binaryArgs.joinToString(" ") { q(it) }
@@ -222,6 +326,12 @@ exec "${'$'}craft" ${args.joinToString(" ") { q(it) }}
         require(CASE_ID.matches(caseId)) { "invalid reverse-engineering case id" }
     }
 
+    fun caseIdFromCommand(command: String): String? =
+        Regex("""nexus-re-cases/([a-z0-9][a-z0-9_.-]{0,80})/craft\.cany""")
+            .find(command)
+            ?.groupValues
+            ?.get(1)
+
     private fun detectPrefix(): String = """
 craft=""
 if [ -x ${q("$TERMUX_HOME/craft-anything-cli")} ]; then
@@ -285,6 +395,26 @@ object CraftJsonParser {
             records = records,
             total = result["total"]?.jsonPrimitive?.intOrNull ?: records.size,
             unknownCount = (result["unknowns"] as? kotlinx.serialization.json.JsonArray)?.size ?: 0,
+        )
+    }
+
+    fun artifactList(text: String): CraftArtifactInventory? {
+        val root = jsonObject(text) ?: return null
+        val artifacts = (root["artifacts"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { el ->
+            val item = el as? JsonObject ?: return@mapNotNull null
+            CraftArtifact(
+                name = item.str("name"),
+                relativePath = item.str("relative_path"),
+                path = item.str("path"),
+                kind = item.str("kind"),
+                sizeBytes = item["size_bytes"]?.jsonPrimitive?.longOrNull ?: 0L,
+                sha256 = item.str("sha256"),
+            ).takeIf { it.path.startsWith(CraftCliCommands.WORKSPACE_ROOT + "/") && it.relativePath.isNotBlank() }
+        }.orEmpty()
+        return CraftArtifactInventory(
+            artifacts = artifacts,
+            total = root["total"]?.jsonPrimitive?.intOrNull ?: artifacts.size,
+            skipped = root["skipped"]?.jsonPrimitive?.intOrNull ?: 0,
         )
     }
 
@@ -476,6 +606,92 @@ class CraftCliBridge(private val termux: TermuxCommandBridge) {
         return CraftRunResult(true, renderEvidence(ev, caseId), evidenceId = ev.id, caseId = caseId, casePath = CraftCliCommands.casePath(caseId))
     }
 
+    suspend fun startAnalysisBackground(caseId: String, targetPath: String, analysis: String, deep: Boolean, query: String, limit: Int): CraftBackgroundJob {
+        val argsForTarget: (String) -> List<String> = when (analysis) {
+            "triage" -> { dest -> listOf("core-target-triage", "--path", dest, "--json") }
+            "apk" -> { dest -> listOf("android-package-show", "--path", dest, "--json") }
+            "components" -> { dest -> listOf("android-components-list", "--path", dest, "--limit", limit.coerceIn(1, 500).toString(), "--json") }
+            "classes" -> { dest -> listOf("android-classes-find", "--path", dest, "--query", query, "--limit", limit.coerceIn(1, 500).toString(), "--json") }
+            "native_sections" -> { dest -> listOf("native-sections-list", dest, "--json") }
+            "native_functions" -> { dest -> listOf("native-functions-list", dest, "--limit", limit.coerceIn(1, 500).toString(), "--json") }
+            else -> throw IllegalArgumentException("Unknown analysis '$analysis'. Use triage, apk, components, classes, native_sections or native_functions.")
+        }
+        val stagedTarget = stageTargetIfNeeded(caseId, targetPath, CraftCliCommands.targetFileName(targetPath))
+        val cmd = CraftCliCommands.singleTargetCommand(caseId, stagedTarget, deep, argsForTarget)
+        return startBackgroundCommand(caseId, cmd)
+    }
+
+    suspend fun startCompareBackground(caseId: String, leftPath: String, rightPath: String, deep: Boolean, maxRows: Int): CraftBackgroundJob {
+        val stagedLeft = stageTargetIfNeeded(caseId, leftPath, "left-" + CraftCliCommands.targetFileName(leftPath))
+        val stagedRight = stageTargetIfNeeded(caseId, rightPath, "right-" + CraftCliCommands.targetFileName(rightPath))
+        return startBackgroundCommand(caseId, CraftCliCommands.compareCommand(caseId, stagedLeft, stagedRight, deep, maxRows))
+    }
+
+    suspend fun listBackgroundJobs(): List<CraftBackgroundJobSummary> =
+        termux.listProcesses().mapNotNull { process ->
+            val caseId = CraftCliCommands.caseIdFromCommand(process.command) ?: return@mapNotNull null
+            CraftBackgroundJobSummary(
+                processId = process.id,
+                pid = process.pid,
+                caseId = caseId,
+                running = process.running,
+                exitCode = process.exitCode,
+                startedAtMs = process.startedAtMs,
+            )
+        }
+
+    suspend fun backgroundStatus(processId: String): CraftBackgroundStatus {
+        val info = termux.listProcesses().firstOrNull { it.id == processId }
+        val log = termux.processLog(processId, 500)
+            ?: return CraftBackgroundStatus(processId, "", false, null, CraftRunResult(false, "Craft background process $processId is not known to the authenticated Termux bridge. If the bridge restarted, inspect the persisted case/evidence instead of assuming the process survived."), "", "")
+        val caseId = info?.command?.let(CraftCliCommands::caseIdFromCommand).orEmpty()
+        val result = if (log.running) {
+            null
+        } else if (log.exitCode == 0) {
+            val ev = CraftJsonParser.evidence(log.stdout)
+            if (ev != null && caseId.isNotBlank()) {
+                CraftRunResult(true, renderEvidence(ev, caseId), evidenceId = ev.id, caseId = caseId, casePath = CraftCliCommands.casePath(caseId))
+            } else {
+                CraftRunResult(false, "Craft background process exited 0 but did not return valid evidence JSON. Output tail: " + log.stdout.takeLast(800), caseId = caseId, casePath = if (caseId.isBlank()) "" else CraftCliCommands.casePath(caseId))
+            }
+        } else {
+            CraftRunResult(false, "Craft background process failed or was cancelled (exit ${log.exitCode}).\n" + (log.stderr.ifBlank { log.stdout }).takeLast(1600), caseId = caseId, casePath = if (caseId.isBlank()) "" else CraftCliCommands.casePath(caseId))
+        }
+        return CraftBackgroundStatus(
+            processId = processId,
+            caseId = caseId,
+            running = log.running,
+            exitCode = log.exitCode,
+            result = result,
+            stdoutTail = log.stdout.takeLast(1200),
+            stderrTail = log.stderr.takeLast(1200),
+        )
+    }
+
+    suspend fun cancelBackground(processId: String): String = termux.cancelProcess(processId)
+
+    private suspend fun startBackgroundCommand(caseId: String, command: String): CraftBackgroundJob {
+        CraftCliCommands.requireValidCaseId(caseId)
+        val existing = listBackgroundJobs().firstOrNull { it.caseId == caseId && it.running }
+        if (existing != null) {
+            throw IllegalStateException("A Craft background process is already running for case $caseId (process ${existing.processId}). Open or cancel it before starting another analysis in the same case.")
+        }
+        if (!termux.pingHttpBridge()) {
+            throw IllegalStateException("Background Craft execution requires the authenticated Termux HTTP bridge; the fallback RUN_COMMAND transport cannot expose a cancellable process id.")
+        }
+        val res = termux.execute(TermuxCommandRequest(command, timeoutMs = 15_000, background = true))
+        if (!res.isSuccess || res.transport != "http_bridge") {
+            throw IllegalStateException("Could not start Craft in the managed Termux background queue: " + renderFailure(res))
+        }
+        return CraftBackgroundJob(
+            processId = res.id,
+            pid = res.backgroundPid,
+            caseId = caseId,
+            casePath = CraftCliCommands.casePath(caseId),
+            command = command,
+        )
+    }
+
     suspend fun listCases(): List<String> {
         val res = termux.execute(TermuxCommandRequest(CraftCliCommands.listCasesCommand(), timeoutMs = 15_000))
         if (!res.isSuccess) throw IllegalStateException(renderFailure(res))
@@ -494,6 +710,22 @@ class CraftCliBridge(private val termux: TermuxCommandBridge) {
         if (!res.isSuccess) throw IllegalStateException(renderFailure(res))
         return CraftJsonParser.evidenceList(res.stdout, caseId)
             ?: throw IllegalStateException("Craft exited 0 but did not return valid evidence-list JSON. First output: " + res.stdout.take(800))
+    }
+
+    suspend fun artifacts(caseId: String): CraftArtifactInventory {
+        CraftCliCommands.requireValidCaseId(caseId)
+        val res = termux.execute(TermuxCommandRequest(CraftCliCommands.listArtifactsCommand(caseId), timeoutMs = 60_000))
+        if (!res.isSuccess) throw IllegalStateException(renderFailure(res))
+        return CraftJsonParser.artifactList(res.stdout)
+            ?: throw IllegalStateException("Artifact inventory exited 0 but did not return valid JSON. First output: " + res.stdout.take(800))
+    }
+
+    suspend fun exportArtifact(artifact: CraftArtifact, localFile: File): TermuxBinaryReadResult {
+        val expectedRoot = CraftCliCommands.WORKSPACE_ROOT + "/"
+        if (!artifact.path.startsWith(expectedRoot)) {
+            return TermuxBinaryReadResult(false, error = "Refused artifact outside controlled Craft workspace: ${artifact.path}")
+        }
+        return termux.readBinaryFile(artifact.path, localFile)
     }
 
     suspend fun evidence(caseId: String, evidenceId: String, detail: String): CraftRunResult {

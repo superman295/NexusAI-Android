@@ -127,6 +127,38 @@ class CraftCliBridgeTest {
     }
 
     @Test
+    fun backgroundProcessCaseIdIsRecoveredOnlyFromControlledProjectPath() {
+        val cmd = CraftCliCommands.projectCommand("apk-0123456789abcdef", deep = true, listOf("android-package-show", "--json"))
+        assertEquals("apk-0123456789abcdef", CraftCliCommands.caseIdFromCommand(cmd))
+        assertEquals(null, CraftCliCommands.caseIdFromCommand("craft --project /tmp/craft.cany android-package-show"))
+        assertEquals(null, CraftCliCommands.caseIdFromCommand("echo nexus-re-cases/../craft.cany"))
+    }
+
+    @Test
+    fun artifactInventoryCommandUsesControlledCaseAndSkipsSymlinks() {
+        val cmd = CraftCliCommands.listArtifactsCommand("apk-0123456789abcdef")
+        assertTrue(cmd.contains("nexus-re-cases/apk-0123456789abcdef"))
+        assertTrue(cmd.contains("os.path.islink"))
+        assertTrue(cmd.contains("followlinks=False"))
+        assertTrue(cmd.contains("hashlib.sha256"))
+        assertFalse(cmd.contains("shutil.copy"))
+    }
+
+    @Test
+    fun artifactListParserKeepsOnlyControlledWorkspaceFiles() {
+        val parsed = CraftJsonParser.artifactList(
+            """
+            {"artifacts":[{"name":"target.apk","relative_path":"input/target.apk","path":"/data/data/com.termux/files/home/nexus-re-cases/case/input/target.apk","kind":"input-copy","size_bytes":42,"sha256":"abc"},{"name":"escape","relative_path":"escape","path":"/tmp/escape","kind":"workspace-file","size_bytes":1,"sha256":"bad"}],"total":2,"skipped":1}
+            """.trimIndent(),
+        )!!
+        assertEquals(2, parsed.total)
+        assertEquals(1, parsed.skipped)
+        assertEquals(1, parsed.artifacts.size)
+        assertEquals("input/target.apk", parsed.artifacts.first().relativePath)
+        assertEquals(42L, parsed.artifacts.first().sizeBytes)
+    }
+
+    @Test
     fun evidenceListParserReadsPersistedSummaryRecords() {
         val parsed = CraftJsonParser.evidenceList(
             """

@@ -32,10 +32,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import android.content.Intent
 import com.nexusai.app.AppGraph
 import com.nexusai.chat.AttachmentKind
 import com.nexusai.files.AttachmentStore
 import com.nexusai.i18n.tr
+import com.nexusai.reverse.CraftArtifact
+import com.nexusai.reverse.CraftArtifactInventory
+import com.nexusai.reverse.CraftBackgroundJobSummary
+import com.nexusai.reverse.CraftBackgroundStatus
 import com.nexusai.reverse.CraftCliBridge
 import com.nexusai.reverse.CraftCliCommands
 import com.nexusai.reverse.CraftEvidenceListItem
@@ -45,6 +51,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.io.File
 
 private fun reTr(en: String, pt: String): String = tr(en, en, pt)
 
@@ -67,7 +74,10 @@ fun ReverseEngineeringStudioScreen() {
     var deep by remember { mutableStateOf(false) }
     var cases by remember { mutableStateOf<List<String>>(emptyList()) }
     var caseEvidence by remember { mutableStateOf<List<CraftEvidenceListItem>>(emptyList()) }
+    var artifactInventory by remember { mutableStateOf<CraftArtifactInventory?>(null) }
     var casesLoaded by remember { mutableStateOf(false) }
+    var backgroundJobs by remember { mutableStateOf<List<CraftBackgroundJobSummary>>(emptyList()) }
+    var jobsLoaded by remember { mutableStateOf(false) }
 
     fun run(label: String, block: suspend () -> CraftRunResult) {
         if (busy != null) return
@@ -111,9 +121,127 @@ fun ReverseEngineeringStudioScreen() {
             busy = reTr("Opening investigation", "Abrindo investigação")
             try {
                 val evidence = craft.evidenceItems(case)
+                val artifacts = runCatching { craft.artifacts(case) }.getOrNull()
                 caseId = case
                 caseEvidence = evidence.records
-                output = formatCaseEvidence(case, evidence.records, evidence.total, evidence.unknownCount)
+                artifactInventory = artifacts
+                output = formatCaseEvidence(case, evidence.records, evidence.total, evidence.unknownCount) +
+                    if (artifacts == null) "\n" + reTr("Artifact inventory unavailable; evidence remains open.", "Inventário de artefatos indisponível; as evidências continuam abertas.") else ""
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                output = "ERRO\n" + (e.message ?: e.toString())
+            } finally {
+                busy = null
+            }
+        }
+    }
+
+    fun refreshJobs(reportOutput: Boolean = false) {
+        if (busy != null) return
+        scope.launch {
+            busy = reTr("Checking background analyses", "Verificando análises em segundo plano")
+            try {
+                backgroundJobs = craft.listBackgroundJobs()
+                jobsLoaded = true
+                if (reportOutput) {
+                    output = reTr("Managed background analyses found: ${backgroundJobs.size}", "Análises gerenciadas em segundo plano encontradas: ${backgroundJobs.size}")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                output = "ERRO\n" + (e.message ?: e.toString())
+            } finally {
+                busy = null
+            }
+        }
+    }
+
+    fun startBackgroundAnalysis(analysis: String, label: String) {
+        if (busy != null || targetPath.isBlank()) return
+        scope.launch {
+            busy = label
+            try {
+                val case = stableCase(targetPath, analysis)
+                val job = craft.startAnalysisBackground(case, targetPath, analysis, deep, "", 100)
+                backgroundJobs = craft.listBackgroundJobs()
+                jobsLoaded = true
+                output = reTr(
+                    "Background analysis started.\nprocess: ${job.processId}\ncase: ${job.caseId}\nRefresh this section; no result is claimed until the process exits and valid evidence is parsed.",
+                    "Análise em segundo plano iniciada.\nprocesso: ${job.processId}\ncaso: ${job.caseId}\nAtualize esta seção; nenhum resultado é declarado antes de o processo terminar e a evidência válida ser interpretada.",
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                output = "ERRO\n" + (e.message ?: e.toString())
+            } finally {
+                busy = null
+            }
+        }
+    }
+
+    fun openJob(processId: String) {
+        if (busy != null) return
+        scope.launch {
+            busy = reTr("Reading background analysis", "Lendo análise em segundo plano")
+            try {
+                val status = craft.backgroundStatus(processId)
+                backgroundJobs = craft.listBackgroundJobs()
+                output = formatBackgroundStatus(status)
+                if (status.result?.caseId?.isNotBlank() == true) caseId = status.result.caseId
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                output = "ERRO\n" + (e.message ?: e.toString())
+            } finally {
+                busy = null
+            }
+        }
+    }
+
+    fun cancelJob(processId: String) {
+        if (busy != null) return
+        scope.launch {
+            busy = reTr("Cancelling background analysis", "Cancelando análise em segundo plano")
+            try {
+                val result = craft.cancelBackground(processId)
+                backgroundJobs = craft.listBackgroundJobs()
+                output = result + "\n" + reTr("Evidence already persisted remains available in the case browser.", "Evidências já persistidas continuam disponíveis no navegador de casos.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                output = "ERRO\n" + (e.message ?: e.toString())
+            } finally {
+                busy = null
+            }
+        }
+    }
+
+    fun exportArtifact(artifact: CraftArtifact) {
+        if (busy != null) return
+        scope.launch {
+            busy = reTr("Exporting artifact", "Exportando artefato")
+            try {
+                val safeName = artifact.relativePath.replace(Regex("[^A-Za-z0-9._-]"), "_").takeLast(96)
+                val exportDir = File(context.filesDir, "craft-exports/" + caseId.ifBlank { "case" })
+                val local = File(exportDir, safeName)
+                val result = craft.exportArtifact(artifact, local)
+                if (!result.success) {
+                    output = "ERRO\n" + result.error
+                    return@launch
+                }
+                val uri = FileProvider.getUriForFile(context, context.packageName + ".attachments", local)
+                val share = Intent(Intent.ACTION_SEND).apply {
+                    type = "application/octet-stream"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    putExtra(Intent.EXTRA_SUBJECT, artifact.name)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                runCatching { context.startActivity(Intent.createChooser(share, reTr("Share exported artifact", "Compartilhar artefato exportado"))) }
+                output = reTr(
+                    "Artifact exported and verified.\nlocal: ${result.localPath}\nbytes: ${result.bytes}\nsha256: ${result.sha256}",
+                    "Artefato exportado e verificado.\nlocal: ${result.localPath}\nbytes: ${result.bytes}\nsha256: ${result.sha256}",
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -156,6 +284,8 @@ fun ReverseEngineeringStudioScreen() {
             status = summarizeCraftStatus(craft.status(includeCapabilities = false))
             cases = craft.listCases()
             casesLoaded = true
+            backgroundJobs = craft.listBackgroundJobs()
+            jobsLoaded = true
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -259,6 +389,33 @@ fun ReverseEngineeringStudioScreen() {
                         }
                     }
                 }
+                artifactInventory?.let { inventory ->
+                    Text(reTr("Files in this investigation", "Arquivos desta investigação"), fontWeight = FontWeight.SemiBold)
+                    Text(
+                        reTr("controlled files: ${inventory.total} · unsafe/skipped: ${inventory.skipped}", "arquivos controlados: ${inventory.total} · inseguros/ignorados: ${inventory.skipped}"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    inventory.artifacts.take(if (advanced) 8 else 3).forEach { artifact ->
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(artifact.relativePath, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                                Text(
+                                    reTr(
+                                        "${artifact.kind} · ${artifact.sizeBytes} bytes · sha256 ${artifact.sha256.take(16).ifBlank { "not hashed" }}",
+                                        "${artifact.kind} · ${artifact.sizeBytes} bytes · sha256 ${artifact.sha256.take(16).ifBlank { "não calculado" }}",
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                OutlinedButton(onClick = { exportArtifact(artifact) }, enabled = busy == null) { Text(reTr("Export/share", "Exportar/compartilhar")) }
+                            }
+                        }
+                    }
+                    if (inventory.total > inventory.artifacts.size) {
+                        Text(reTr("Some files were omitted from the visual list; craft_artifacts can page them in chat.", "Alguns arquivos foram omitidos da lista visual; craft_artifacts pode paginar no chat."), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
             }
         }
 
@@ -321,6 +478,57 @@ fun ReverseEngineeringStudioScreen() {
                         }
                     }
                 }
+
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(reTr("Background analyses", "Análises em segundo plano"), fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    OutlinedButton(onClick = { refreshJobs(true) }, enabled = busy == null) { Text(reTr("Refresh", "Atualizar")) }
+                }
+                Text(
+                    reTr(
+                        "Start a managed Termux process when analysis may take longer. Results are claimed only after the process exits and valid evidence is parsed.",
+                        "Inicie um processo Termux gerenciado quando a análise puder demorar. O resultado só é declarado depois que o processo termina e uma evidência válida é interpretada.",
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AnalysisChip(reTr("APK in background", "APK em segundo plano"), busy != null || targetPath.isBlank()) {
+                        startBackgroundAnalysis("apk", reTr("Starting background APK analysis", "Iniciando análise APK em segundo plano"))
+                    }
+                    AnalysisChip(reTr("Triage in background", "Triagem em segundo plano"), busy != null || targetPath.isBlank()) {
+                        startBackgroundAnalysis("triage", reTr("Starting background triage", "Iniciando triagem em segundo plano"))
+                    }
+                    AnalysisChip(reTr("Native in background", "Nativo em segundo plano"), busy != null || targetPath.isBlank()) {
+                        startBackgroundAnalysis("native_sections", reTr("Starting background native analysis", "Iniciando análise nativa em segundo plano"))
+                    }
+                }
+                if (!jobsLoaded) {
+                    Text(reTr("Managed processes are checked when the studio opens.", "Os processos gerenciados são verificados ao abrir o estúdio."), style = MaterialTheme.typography.bodySmall)
+                } else if (backgroundJobs.isEmpty()) {
+                    Text(reTr("No managed Craft background process is currently known.", "Nenhum processo Craft gerenciado é conhecido no momento."), style = MaterialTheme.typography.bodySmall)
+                } else {
+                    backgroundJobs.take(if (advanced) 8 else 3).forEach { job ->
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(job.caseId, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                Text(
+                                    reTr(
+                                        "process ${job.processId} · ${if (job.running) "running" else "exited(${job.exitCode})"} · pid ${job.pid?.toString() ?: "unknown"}",
+                                        "processo ${job.processId} · ${if (job.running) "executando" else "finalizado(${job.exitCode})"} · pid ${job.pid?.toString() ?: "desconhecido"}",
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(onClick = { openJob(job.processId) }, enabled = busy == null) { Text(reTr("Open status", "Abrir estado")) }
+                                    if (job.running) {
+                                        OutlinedButton(onClick = { cancelJob(job.processId) }, enabled = busy == null) { Text(reTr("Cancel", "Cancelar")) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -374,6 +582,23 @@ fun ReverseEngineeringStudioScreen() {
 
 
 private fun displayValue(value: String): String = value.ifBlank { reTr("not reported", "não informado") }
+
+private fun formatBackgroundStatus(status: CraftBackgroundStatus): String = buildString {
+    append(reTr("Background process ", "Processo em segundo plano ")).append(status.processId).append('\n')
+    append(reTr("case", "caso")).append(": ").append(status.caseId.ifBlank { reTr("not identified", "não identificado") }).append('\n')
+    append(reTr("status", "estado")).append(": ").append(
+        if (status.running) reTr("running", "executando") else reTr("finished", "finalizado") + " (${status.exitCode})",
+    ).append('\n')
+    val result = status.result
+    if (result != null) {
+        append(if (result.success) reTr("completed result", "resultado concluído") else reTr("failed result", "resultado com falha")).append('\n')
+        append(result.output.take(4_000))
+    } else if (status.running) {
+        append(reTr("The process is still running; no final result is claimed.", "O processo ainda está executando; nenhum resultado final é declarado."))
+        if (status.stdoutTail.isNotBlank()) append("\nstdout:\n").append(status.stdoutTail.takeLast(800))
+        if (status.stderrTail.isNotBlank()) append("\nstderr:\n").append(status.stderrTail.takeLast(800))
+    }
+}.trimEnd()
 
 private fun formatCaseEvidence(case: String, records: List<CraftEvidenceListItem>, total: Int, unknownCount: Int): String = buildString {
     append(reTr("Persisted evidence for case ", "Evidências persistidas do caso ")).append(case).append('\n')

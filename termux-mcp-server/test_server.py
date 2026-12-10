@@ -126,6 +126,34 @@ class TermuxMcpServerTest(unittest.TestCase):
         self.assertEqual(raised.exception.code, 400)
         self.assertFalse((Path(self.tmp.name).parent / "outside.bin").exists())
 
+    def test_binary_file_read_is_streamed_hashed_and_workspace_confined(self) -> None:
+        payload = b"\x00artifact-binary" * 8192
+        target = Path(self.tmp.name) / "nexus-re-cases" / "case-a" / "exports" / "report.bin"
+        target.parent.mkdir(parents=True)
+        target.write_bytes(payload)
+        quoted = urllib.parse.quote(str(target), safe="")
+        req = urllib.request.Request(
+            f"{self.base}/files/read-binary?path={quoted}",
+            headers={"Authorization": f"Bearer {self.token}"},
+            method="GET",
+        )
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            body = resp.read()
+            self.assertEqual(resp.status, 200)
+            self.assertEqual(body, payload)
+            self.assertEqual(resp.headers.get("X-SHA256"), hashlib.sha256(payload).hexdigest())
+            self.assertEqual(resp.headers.get("X-Workspace-Path"), str(target.resolve()))
+
+        escaped = urllib.parse.quote("../outside.bin", safe="")
+        req = urllib.request.Request(
+            f"{self.base}/files/read-binary?path={escaped}",
+            headers={"Authorization": f"Bearer {self.token}"},
+            method="GET",
+        )
+        with self.assertRaises(urllib.error.HTTPError) as raised:
+            urllib.request.urlopen(req, timeout=10)
+        self.assertEqual(raised.exception.code, 400)
+
     def test_craft_mcp_proxy_dispatches_jsonrpc_and_notifications(self) -> None:
         fake = Path(self.tmp.name) / "fake-craft-mcp.py"
         fake.write_text(

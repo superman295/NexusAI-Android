@@ -1,5 +1,17 @@
 # Changelog — NEXUS AI
 
+## [6.0.0-alpha28] - 2026-12-10
+
+### Added
+- Execução Craft em segundo plano por processos reais do bridge Termux autenticado, com identificador cancelável, status/logs e bloqueio de análise duplicada no mesmo caso.
+- Inventário controlado de artefatos por caso com caminho relativo, tipo, tamanho, SHA-256 e recusa de links/arquivos fora do workspace.
+- Exportação/compartilhamento controlado de artefatos pela interface, com download streaming de volta ao app e verificação de integridade SHA-256.
+- Servidor Termux 1.2.0 com leitura binária confinada ao workspace `nexus-re-cases` e hash de verificação.
+
+### Validation
+- 1.658 testes unitários por flavor sem falhas; validação live final e limitações registradas em `docs/VALIDATION_NEXUS_6_0_ALPHA28.md`.
+- Continua sendo prerelease: recuperação de processos após morte do bridge/servidor ainda é explicitamente limitada; não é a versão final completa.
+
 ## [6.0.0-alpha27] - 2026-12-10
 
 ### Added

@@ -1,3 +1,13 @@
+## 2026-12-10 — NEXUS 6.0.0-alpha28 validation candidate
+
+- Implementada execução Craft em segundo plano usando processos reais do bridge HTTP autenticado do Termux: `craft_bg_analyze`, `craft_bg_compare`, `craft_bg_status` e `craft_bg_cancel` expõem identificadores canceláveis, logs finais e evidência somente depois de saída bem-sucedida verificada.
+- Interface ganhou início/acompanhamento/cancelamento de análises em segundo plano e recusa de nova análise concorrente no mesmo caso, evitando escritas simultâneas no projeto `.cany`.
+- Implementado inventário controlado de artefatos do caso, sem seguir symlinks, com tipo/tamanho/hash e proteção contra caminhos fora de `nexus-re-cases`.
+- Implementada exportação/compartilhamento controlado: servidor Termux 1.2.0 lê binários apenas dentro do workspace controlado, o app baixa para armazenamento privado, verifica SHA-256 e compartilha por FileProvider.
+- Limitação honesta preservada: o registro de processos do servidor Termux é em memória; se o servidor/Android matar o bridge, a continuidade do processo não é inventada, embora evidências `.cany` persistam.
+- Validação unitária antes do build final: 1.658 testes/flavor, 0 falhas/erros, 1 skipped; validação live final registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA28.md`.
+- Estado: alpha28 validada localmente neste ambiente; não é a versão final completa da plataforma 6.0 nem a plataforma completa de engenharia reversa.
+
 ## 2026-12-10 — NEXUS 6.0.0-alpha27 validation candidate
 
 - Implementado navegador persistente de investigações Craft no Reverse Engineering Studio: casos `.cany` existentes são listados automaticamente, podem ser reabertos sem repetir análise e exibem evidências resumidas navegáveis.

@@ -34,7 +34,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 PROTOCOL_VERSION = "2025-06-18"
-SERVER_VERSION = "1.1.0"
+SERVER_VERSION = "1.2.0"
 MAX_BODY_BYTES = 4 * 1024 * 1024
 MAX_BINARY_BYTES = 1024 * 1024 * 1024
 MAX_OUTPUT_CHARS = 256_000
@@ -749,6 +749,16 @@ def create_server(host: str, port: int, token: str, workspace_root: str) -> Thre
             if parsed.path == "/processes":
                 self._send_json(HTTPStatus.OK, {"processes": pm.list_processes()})
                 return
+            if parsed.path == "/files/read-binary":
+                try:
+                    self._stream_binary_file(parsed)
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                except FileNotFoundError:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "file not found inside controlled workspace"})
+                except Exception as exc:
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
+                return
             m = re.match(r"^/processes/([^/]+)/logs$", parsed.path)
             if m:
                 qs = parse_qs(parsed.query)
@@ -867,6 +877,38 @@ def create_server(host: str, port: int, token: str, workspace_root: str) -> Thre
                 return
 
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+
+        def _stream_binary_file(self, parsed: Any) -> None:
+            qs = parse_qs(parsed.query)
+            raw_path = (qs.get("path") or [""])[0]
+            target = resolve_workspace_path(workspace_root, raw_path)
+            transfer_root = (Path(workspace_root).resolve() / "nexus-re-cases").resolve()
+            if target != transfer_root and transfer_root not in target.parents:
+                raise ValueError("binary reads must stay inside nexus-re-cases controlled workspaces")
+            if not target.is_file():
+                raise FileNotFoundError(str(target))
+            size = target.stat().st_size
+            if size < 0 or size > MAX_BINARY_BYTES:
+                raise ValueError(f"binary file size must be 0..{MAX_BINARY_BYTES} bytes")
+            digest = hashlib.sha256()
+            with target.open("rb") as src:
+                while True:
+                    chunk = src.read(256 * 1024)
+                    if not chunk:
+                        break
+                    digest.update(chunk)
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Length", str(size))
+            self.send_header("X-SHA256", digest.hexdigest())
+            self.send_header("X-Workspace-Path", str(target))
+            self.end_headers()
+            with target.open("rb") as src:
+                while True:
+                    chunk = src.read(256 * 1024)
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
 
         def _write_binary_file(self, parsed: Any) -> dict[str, Any]:
             qs = parse_qs(parsed.query)

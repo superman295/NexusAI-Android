@@ -91,6 +91,16 @@ data class TermuxBinaryWriteResult(
 )
 
 @Serializable
+data class TermuxBinaryReadResult(
+    val success: Boolean,
+    val path: String = "",
+    val localPath: String = "",
+    val bytes: Long = 0L,
+    val sha256: String = "",
+    val error: String = "",
+)
+
+@Serializable
 data class TermuxProcessInfo(
     val id: String,
     val command: String,
@@ -99,6 +109,15 @@ data class TermuxProcessInfo(
     val running: Boolean,
     val startedAtMs: Long,
     val exitCode: Int? = null,
+)
+
+@Serializable
+data class TermuxProcessLog(
+    val id: String,
+    val running: Boolean,
+    val exitCode: Int?,
+    val stdout: String,
+    val stderr: String,
 )
 
 @Serializable

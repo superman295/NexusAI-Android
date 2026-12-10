@@ -186,6 +186,74 @@ class TermuxCommandBridge(
         }
     }
 
+    /** Streams a controlled workspace binary back into app-private storage and verifies the server-provided SHA-256. */
+    suspend fun readBinaryFile(remotePath: String, localFile: File, timeoutMs: Long = TermuxCommandRequest.MAX_TIMEOUT_MS): TermuxBinaryReadResult = withContext(Dispatchers.IO) {
+        val cfg = configProvider()
+        if (!cfg.enabled) return@withContext TermuxBinaryReadResult(false, error = "Termux integration is disabled in settings.")
+        if (remotePath.isBlank()) return@withContext TermuxBinaryReadResult(false, error = "remotePath is required")
+        if (!isLoopbackUrl(cfg.bridgeUrl)) {
+            return@withContext TermuxBinaryReadResult(false, error = "Refused non-loopback Termux bridge URL (${cfg.bridgeUrl}).")
+        }
+        val encodedPath = URLEncoder.encode(remotePath, StandardCharsets.UTF_8.name())
+        val req = buildAuthedRequest(cfg.bridgeUrl.trimEnd('/') + "/files/read-binary?path=" + encodedPath).get().build()
+        val timeout = timeoutMs.coerceIn(10_000L, TermuxCommandRequest.MAX_TIMEOUT_MS + 120_000L)
+        val client = http.newBuilder()
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(timeout, TimeUnit.MILLISECONDS)
+            .callTimeout(timeout + 15_000L, TimeUnit.MILLISECONDS)
+            .build()
+        try {
+            client.callCancellable(req) { response, active ->
+                if (!response.isSuccessful) {
+                    return@callCancellable TermuxBinaryReadResult(false, error = "Termux binary read failed (HTTP ${response.code}): " + response.readCapped(64L * 1024))
+                }
+                val expectedSha = response.header("X-SHA256").orEmpty()
+                val workspacePath = response.header("X-Workspace-Path").orEmpty()
+                if (expectedSha.isBlank() || workspacePath.isBlank()) {
+                    return@callCancellable TermuxBinaryReadResult(false, error = "Termux binary read did not provide integrity metadata; refusing file.")
+                }
+                localFile.parentFile?.mkdirs()
+                val tmp = File(localFile.parentFile, localFile.name + ".download")
+                val digest = MessageDigest.getInstance("SHA-256")
+                var total = 0L
+                try {
+                    val input = response.body?.byteStream()
+                        ?: return@callCancellable TermuxBinaryReadResult(false, error = "Termux binary read returned no body.")
+                    input.buffered(256 * 1024).use { source ->
+                        tmp.outputStream().buffered(256 * 1024).use { out ->
+                            val buf = ByteArray(256 * 1024)
+                            while (active()) {
+                                val n = source.read(buf)
+                                if (n < 0) break
+                                out.write(buf, 0, n)
+                                digest.update(buf, 0, n)
+                                total += n
+                            }
+                        }
+                    }
+                    if (!active()) throw IOException("download cancelled")
+                    val actualSha = digest.digest().joinToString("") { "%02x".format(it) }
+                    if (!actualSha.equals(expectedSha, ignoreCase = true)) {
+                        return@callCancellable TermuxBinaryReadResult(false, error = "Termux binary read hash mismatch; refusing downloaded file.")
+                    }
+                    if (localFile.exists() && !localFile.delete()) {
+                        return@callCancellable TermuxBinaryReadResult(false, error = "Could not replace existing local export file.")
+                    }
+                    if (!tmp.renameTo(localFile)) {
+                        return@callCancellable TermuxBinaryReadResult(false, error = "Could not finalize downloaded artifact file.")
+                    }
+                    TermuxBinaryReadResult(true, path = workspacePath, localPath = localFile.absolutePath, bytes = total, sha256 = actualSha)
+                } finally {
+                    tmp.delete()
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            TermuxBinaryReadResult(false, error = "Failed to download artifact through Termux bridge: ${e.message}")
+        }
+    }
+
     /** Cancellable foreground command. RUN_COMMAND does not expose a process handle for cancellation. */
     internal suspend fun executeTracked(request: TermuxCommandRequest): TermuxCommandResult = withContext(Dispatchers.IO) {
         val cfg = configProvider()
@@ -242,33 +310,36 @@ class TermuxCommandBridge(
         }
     }
 
-    suspend fun getProcessLogs(processId: String, tailLines: Int = 200): String = withContext(Dispatchers.IO) {
+    suspend fun processLog(processId: String, tailLines: Int = 200): TermuxProcessLog? = withContext(Dispatchers.IO) {
         val cfg = configProvider()
         val url = "${cfg.bridgeUrl.trimEnd('/')}/processes/$processId/logs?tail=${tailLines.coerceIn(1, 2000)}"
         val req = buildAuthedRequest(url).get().build()
         try {
             val client = http.newBuilder().callTimeout(10, TimeUnit.SECONDS).build()
             client.newCall(req).execute().use { resp ->
-                val body = resp.body.string()
-                if (!resp.isSuccessful) return@withContext "ERROR (HTTP ${resp.code}): $body"
-                val obj = runCatching { json.parseToJsonElement(body) as? JsonObject }.getOrNull()
-                if (obj != null) {
-                    val running = (obj["running"] as? JsonPrimitive)?.booleanOrNull == true
-                    val exitCode = (obj["exit_code"] as? JsonPrimitive)?.intOrNull
-                    val stdout = obj.str("stdout").orEmpty()
-                    val stderr = obj.str("stderr").orEmpty()
-                    buildString {
-                        append("process: ").append(processId)
-                        append(" | status: ").append(if (running) "running" else "exited ($exitCode)")
-                        if (stdout.isNotBlank()) append("\n--- stdout ---\n").append(stdout)
-                        if (stderr.isNotBlank()) append("\n--- stderr ---\n").append(stderr)
-                    }
-                } else {
-                    body
-                }
+                if (!resp.isSuccessful) return@withContext null
+                val obj = runCatching { json.parseToJsonElement(resp.body.string()) as? JsonObject }.getOrNull()
+                    ?: return@withContext null
+                TermuxProcessLog(
+                    id = obj.str("id") ?: processId,
+                    running = (obj["running"] as? JsonPrimitive)?.booleanOrNull == true,
+                    exitCode = (obj["exit_code"] as? JsonPrimitive)?.intOrNull,
+                    stdout = obj.str("stdout").orEmpty(),
+                    stderr = obj.str("stderr").orEmpty(),
+                )
             }
-        } catch (e: Exception) {
-            "ERROR: ${e.message}"
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    suspend fun getProcessLogs(processId: String, tailLines: Int = 200): String {
+        val log = processLog(processId, tailLines) ?: return "ERROR: process log unavailable"
+        return buildString {
+            append("process: ").append(log.id)
+            append(" | status: ").append(if (log.running) "running" else "exited (${log.exitCode})")
+            if (log.stdout.isNotBlank()) append("\n--- stdout ---\n").append(log.stdout)
+            if (log.stderr.isNotBlank()) append("\n--- stderr ---\n").append(log.stderr)
         }
     }
 

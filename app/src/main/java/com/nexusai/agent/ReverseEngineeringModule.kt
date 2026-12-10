@@ -66,6 +66,43 @@ internal class ReverseEngineeringModule(
             )),
         ),
         ToolSpec(
+            "craft_bg_analyze",
+            "Start a real Craft Anything analysis as a managed Termux background process instead of blocking the agent. Returns a process id for craft_bg_status/craft_bg_cancel; evidence is still persisted in the .cany case. Requires the authenticated HTTP bridge because the RUN_COMMAND fallback cannot expose a cancellable process id. Deep mode requires explicit approval.",
+            schema(required = listOf("target_path", "analysis"), props = mapOf(
+                "target_path" to prop("string", "Absolute path of the target file visible to Termux."),
+                "analysis" to prop("string", "triage, apk, components, classes, native_sections or native_functions."),
+                "deep" to prop("boolean", "true allows internal target bytes/code/resources to be read; false requests Clean room."),
+                "query" to prop("string", "Optional class-name query for classes analysis."),
+                "limit" to prop("integer", "Maximum rows for paged tools, default 50."),
+                "case_id" to prop("string", "Optional existing case id to continue; otherwise deterministic from analysis/path."),
+            )),
+        ),
+        ToolSpec(
+            "craft_bg_compare",
+            "Start a real Craft Anything artifact comparison as a managed Termux background process. Returns a process id for craft_bg_status/craft_bg_cancel; evidence is persisted in the .cany case. Deep mode requires explicit approval.",
+            schema(required = listOf("left_path", "right_path"), props = mapOf(
+                "left_path" to prop("string", "Absolute path of the older/reference artifact visible to Termux."),
+                "right_path" to prop("string", "Absolute path of the newer/candidate artifact visible to Termux."),
+                "deep" to prop("boolean", "true allows internal artifact content comparison; false requests Clean room."),
+                "max_rows" to prop("integer", "Maximum rows per comparison list, default 100."),
+                "case_id" to prop("string", "Optional existing case id to continue."),
+            )),
+        ),
+        ToolSpec(
+            "craft_bg_status",
+            "List managed Craft background processes or inspect one process id. When a process has finished, parses the final evidence JSON instead of inventing status; if the bridge restarted, reports uncertainty honestly and points to persisted case evidence.",
+            schema(props = mapOf(
+                "process_id" to prop("string", "Optional process id returned by craft_bg_analyze/craft_bg_compare."),
+            )),
+        ),
+        ToolSpec(
+            "craft_bg_cancel",
+            "Cancel a managed Craft background Termux process by exact process id. This terminates the analysis process; persisted evidence already written in the .cany case remains available.",
+            schema(required = listOf("process_id"), props = mapOf(
+                "process_id" to prop("string", "Exact process id returned by craft_bg_analyze/craft_bg_compare."),
+            )),
+        ),
+        ToolSpec(
             "craft_mcp_discover",
             "Use Craft Anything's real progressive MCP protocol through the authenticated Termux stdio proxy: initialize a case, list toolsets, optionally enable a safe analysis toolset (android, native, formats, java, managed, database), and report the currently visible tools compactly without loading hundreds of schemas into model context.",
             schema(required = listOf("case_id"), props = mapOf(
@@ -91,6 +128,13 @@ internal class ReverseEngineeringModule(
             schema(),
         ),
         ToolSpec(
+            "craft_artifacts",
+            "Inventory files inside a controlled Craft reverse-engineering case without reading or claiming their contents. Reports relative path, kind, size and SHA-256 when hashed; symlinks and files outside the controlled workspace are not followed. Use this before downloading/exporting artifacts in the Reverse Engineering Studio.",
+            schema(required = listOf("case_id"), props = mapOf(
+                "case_id" to prop("string", "Controlled case id returned by craft_cases or an analysis."),
+            )),
+        ),
+        ToolSpec(
             "craft_evidence",
             "Read persisted Craft Anything evidence from an existing reverse-engineering case. Default detail is summary; full detail can expose internal target content and requires explicit approval.",
             schema(required = listOf("case_id"), props = mapOf(
@@ -108,9 +152,14 @@ internal class ReverseEngineeringModule(
             "craft_capabilities" -> result(craft.status(includeCapabilities = true))
             "craft_analyze" -> analyze(args)
             "craft_compare" -> compare(args)
+            "craft_bg_analyze" -> bgAnalyze(args)
+            "craft_bg_compare" -> bgCompare(args)
+            "craft_bg_status" -> bgStatus(args)
+            "craft_bg_cancel" -> bgCancel(args)
             "craft_mcp_discover" -> mcpDiscover(args)
             "craft_mcp_call" -> mcpCall(args)
             "craft_cases" -> cases()
+            "craft_artifacts" -> artifacts(args)
             "craft_evidence" -> evidence(args)
             else -> fail("unknown tool $name")
         }
@@ -194,6 +243,110 @@ internal class ReverseEngineeringModule(
         return result(out)
     }
 
+    private suspend fun bgAnalyze(args: JsonObject): ToolResult {
+        val target = args.requireStr("target_path")
+        val analysis = args.requireStr("analysis").trim().lowercase()
+        val deep = args.bool("deep") == true
+        val caseId = args.str("case_id")?.takeIf { it.isNotBlank() }
+            ?: CraftCliCommands.stableCaseId(analysis, target)
+        CraftCliCommands.requireValidCaseId(caseId)
+        CraftCliCommands.requireValidAbsolutePath(target, "target")
+        if (deep && !gate.confirm(
+                RiskCategory.SECURITY,
+                "Allow Craft Anything Deep mode to read inside this target in a managed background analysis?\n$target\nThe file is copied into a controlled Termux case workspace first.",
+            )
+        ) return declined()
+        val job = craft.startAnalysisBackground(
+            caseId = caseId,
+            targetPath = target,
+            analysis = analysis,
+            deep = deep,
+            query = args.str("query").orEmpty(),
+            limit = args.int("limit") ?: 50,
+        )
+        audit?.record("REVERSE_ENGINEERING", "craft_bg_analyze", "$analysis case=$caseId process=${job.processId}", true)
+        return ok(renderJob(job))
+    }
+
+    private suspend fun bgCompare(args: JsonObject): ToolResult {
+        val left = args.requireStr("left_path")
+        val right = args.requireStr("right_path")
+        val deep = args.bool("deep") == true
+        val caseId = args.str("case_id")?.takeIf { it.isNotBlank() }
+            ?: CraftCliCommands.stableCaseId("compare", left, right)
+        CraftCliCommands.requireValidCaseId(caseId)
+        CraftCliCommands.requireValidAbsolutePath(left, "left target")
+        CraftCliCommands.requireValidAbsolutePath(right, "right target")
+        if (deep && !gate.confirm(
+                RiskCategory.SECURITY,
+                "Allow Craft Anything Deep mode to read inside both artifacts in a managed background comparison?\nleft: $left\nright: $right\nBoth are copied into a controlled Termux case workspace first.",
+            )
+        ) return declined()
+        val job = craft.startCompareBackground(caseId, left, right, deep, args.int("max_rows") ?: 100)
+        audit?.record("REVERSE_ENGINEERING", "craft_bg_compare", "case=$caseId process=${job.processId}", true)
+        return ok(renderJob(job))
+    }
+
+    private suspend fun bgStatus(args: JsonObject): ToolResult {
+        val processId = args.str("process_id")?.trim().orEmpty()
+        if (processId.isBlank()) {
+            val jobs = craft.listBackgroundJobs()
+            val out = buildString {
+                append("Managed Craft background processes: ").append(jobs.size).append('\n')
+                if (jobs.isEmpty()) {
+                    append("No Craft process is currently known to the authenticated Termux bridge. Persisted cases remain available through craft_cases.\n")
+                } else {
+                    jobs.take(30).forEach { job ->
+                        append("- ").append(job.processId)
+                            .append(" case=").append(job.caseId)
+                            .append(" pid=").append(job.pid?.toString() ?: "unknown")
+                            .append(" status=").append(if (job.running) "running" else "exited(${job.exitCode})")
+                            .append('\n')
+                    }
+                    append("Use craft_bg_status with one process id for final evidence or logs.\n")
+                }
+            }.trimEnd()
+            audit?.record("REVERSE_ENGINEERING", "craft_bg_status", "jobs=${jobs.size}", true)
+            return ok(out)
+        }
+        val status = craft.backgroundStatus(processId)
+        var completedEvidence: com.nexusai.reverse.CraftRunResult? = null
+        val out = buildString {
+            append("Craft background process ").append(status.processId).append('\n')
+            append("case: ").append(status.caseId.ifBlank { "not identified" }).append('\n')
+            append("status: ").append(if (status.running) "running" else "exited(${status.exitCode})").append('\n')
+            val result = status.result
+            if (result != null) {
+                append(if (result.success) "result: completed\n" else "result: failed\n")
+                append(result.output.take(3_500)).append('\n')
+                if (result.success) completedEvidence = result
+            } else if (status.running) {
+                append("The process is still running; no final result is claimed.\n")
+                if (status.stdoutTail.isNotBlank()) append("stdout tail:\n").append(status.stdoutTail.takeLast(800)).append('\n')
+                if (status.stderrTail.isNotBlank()) append("stderr tail:\n").append(status.stderrTail.takeLast(800)).append('\n')
+            }
+        }.trimEnd()
+        completedEvidence?.let { rememberEvidence("Craft background result", it.output, it.caseId) }
+        audit?.record("REVERSE_ENGINEERING", "craft_bg_status", "process=$processId running=${status.running}", true)
+        return ok(out)
+    }
+
+    private suspend fun bgCancel(args: JsonObject): ToolResult {
+        val processId = args.requireStr("process_id")
+        val out = craft.cancelBackground(processId)
+        audit?.record("REVERSE_ENGINEERING", "craft_bg_cancel", "process=$processId", !out.startsWith("ERROR"))
+        return if (out.startsWith("ERROR")) fail(out) else ok(out + "\nPersisted case evidence already written remains available through craft_cases/craft_evidence.")
+    }
+
+    private fun renderJob(job: com.nexusai.reverse.CraftBackgroundJob): String = buildString {
+        append("Craft background process started.\n")
+        append("process_id: ").append(job.processId).append('\n')
+        append("pid: ").append(job.pid?.toString() ?: "unknown").append('\n')
+        append("case: ").append(job.caseId).append('\n')
+        append("project: ").append(job.casePath).append('\n')
+        append("Use craft_bg_status with this process id. The result is not claimed until the process exits and valid Craft evidence is parsed; if interrupted, inspect the persisted case instead of assuming success.")
+    }
+
     private suspend fun mcpDiscover(args: JsonObject): ToolResult {
         val caseId = args.requireStr("case_id")
         CraftCliCommands.requireValidCaseId(caseId)
@@ -261,6 +414,31 @@ internal class ReverseEngineeringModule(
             }
         }.trimEnd()
         audit?.record("REVERSE_ENGINEERING", "craft_cases", "cases=${cases.size}", true)
+        return ok(out)
+    }
+
+    private suspend fun artifacts(args: JsonObject): ToolResult {
+        val caseId = args.requireStr("case_id")
+        CraftCliCommands.requireValidCaseId(caseId)
+        val inventory = craft.artifacts(caseId)
+        val out = buildString {
+            append("Craft case artifacts for ").append(caseId).append('\n')
+            append("files: ").append(inventory.total).append(" | skipped unsafe/symlink entries: ").append(inventory.skipped).append('\n')
+            if (inventory.artifacts.isEmpty()) {
+                append("No controlled files were found in this case yet.\n")
+            } else {
+                inventory.artifacts.take(60).forEach { artifact ->
+                    append("- ").append(artifact.relativePath)
+                        .append(" [").append(artifact.kind).append("] ")
+                        .append(artifact.sizeBytes).append(" bytes")
+                    if (artifact.sha256.isNotBlank()) append(" sha256=").append(artifact.sha256.take(16)).append('…') else append(" sha256=not hashed")
+                    append('\n')
+                }
+                if (inventory.total > inventory.artifacts.size) append("… additional files omitted to protect context\n")
+                append("Binary contents are not printed here. Use Reverse Engineering Studio export/share for controlled recovery.\n")
+            }
+        }.trimEnd()
+        audit?.record("REVERSE_ENGINEERING", "craft_artifacts", "case=$caseId files=${inventory.total}", true)
         return ok(out)
     }
 
