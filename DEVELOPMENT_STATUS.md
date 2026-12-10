@@ -1,3 +1,11 @@
+## 2026-12-10 — NEXUS 6.0.0-alpha19 validation candidate
+
+- Implementado console manual de runtimes universais na aba Terminal, com seleção automática ou ids explícitos `ssh:<server-id>`/`docker:<server-id>` e aviso de execução imediata sob responsabilidade do usuário.
+- Corrigida recuperação de exit code no Termux `RUN_COMMAND`: stdout é capturado em arquivo privado antes do marcador; se o callback omitir `exitCode`, um segundo comando mínimo lê/remove o arquivo `nexus-rc-*` em vez de reportar `-1` incorretamente.
+- Validação live real no emulador: Termux exit 0; SSH real OpenSSH/Termux → servidor autorizado da VM exit 0; Docker `status` exit 0; container controlado `run alpine:3.20 -- echo docker-runtime-ok` exit 0 com stdout esperado.
+- Validação final completa registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA19.md`: 1.617 testes/flavor, 0 falhas/erros, lint/build/assinatura/zipalign aprovados e atualização alpha18→alpha19 preservada no emulador.
+- Estado: alpha19 validada localmente neste ambiente; não é a versão final completa da plataforma 6.0.
+
 ## 2026-12-09 — NEXUS 6.0.0-alpha18 validation candidate
 
 - Completada tradução portuguesa explícita dos textos dinâmicos simples detectados em chamadas legadas `tr(en, ko)`, preservando placeholders e mantendo campos técnicos/provedores sem tradução forçada.

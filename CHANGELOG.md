@@ -1,5 +1,12 @@
 # Changelog — NEXUS AI
 
+## [6.0.0-alpha19] - 2026-12-10
+
+### Universal Agent Platform alpha 19
+- Nova execução manual de runtimes universais na aba Terminal: o usuário pode escolher `ssh:<servidor>`, `docker:<servidor>` ou deixar vazio para seleção automática, com aviso claro de que a operação executa imediatamente.
+- Corrigida a perda de códigos de saída no transporte oficial `RUN_COMMAND` do Termux quando o callback omite `exitCode`: stdout é capturado antes do marcador e um arquivo temporário privado do Termux permite recuperar o código real com um probe mínimo.
+- Validação live real no emulador: Termux local retornou exit 0; SSH real via OpenSSH/Termux para servidor autorizado da VM retornou exit 0; Docker controlado sobre esse SSH retornou `status` exit 0 e executou `run alpine:3.20 -- echo docker-runtime-ok` com exit 0.
+
 ## [6.0.0-alpha18] - 2026-12-09
 
 ### Universal Agent Platform alpha 18
