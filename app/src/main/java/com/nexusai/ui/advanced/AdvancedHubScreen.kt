@@ -76,6 +76,8 @@ import com.nexusai.service.NexusAIAccessibilityService
 import com.nexusai.remote.RemoteServerProfile
 import com.nexusai.remote.RemoteServerStore
 import com.nexusai.remote.RemoteSshSupport
+import com.nexusai.runtime.RuntimeExecutionRequest
+import com.nexusai.security.SecretRedactor
 import com.nexusai.termux.TermuxCommandRequest
 import com.nexusai.termux.TermuxStatus
 import com.nexusai.ui.settings.PermissionKey
@@ -1039,7 +1041,11 @@ private fun TermuxTab() {
     var command by remember { mutableStateOf("uname -a && python3 --version") }
     var output by remember { mutableStateOf("") }
     var runtimeReport by remember { mutableStateOf("") }
+    var runtimeId by remember { mutableStateOf("") }
+    var runtimeCommand by remember { mutableStateOf("echo runtime_ok && hostname && whoami") }
+    var runtimeOutput by remember { mutableStateOf("") }
     var running by remember { mutableStateOf(false) }
+    var runtimeRunning by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         status = AppGraph.termuxBridge.status()
@@ -1092,6 +1098,60 @@ private fun TermuxTab() {
                     }
                     Text(hubTr("The agent chooses between these real environments for shell, builds, controlled Docker containers and file transfer. Android itself is not treated as a fake shell.", "O agente escolhe entre estes ambientes reais para shell, builds, containers Docker controlados e transferência de arquivos. O Android não é tratado como um shell fictício."), style = MaterialTheme.typography.bodySmall)
                     if (runtimeReport.isNotBlank()) Text(runtimeReport, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(hubTr("Manual runtime runner", "Execução manual de runtime"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(hubTr("Run one command through a real registered runtime. Leave the id blank for automatic selection; use ssh:<server-id> for SSH or docker:<server-id> only for controlled Docker operations such as status, run, start, logs, stop or remove. The command executes immediately under your responsibility.", "Execute um comando em um runtime real registrado. Deixe o id vazio para seleção automática; use ssh:<server-id> para SSH ou docker:<server-id> somente para operações Docker controladas como status, run, start, logs, stop ou remove. O comando executa imediatamente sob sua responsabilidade."), style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(
+                        value = runtimeId,
+                        onValueChange = { runtimeId = it },
+                        label = { Text(hubTr("Runtime id (blank = automatic)", "Id do runtime (vazio = automático)")) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = runtimeCommand,
+                        onValueChange = { runtimeCommand = it },
+                        label = { Text(hubTr("Runtime command or operation", "Comando ou operação do runtime")) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { runtimeCommand = "echo runtime_ok && hostname && whoami" }) { Text(hubTr("SSH test command", "Comando de teste SSH")) }
+                        OutlinedButton(onClick = { runtimeCommand = "status" }) { Text(hubTr("Docker status operation", "Operação de status Docker")) }
+                    }
+                    Button(
+                        enabled = !runtimeRunning && runtimeCommand.isNotBlank(),
+                        onClick = {
+                            scope.launch {
+                                runtimeRunning = true
+                                runtimeOutput = hubTr("Running...", "Executando...")
+                                val result = runCatching {
+                                    val request = RuntimeExecutionRequest(
+                                        command = runtimeCommand,
+                                        runtimeId = runtimeId.trim(),
+                                        timeoutMs = 60_000,
+                                    )
+                                    val selected = AppGraph.runtimeCenter.select(request)
+                                        ?: error(hubTr("No shell-capable runtime is available for this request.", "Nenhum runtime com shell está disponível para este pedido."))
+                                    selected.first.execute(request)
+                                }.getOrElse { e ->
+                                    runtimeOutput = hubTr("Error: ${e.message}", "Erro: ${e.message}")
+                                    runtimeRunning = false
+                                    return@launch
+                                }
+                                AppGraph.audit.record("RUNTIME", "manual_exec", "runtime=${result.runtimeId} exit=${result.exitCode} cmd=${SecretRedactor.redact(runtimeCommand).take(180)}")
+                                runtimeOutput = result.render()
+                                runtimeRunning = false
+                            }
+                        },
+                    ) { Text(if (runtimeRunning) hubTr("Running...", "Executando...") else hubTr("Execute in runtime", "Executar no runtime")) }
+                    if (runtimeOutput.isNotBlank()) {
+                        Text(runtimeOutput, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                    }
                 }
             }
         }
