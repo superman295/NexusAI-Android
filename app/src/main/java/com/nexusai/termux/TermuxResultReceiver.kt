@@ -14,10 +14,12 @@ internal object TermuxRunCommandInstrumentation {
 
     fun instrument(command: String, requestId: String): String {
         val stdoutFile = "nexus-stdout-$requestId"
+        val exitFile = "nexus-rc-$requestId"
         return "stdout_file=\"${'$'}{TMPDIR:-/tmp}/$stdoutFile\"\n" +
-            "rm -f \"${'$'}stdout_file\"\n" +
+            "rc_file=\"${'$'}{TMPDIR:-/tmp}/$exitFile\"\n" +
+            "rm -f \"${'$'}stdout_file\" \"${'$'}rc_file\"\n" +
             "(\n$command\n) > \"${'$'}stdout_file\"\n" +
-            "rc=${'$'}?; printf '${token(requestId)}=%s\\n' \"${'$'}rc\"; cat \"${'$'}stdout_file\"; rm -f \"${'$'}stdout_file\"; exit ${'$'}rc;"
+            "rc=${'$'}?; printf '%s' \"${'$'}rc\" > \"${'$'}rc_file\"; printf '${token(requestId)}=%s\\n' \"${'$'}rc\"; cat \"${'$'}stdout_file\"; rm -f \"${'$'}stdout_file\"; exit ${'$'}rc;"
     }
 
     fun parse(requestId: String, stdout: String, reportedExitCode: Int): Parsed {

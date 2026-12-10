@@ -308,7 +308,7 @@ class TermuxCommandBridge(
         }
     }
 
-    private suspend fun executeViaRunCommand(request: TermuxCommandRequest): TermuxCommandResult {
+    private suspend fun executeViaRunCommand(request: TermuxCommandRequest, recoverMissingExit: Boolean = true): TermuxCommandResult {
         val id = UUID.randomUUID().toString().take(8)
         val ctx = context ?: return TermuxCommandResult(
             id = id,
@@ -366,7 +366,13 @@ class TermuxCommandBridge(
             val intent = Intent(ACTION_RUN_COMMAND).apply {
                 setClassName(TERMUX_PACKAGE, TERMUX_RUN_COMMAND_SERVICE)
                 putExtra(EXTRA_COMMAND_PATH, TERMUX_BASH)
-                putExtra(EXTRA_ARGUMENTS, arrayOf("-lc", TermuxRunCommandInstrumentation.instrument(shellCommand, id)))
+                putExtra(
+                    EXTRA_ARGUMENTS,
+                    arrayOf(
+                        "-lc",
+                        if (recoverMissingExit) TermuxRunCommandInstrumentation.instrument(shellCommand, id) else shellCommand,
+                    ),
+                )
                 putExtra(EXTRA_WORKDIR, request.workingDir)
                 putExtra(EXTRA_BACKGROUND, true)
                 putExtra(EXTRA_SESSION_ACTION, "0")
@@ -379,6 +385,18 @@ class TermuxCommandBridge(
             }
 
             val received = withTimeoutOrNull(request.timeoutMs) { deferred.await() }
+            if (received != null && recoverMissingExit && received.exitCode < 0) {
+                val probeCommand = "rc_file=\"\${TMPDIR:-/tmp}/nexus-rc-$id\"; " +
+                    "if [ -f \"\$rc_file\" ]; then cat \"\$rc_file\"; rm -f \"\$rc_file\"; fi"
+                val probe = executeViaRunCommand(
+                    TermuxCommandRequest(command = probeCommand, workingDir = request.workingDir, timeoutMs = 5_000),
+                    recoverMissingExit = false,
+                )
+                val recoveredExit = probe.stdout.trim().toIntOrNull()
+                if (recoveredExit != null) {
+                    return received.copy(exitCode = recoveredExit, durationMs = System.currentTimeMillis() - started)
+                }
+            }
             return received ?: TermuxCommandResult(
                 id = id,
                 command = request.command,
