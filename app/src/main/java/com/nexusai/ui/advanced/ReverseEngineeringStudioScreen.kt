@@ -38,6 +38,7 @@ import com.nexusai.files.AttachmentStore
 import com.nexusai.i18n.tr
 import com.nexusai.reverse.CraftCliBridge
 import com.nexusai.reverse.CraftCliCommands
+import com.nexusai.reverse.CraftEvidenceListItem
 import com.nexusai.reverse.CraftMcpBridge
 import com.nexusai.reverse.CraftRunResult
 import kotlinx.coroutines.CancellationException
@@ -64,6 +65,9 @@ fun ReverseEngineeringStudioScreen() {
     var rightPath by remember { mutableStateOf("") }
     var caseId by remember { mutableStateOf("") }
     var deep by remember { mutableStateOf(false) }
+    var cases by remember { mutableStateOf<List<String>>(emptyList()) }
+    var caseEvidence by remember { mutableStateOf<List<CraftEvidenceListItem>>(emptyList()) }
+    var casesLoaded by remember { mutableStateOf(false) }
 
     fun run(label: String, block: suspend () -> CraftRunResult) {
         if (busy != null) return
@@ -73,6 +77,43 @@ fun ReverseEngineeringStudioScreen() {
                 val result = block()
                 output = (if (result.success) "OK\n" else "ERRO\n") + result.output
                 if (result.caseId.isNotBlank()) caseId = result.caseId
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                output = "ERRO\n" + (e.message ?: e.toString())
+            } finally {
+                busy = null
+            }
+        }
+    }
+
+    fun refreshCases() {
+        if (busy != null) return
+        scope.launch {
+            busy = reTr("Loading investigations", "Carregando investigações")
+            try {
+                cases = craft.listCases()
+                casesLoaded = true
+                output = reTr("Persistent investigations found: ${cases.size}", "Investigações persistentes encontradas: ${cases.size}")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                output = "ERRO\n" + (e.message ?: e.toString())
+            } finally {
+                busy = null
+            }
+        }
+    }
+
+    fun openCase(case: String) {
+        if (busy != null) return
+        scope.launch {
+            busy = reTr("Opening investigation", "Abrindo investigação")
+            try {
+                val evidence = craft.evidenceItems(case)
+                caseId = case
+                caseEvidence = evidence.records
+                output = formatCaseEvidence(case, evidence.records, evidence.total, evidence.unknownCount)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -110,10 +151,17 @@ fun ReverseEngineeringStudioScreen() {
     }
 
     LaunchedEffect(Unit) {
-        run(reTr("Checking Craft", "Verificando Craft")) {
-            val result = craft.status(includeCapabilities = false)
-            status = summarizeCraftStatus(result)
-            result
+        busy = reTr("Checking Craft", "Verificando Craft")
+        try {
+            status = summarizeCraftStatus(craft.status(includeCapabilities = false))
+            cases = craft.listCases()
+            casesLoaded = true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            output = "ERRO\n" + (e.message ?: e.toString())
+        } finally {
+            busy = null
         }
     }
 
@@ -165,6 +213,51 @@ fun ReverseEngineeringStudioScreen() {
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+            }
+        }
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(reTr("Persistent investigations", "Investigações persistentes"), fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    OutlinedButton(onClick = { refreshCases() }, enabled = busy == null) { Text(reTr("Refresh", "Atualizar")) }
+                }
+                Text(
+                    when {
+                        !casesLoaded -> reTr("Cases are loaded from the controlled Termux workspace.", "Os casos são carregados do workspace controlado do Termux.")
+                        cases.isEmpty() -> reTr("No saved investigation yet. Run an analysis once; its evidence can be reopened here without repeating the work.", "Nenhuma investigação salva ainda. Execute uma análise; as evidências poderão ser reabertas aqui sem repetir o trabalho.")
+                        else -> reTr("Saved cases: ${cases.size}. Open one to inspect persisted evidence.", "Casos salvos: ${cases.size}. Abra um para inspecionar evidências persistidas.")
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                cases.take(if (advanced) 12 else 4).forEach { case ->
+                    OutlinedButton(onClick = { openCase(case) }, enabled = busy == null, modifier = Modifier.fillMaxWidth()) {
+                        Text(case, maxLines = 1)
+                    }
+                }
+                if (cases.size > if (advanced) 12 else 4) {
+                    Text(reTr("Additional cases are available through craft_cases in chat.", "Casos adicionais estão disponíveis por craft_cases no chat."), style = MaterialTheme.typography.bodySmall)
+                }
+                if (caseEvidence.isNotEmpty()) {
+                    Text(reTr("Evidence in $caseId", "Evidências em $caseId"), fontWeight = FontWeight.SemiBold)
+                    caseEvidence.take(if (advanced) 10 else 4).forEach { item ->
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(item.operation, fontWeight = FontWeight.SemiBold)
+                                Text(item.summary.ifBlank { item.id }, style = MaterialTheme.typography.bodySmall, maxLines = if (advanced) 6 else 3)
+                                Text(
+                                    reTr("confidence: ${item.confidence} · authority: ${item.authority} · coverage: ${item.coverageStatus}", "confiança: ${item.confidence} · autoridade: ${item.authority} · cobertura: ${item.coverageStatus}"),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                OutlinedButton(onClick = {
+                                    run(reTr("Reading evidence", "Lendo evidência")) { craft.evidence(caseId, item.id, "summary") }
+                                }, enabled = busy == null) { Text(reTr("Open evidence", "Abrir evidência")) }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -279,6 +372,23 @@ fun ReverseEngineeringStudioScreen() {
     }
 }
 
+
+private fun formatCaseEvidence(case: String, records: List<CraftEvidenceListItem>, total: Int, unknownCount: Int): String = buildString {
+    append(reTr("Persisted evidence for case ", "Evidências persistidas do caso ")).append(case).append('\n')
+    append(reTr("records", "registros")).append(": ").append(total).append(" | ").append(reTr("unknowns", "pendências")).append(": ").append(unknownCount).append('\n')
+    if (records.isEmpty()) {
+        append(reTr("No evidence records are stored in this case yet.", "Ainda não há registros de evidência neste caso."))
+    } else {
+        records.take(20).forEach { item ->
+            append("- ").append(item.operation).append(": ").append(item.summary.ifBlank { item.id }).append('\n')
+            append("  ").append(reTr("confidence", "confiança")).append('=').append(item.confidence)
+                .append(' ').append(reTr("authority", "autoridade")).append('=').append(item.authority)
+            if (item.subjectSha256.isNotBlank()) append(" sha256=").append(item.subjectSha256.take(16)).append('…')
+            append('\n')
+        }
+        if (records.size > 20) append("… ").append(records.size - 20).append(' ').append(reTr("additional records omitted", "registros adicionais omitidos"))
+    }
+}.trimEnd()
 
 private fun summarizeCraftStatus(result: CraftRunResult): String {
     if (!result.success) return result.output.lineSequence().firstOrNull { it.isNotBlank() }?.take(180) ?: "Craft check failed"

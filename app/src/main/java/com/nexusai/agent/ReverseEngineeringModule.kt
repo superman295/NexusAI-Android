@@ -86,6 +86,11 @@ internal class ReverseEngineeringModule(
             )),
         ),
         ToolSpec(
+            "craft_cases",
+            "List existing persistent Craft Anything reverse-engineering cases in the controlled Termux workspace. Use this before repeating analysis: an old case can be continued or inspected with craft_evidence.",
+            schema(),
+        ),
+        ToolSpec(
             "craft_evidence",
             "Read persisted Craft Anything evidence from an existing reverse-engineering case. Default detail is summary; full detail can expose internal target content and requires explicit approval.",
             schema(required = listOf("case_id"), props = mapOf(
@@ -105,6 +110,7 @@ internal class ReverseEngineeringModule(
             "craft_compare" -> compare(args)
             "craft_mcp_discover" -> mcpDiscover(args)
             "craft_mcp_call" -> mcpCall(args)
+            "craft_cases" -> cases()
             "craft_evidence" -> evidence(args)
             else -> fail("unknown tool $name")
         }
@@ -240,6 +246,22 @@ internal class ReverseEngineeringModule(
         } catch (e: Exception) {
             fail(e.message ?: "Craft MCP call failed")
         }
+    }
+
+    private suspend fun cases(): ToolResult {
+        val cases = craft.listCases()
+        val out = buildString {
+            append("Persistent Craft reverse-engineering cases: ").append(cases.size).append('\n')
+            if (cases.isEmpty()) {
+                append("No controlled cases exist yet. Run craft_analyze or craft_compare first.\n")
+            } else {
+                cases.take(80).forEach { append("- ").append(it).append('\n') }
+                if (cases.size > 80) append("… ").append(cases.size - 80).append(" additional cases omitted to protect context\n")
+                append("Use craft_evidence with one of these case ids instead of repeating an analysis.\n")
+            }
+        }.trimEnd()
+        audit?.record("REVERSE_ENGINEERING", "craft_cases", "cases=${cases.size}", true)
+        return ok(out)
     }
 
     private suspend fun evidence(args: JsonObject): ToolResult {

@@ -51,6 +51,25 @@ data class CraftCapabilitiesSummary(
     val enginesMissing: List<String>,
 )
 
+data class CraftEvidenceListItem(
+    val id: String,
+    val operation: String,
+    val summary: String,
+    val confidence: String,
+    val authority: String,
+    val subjectName: String,
+    val subjectSha256: String,
+    val coverageStatus: String,
+    val limitationCount: Int,
+)
+
+data class CraftCaseEvidence(
+    val caseId: String,
+    val records: List<CraftEvidenceListItem>,
+    val total: Int,
+    val unknownCount: Int,
+)
+
 /** Builds the fixed shell commands used by the NEXUS→Craft bridge. Kept pure so quoting is unit-tested. */
 object CraftCliCommands {
     const val TERMUX_HOME = "/data/data/com.termux/files/home"
@@ -69,6 +88,19 @@ if [ -z "${'$'}craft" ]; then
   exit 2
 fi
 printf '%s\n' "${'$'}craft"
+""".trimIndent()
+
+    fun listCasesCommand(): String = """
+root=${q(WORKSPACE_ROOT)}
+if [ ! -d "${'$'}root" ]; then
+  exit 0
+fi
+for project in "${'$'}root"/*/craft.cany; do
+  [ -d "${'$'}project" ] || continue
+  case_dir=${'$'}{project%/craft.cany}
+  case_id=${'$'}{case_dir##*/}
+  printf '%s\n' "${'$'}case_id"
+done
 """.trimIndent()
 
     fun simpleCommand(binaryArgs: List<String>): String = detectPrefix() +
@@ -226,6 +258,33 @@ object CraftJsonParser {
             host = env.str("host"),
             limitations = limitations,
             coverageStatus = coverage.str("status"),
+        )
+    }
+
+    fun evidenceList(text: String, caseId: String): CraftCaseEvidence? {
+        val root = jsonObject(text) ?: return null
+        val result = (root["result"] as? JsonObject) ?: root
+        val records = (result["records"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { el ->
+            val rec = el as? JsonObject ?: return@mapNotNull null
+            val subject = rec["subject"] as? JsonObject
+            val coverage = rec["coverage"] as? JsonObject
+            CraftEvidenceListItem(
+                id = rec.str("evidence_id").ifBlank { rec.str("id") },
+                operation = rec.str("operation"),
+                summary = rec.str("summary"),
+                confidence = rec.str("confidence"),
+                authority = rec.str("authority"),
+                subjectName = subject.str("name"),
+                subjectSha256 = subject.str("sha256"),
+                coverageStatus = coverage.str("status"),
+                limitationCount = (rec["limitations"] as? kotlinx.serialization.json.JsonArray)?.size ?: 0,
+            )
+        }.orEmpty()
+        return CraftCaseEvidence(
+            caseId = caseId,
+            records = records,
+            total = result["total"]?.jsonPrimitive?.intOrNull ?: records.size,
+            unknownCount = (result["unknowns"] as? kotlinx.serialization.json.JsonArray)?.size ?: 0,
         )
     }
 
@@ -415,6 +474,26 @@ class CraftCliBridge(private val termux: TermuxCommandBridge) {
         val ev = CraftJsonParser.evidence(res.stdout)
             ?: return CraftRunResult(false, "Craft exited 0 but did not return valid comparison evidence JSON. First output: " + res.stdout.take(800), caseId = caseId, casePath = CraftCliCommands.casePath(caseId))
         return CraftRunResult(true, renderEvidence(ev, caseId), evidenceId = ev.id, caseId = caseId, casePath = CraftCliCommands.casePath(caseId))
+    }
+
+    suspend fun listCases(): List<String> {
+        val res = termux.execute(TermuxCommandRequest(CraftCliCommands.listCasesCommand(), timeoutMs = 15_000))
+        if (!res.isSuccess) throw IllegalStateException(renderFailure(res))
+        return res.stdout.lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .sorted()
+            .toList()
+    }
+
+    suspend fun evidenceItems(caseId: String): CraftCaseEvidence {
+        CraftCliCommands.requireValidCaseId(caseId)
+        val cmd = CraftCliCommands.projectCommand(caseId, deep = false, listOf("core-evidence-show", "--detail", "summary", "--json"))
+        val res = termux.execute(TermuxCommandRequest(cmd, timeoutMs = 45_000))
+        if (!res.isSuccess) throw IllegalStateException(renderFailure(res))
+        return CraftJsonParser.evidenceList(res.stdout, caseId)
+            ?: throw IllegalStateException("Craft exited 0 but did not return valid evidence-list JSON. First output: " + res.stdout.take(800))
     }
 
     suspend fun evidence(caseId: String, evidenceId: String, detail: String): CraftRunResult {

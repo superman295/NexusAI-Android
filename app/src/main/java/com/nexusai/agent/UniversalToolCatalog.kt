@@ -89,6 +89,7 @@ object UniversalToolCatalog {
         "craft_compare" to Curated(UniversalToolEnvironment.TERMUX, UniversalToolRisk.SECURITY_SENSITIVE, listOf("Termux RUN_COMMAND", "explicit approval for Deep artifact comparison"), listOf("termux", "craft-anything Android/NDK CLI", "authorized target files"), 600_000),
         "craft_mcp_discover" to Curated(UniversalToolEnvironment.TERMUX, UniversalToolRisk.READ_ONLY, listOf("Termux authenticated MCP proxy"), listOf("termux", "craft-anything Android/NDK CLI"), 90_000),
         "craft_mcp_call" to Curated(UniversalToolEnvironment.TERMUX, UniversalToolRisk.SECURITY_SENSITIVE, listOf("Termux authenticated MCP proxy", "explicit approval for Deep target inspection"), listOf("termux", "craft-anything Android/NDK CLI", "authorized target"), 600_000),
+        "craft_cases" to Curated(UniversalToolEnvironment.TERMUX, UniversalToolRisk.READ_ONLY, listOf("Termux RUN_COMMAND"), listOf("termux", "craft-anything .cany cases"), 30_000),
         "craft_evidence" to Curated(UniversalToolEnvironment.TERMUX, UniversalToolRisk.READ_ONLY, listOf("Termux RUN_COMMAND", "explicit approval for full evidence details"), listOf("termux", "craft-anything .cany case"), 45_000),
         "file_lock_acquire" to Curated(UniversalToolEnvironment.INTERNAL, UniversalToolRisk.LOCAL_CHANGE, emptyList(), emptyList(), 30_000),
         "file_lock_release" to Curated(UniversalToolEnvironment.INTERNAL, UniversalToolRisk.LOCAL_CHANGE, emptyList(), emptyList(), 30_000),

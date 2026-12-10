@@ -117,6 +117,38 @@ class CraftCliBridgeTest {
     }
 
     @Test
+    fun listCasesCommandStaysInsideControlledWorkspace() {
+        val cmd = CraftCliCommands.listCasesCommand()
+        assertTrue(cmd.contains("nexus-re-cases"))
+        assertTrue(cmd.contains("craft.cany"))
+        assertTrue(cmd.contains("${'$'}{project%/craft.cany}"))
+        assertTrue(cmd.contains("${'$'}{case_dir##*/}"))
+        assertFalse(cmd.contains("rm "))
+    }
+
+    @Test
+    fun evidenceListParserReadsPersistedSummaryRecords() {
+        val parsed = CraftJsonParser.evidenceList(
+            """
+            {"result":{"not_loaded":0,"total":1,"unknowns":[{"id":"u1"}],"records":[{"carries_target_content":false,"confidence":"observed","authority":"original-files","coverage":{"status":"complete"},"evidence_id":"ev_test","limitations":[{"code":"x"}],"operation":"android_package_show","subject":{"kind":"apk","name":"target.apk","sha256":"abc123"},"summary":"com.example app"}]}}
+            """.trimIndent(),
+            "apk-case",
+        )!!
+        assertEquals("apk-case", parsed.caseId)
+        assertEquals(1, parsed.total)
+        assertEquals(1, parsed.unknownCount)
+        assertEquals(1, parsed.records.size)
+        val record = parsed.records.first()
+        assertEquals("ev_test", record.id)
+        assertEquals("android_package_show", record.operation)
+        assertEquals("com.example app", record.summary)
+        assertEquals("target.apk", record.subjectName)
+        assertEquals("abc123", record.subjectSha256)
+        assertEquals("complete", record.coverageStatus)
+        assertEquals(1, record.limitationCount)
+    }
+
+    @Test
     fun invalidPathsAndCaseIdsAreRejectedBeforeShellConstruction() {
         var failed = false
         try {
