@@ -1,3 +1,12 @@
+## 2026-12-10 — NEXUS 6.0.0-alpha25 validation candidate
+
+- Corrigida lacuna de integridade em projetos: `ProjectWorkspaceStore.createOrImport` agora rejeita diretório canônico já importado dentro do mutex, cobrindo corridas entre UI/agente e aliases de caminho.
+- Interface passou a desativar salvar/scaffold durante operação, traduzir duplicidade sem crash e exigir nome explícito do projeto; a validação live inicial havia mostrado que um segundo toque atrasado podia criar `NewProject` involuntário depois da limpeza do formulário.
+- Adicionado `docs/PHYSICAL_VALIDATION_GALAXY_A54.md` com checklist objetivo de validação física/credenciais reais exigida antes da versão estável.
+- Validação live do APK final no emulador: toque duplo deliberado persistiu exatamente um workspace, tentativa explícita de duplicidade foi bloqueada em português e remoção confirmada preservou arquivos físicos.
+- Validação final completa registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA25.md`: 1.639 testes/flavor, 0 falhas/erros, lint/build/assinatura/zipalign aprovados e atualização alpha24→alpha25 preservada no emulador.
+- Estado: alpha25 validada localmente neste ambiente; não é a versão final completa da plataforma 6.0, pois o gate físico/credenciais reais continua pendente.
+
 ## 2026-12-10 — NEXUS 6.0.0-alpha24 validation candidate
 
 - Reestruturado o Painel de trabalho para português claro: acompanhamento de projetos, contagens compreensíveis, estados traduzidos e ações explicadas sem depender de jargão workspace/job/checkpoint nos textos principais.

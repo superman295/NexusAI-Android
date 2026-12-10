@@ -219,6 +219,10 @@ O registry de runtimes deixou de exibir o dump técnico `available=...` na super
 
 O Painel de trabalho agora usa linguagem orientada ao resultado em português: `Acompanhamento dos projetos`, contagens de projetos/tarefas/automações/agentes, pontos de recuperação e ações compreensíveis (`Retomar no chat`, `Salvar ponto de recuperação`). `HubStatusLabels` centraliza rótulos legíveis para estados conhecidos de tarefas/automação e tipos de projeto, preservando valores desconhecidos sem inventar significado. A confirmação de remoção de projeto ficou mais direta e continua deixando explícito que arquivos físicos não são apagados. Isso melhora a superfície principal sem alterar o comportamento de execução ou as proteções já validadas.
 
+## Integridade atômica de projetos alpha25
+
+A criação/importação de projetos agora é protegida no armazenamento, não apenas na interface. `ProjectWorkspaceStore.createOrImport` canonicaliza o diretório dentro do mutex e rejeita `ProjectAlreadyExistsException` antes de criar diretório/registro quando o workspace já existe. Testes unitários cobrem rejeição direta, corrida concorrente e alias por symlink. A interface desativa salvar/scaffold durante operações e traduz a duplicidade sem crash. A validação live também encontrou um caso real de UX: após o formulário ser limpo, um segundo toque atrasado podia criar `NewProject`; agora nome explícito é obrigatório antes de criar/importar/scaffold. O checklist físico `docs/PHYSICAL_VALIDATION_GALAXY_A54.md` passa a registrar o gate objetivo exigido antes da versão estável.
+
 ## Limitações conhecidas
 
 - OAuth simplificado de OpenAI/Anthropic/Gemini nem sempre existe para API; chaves continuam necessárias quando o provedor exige.

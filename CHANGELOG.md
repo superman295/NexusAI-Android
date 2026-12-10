@@ -1,5 +1,14 @@
 # Changelog — NEXUS AI
 
+## [6.0.0-alpha25] - 2026-12-10
+
+### Universal Agent Platform alpha 25
+- Criação/importação de projetos agora é protegida atomicamente no armazenamento: o mesmo diretório canônico não pode virar dois workspaces por corrida, toque duplo ou chamadas simultâneas de UI/agente.
+- Interface desativa salvar/scaffold durante operações e mostra erro claro em português quando o diretório já está importado, sem crash.
+- A validação live descobriu e corrigiu criação involuntária de `NewProject` após toque duplo atrasado: agora é obrigatório informar nome do projeto antes de criar/importar/scaffold.
+- Adicionado checklist objetivo de validação física no Galaxy A54 para o gate da versão estável.
+- Validação live do APK final no emulador: toque duplo persistiu exatamente um workspace, duplicidade explícita foi bloqueada e remoção confirmada preservou arquivos físicos.
+
 ## [6.0.0-alpha24] - 2026-12-10
 
 ### Universal Agent Platform alpha 24
