@@ -930,6 +930,13 @@ class AgentRunner(
                             com.nexusai.agent.ModelGatewayModule(settings, http, deps.confirming, AppGraph.audit),
                             com.nexusai.agent.DoctorModule(AppGraph.doctor, deps.confirming, com.nexusai.doctor.AndroidDoctorFixer(deps.context)),
                             com.nexusai.agent.RuntimeModule(AppGraph.runtimeCenter, deps.confirming) { group -> group in disabledFeatures },
+                            com.nexusai.agent.ReverseEngineeringModule(
+                                com.nexusai.reverse.CraftCliBridge(AppGraph.termuxBridge),
+                                com.nexusai.reverse.CraftMcpBridge(AppGraph.termuxBridge),
+                                deps.confirming,
+                                AppGraph.scopedMemory,
+                                AppGraph.audit,
+                            ),
                             com.nexusai.agent.SelfEvolutionModule(AppGraph.selfEvolution, deps.confirming),
                             com.nexusai.agent.AutonomyControlModule(AppGraph.autonomy, deps.confirming),
                             com.nexusai.agent.SmartSetupAndStudioModule(AppGraph.smartSetup, AppGraph.socialConnectors, AppGraph.creativeStudio, deps.gate),

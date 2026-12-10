@@ -1,0 +1,476 @@
+package com.nexusai.reverse
+
+import com.nexusai.remote.RemoteServerStore
+import com.nexusai.termux.TermuxCommandBridge
+import com.nexusai.termux.TermuxCommandRequest
+import com.nexusai.termux.TermuxCommandResult
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.io.File
+import java.security.MessageDigest
+
+/** High-level result of one Craft Anything CLI probe or analysis. */
+data class CraftRunResult(
+    val success: Boolean,
+    val output: String,
+    val binaryPath: String = "",
+    val evidenceId: String = "",
+    val caseId: String = "",
+    val casePath: String = "",
+)
+
+data class CraftEvidenceSummary(
+    val id: String,
+    val operation: String,
+    val summary: String,
+    val confidence: String,
+    val authority: String,
+    val host: String,
+    val limitations: List<String>,
+    val coverageStatus: String,
+)
+
+data class CraftDoctorSummary(
+    val healthy: Boolean?,
+    val ok: Int,
+    val info: Int,
+    val failed: Int,
+    val messages: List<String>,
+)
+
+data class CraftCapabilitiesSummary(
+    val host: String,
+    val tools: Int,
+    val enginesFound: Int,
+    val enginesMissing: List<String>,
+)
+
+/** Builds the fixed shell commands used by the NEXUS→Craft bridge. Kept pure so quoting is unit-tested. */
+object CraftCliCommands {
+    const val TERMUX_HOME = "/data/data/com.termux/files/home"
+    const val WORKSPACE_ROOT = "$TERMUX_HOME/nexus-re-cases"
+    private val CASE_ID = Regex("^[a-z0-9][a-z0-9_.-]{0,80}$")
+
+    fun detectCommand(): String = """
+craft=""
+if [ -x ${q("$TERMUX_HOME/craft-anything-cli")} ]; then
+  craft=${q("$TERMUX_HOME/craft-anything-cli")}
+elif command -v craft-anything-cli >/dev/null 2>&1; then
+  craft="${'$'}(command -v craft-anything-cli)"
+fi
+if [ -z "${'$'}craft" ]; then
+  echo "Craft Anything CLI not found in Termux. Expected $TERMUX_HOME/craft-anything-cli or craft-anything-cli on PATH." >&2
+  exit 2
+fi
+printf '%s\n' "${'$'}craft"
+""".trimIndent()
+
+    fun simpleCommand(binaryArgs: List<String>): String = detectPrefix() +
+        "\nexec \"${'$'}craft\" " + binaryArgs.joinToString(" ") { q(it) }
+
+    fun projectCommand(caseId: String, deep: Boolean, args: List<String>): String {
+        requireValidCaseId(caseId)
+        val project = projectPath(caseId)
+        val full = listOf(if (deep) "--deep" else "--clean-room", "--project", project) + args
+        return detectPrefix() + "\nexec \"${'$'}craft\" " + full.joinToString(" ") { q(it) }
+    }
+
+    fun singleTargetCommand(caseId: String, targetPath: String, deep: Boolean, argsForTarget: (destPath: String) -> List<String>): String {
+        requireValidCaseId(caseId)
+        requireValidAbsolutePath(targetPath, "target")
+        val caseDir = casePath(caseId)
+        val inputDir = "$caseDir/input"
+        val project = projectPath(caseId)
+        val dest = "$inputDir/" + targetFileName(targetPath)
+        val analysisArgs = listOf(if (deep) "--deep" else "--clean-room", "--project", project) + argsForTarget(dest)
+        val copyBlock = if (targetPath == dest) {
+            "# target was already streamed and hash-verified into the controlled input path"
+        } else {
+            """
+src_hash="${'$'}(sha256sum ${q(targetPath)} 2>/dev/null | awk '{print ${'$'}1}')"
+if [ -z "${'$'}src_hash" ]; then
+  echo "Unable to hash target before copying it into the controlled case workspace." >&2
+  exit 4
+fi
+cp ${q(targetPath)} ${q(dest)} || { echo "Unable to copy target into the controlled case workspace." >&2; exit 5; }
+dst_hash="${'$'}(sha256sum ${q(dest)} 2>/dev/null | awk '{print ${'$'}1}')"
+if [ "${'$'}src_hash" != "${'$'}dst_hash" ]; then
+  echo "Controlled copy hash mismatch; analysis refused." >&2
+  exit 6
+fi
+""".trimIndent()
+        }
+        return detectPrefix() + """
+
+case_dir=${q(caseDir)}
+input_dir=${q(inputDir)}
+mkdir -p "${'$'}input_dir" ${q(project)} || exit 3
+$copyBlock
+exec "${'$'}craft" ${analysisArgs.joinToString(" ") { q(it) }}
+""".trimIndent()
+    }
+
+    fun compareCommand(caseId: String, leftPath: String, rightPath: String, deep: Boolean, maxRows: Int): String {
+        requireValidCaseId(caseId)
+        requireValidAbsolutePath(leftPath, "left target")
+        requireValidAbsolutePath(rightPath, "right target")
+        val caseDir = casePath(caseId)
+        val inputDir = "$caseDir/input"
+        val project = projectPath(caseId)
+        val leftDest = "$inputDir/left-" + targetFileName(leftPath)
+        val rightDest = "$inputDir/right-" + targetFileName(rightPath)
+        val args = listOf(
+            if (deep) "--deep" else "--clean-room", "--project", project,
+            "core-archives-compare", "--left", leftDest, "--right", rightDest,
+            "--max-rows", maxRows.coerceIn(1, 500).toString(), "--json",
+        )
+        return detectPrefix() + """
+
+input_dir=${q(inputDir)}
+mkdir -p "${'$'}input_dir" ${q(project)} || exit 3
+copy_verified() {
+  src="${'$'}1"
+  dst="${'$'}2"
+  src_hash="${'$'}(sha256sum "${'$'}src" 2>/dev/null | awk '{print ${'$'}1}')"
+  [ -n "${'$'}src_hash" ] || { echo "Unable to hash comparison input." >&2; exit 4; }
+  cp "${'$'}src" "${'$'}dst" || { echo "Unable to copy comparison input into the controlled case workspace." >&2; exit 5; }
+  dst_hash="${'$'}(sha256sum "${'$'}dst" 2>/dev/null | awk '{print ${'$'}1}')"
+  [ "${'$'}src_hash" = "${'$'}dst_hash" ] || { echo "Controlled comparison copy hash mismatch; analysis refused." >&2; exit 6; }
+}
+${if (leftPath == leftDest) "# left target already staged and hash-verified" else "copy_verified " + q(leftPath) + " " + q(leftDest)}
+${if (rightPath == rightDest) "# right target already staged and hash-verified" else "copy_verified " + q(rightPath) + " " + q(rightDest)}
+exec "${'$'}craft" ${args.joinToString(" ") { q(it) }}
+""".trimIndent()
+    }
+
+    fun casePath(caseId: String): String {
+        requireValidCaseId(caseId)
+        return "$WORKSPACE_ROOT/$caseId"
+    }
+
+    fun projectPath(caseId: String): String = casePath(caseId) + "/craft.cany"
+
+    fun stableCaseId(kind: String, vararg paths: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest((kind + "\n" + paths.joinToString("\n")).toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+            .take(16)
+        val prefix = kind.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifBlank { "case" }.take(24)
+        return "$prefix-$digest"
+    }
+
+    fun targetFileName(path: String): String {
+        val lower = path.lowercase()
+        val ext = when {
+            lower.endsWith(".apk") -> ".apk"
+            lower.endsWith(".dex") -> ".dex"
+            lower.endsWith(".so") -> ".so"
+            lower.endsWith(".zip") -> ".zip"
+            lower.endsWith(".jar") -> ".jar"
+            lower.endsWith(".aab") -> ".aab"
+            lower.contains('.') -> "." + lower.substringAfterLast('.').take(16).replace(Regex("[^a-z0-9]"), "")
+            else -> ""
+        }
+        return "target$ext"
+    }
+
+    fun requireValidAbsolutePath(path: String, label: String) {
+        require(path.startsWith("/")) { "$label must be an absolute path" }
+        require(path.length <= 1000) { "$label path is too long" }
+        require(path.none { it == '\u0000' || it == '\n' || it == '\r' }) { "$label path contains unsupported control characters" }
+    }
+
+    fun requireValidCaseId(caseId: String) {
+        require(CASE_ID.matches(caseId)) { "invalid reverse-engineering case id" }
+    }
+
+    private fun detectPrefix(): String = """
+craft=""
+if [ -x ${q("$TERMUX_HOME/craft-anything-cli")} ]; then
+  craft=${q("$TERMUX_HOME/craft-anything-cli")}
+elif command -v craft-anything-cli >/dev/null 2>&1; then
+  craft="${'$'}(command -v craft-anything-cli)"
+fi
+if [ -z "${'$'}craft" ]; then
+  echo "Craft Anything CLI not found in Termux. Expected $TERMUX_HOME/craft-anything-cli or craft-anything-cli on PATH." >&2
+  exit 2
+fi
+""".trimIndent()
+
+    private fun q(value: String): String = RemoteServerStore.shellQuote(value)
+}
+
+/** Parses the JSON emitted by Craft Anything evidence/doctor/capabilities commands. */
+object CraftJsonParser {
+    private val json = Json { ignoreUnknownKeys = true }
+
+    fun evidence(text: String): CraftEvidenceSummary? {
+        val obj = jsonObject(text) ?: return null
+        val env = obj["environment"] as? JsonObject
+        val coverage = obj["coverage"] as? JsonObject
+        val limitations = (obj["limitations"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { el ->
+            ((el as? JsonObject)?.get("message") ?: (el as? JsonObject)?.get("code"))?.jsonPrimitive?.contentOrNull
+        }.orEmpty()
+        return CraftEvidenceSummary(
+            id = obj.str("id"),
+            operation = obj.str("operation"),
+            summary = obj.str("summary"),
+            confidence = obj.str("confidence"),
+            authority = obj.str("authority"),
+            host = env.str("host"),
+            limitations = limitations,
+            coverageStatus = coverage.str("status"),
+        )
+    }
+
+    fun doctor(text: String): CraftDoctorSummary? {
+        val obj = jsonObject(text) ?: return null
+        val checks = (obj["checks"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
+        return CraftDoctorSummary(
+            healthy = obj["healthy"]?.jsonPrimitive?.booleanOrNull,
+            ok = checks.count { it.str("status") == "ok" },
+            info = checks.count { it.str("status") == "info" },
+            failed = checks.count { it.str("status") !in setOf("ok", "info") },
+            messages = checks.mapNotNull { c ->
+                val msg = c.str("message")
+                val status = c.str("status")
+                if (msg.isBlank()) null else "$status: $msg"
+            }.take(12),
+        )
+    }
+
+    fun capabilities(text: String): CraftCapabilitiesSummary? {
+        val obj = jsonObject(text) ?: return null
+        val engines = (obj["engines"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
+        return CraftCapabilitiesSummary(
+            host = obj.str("host"),
+            tools = obj["tools"]?.jsonPrimitive?.intOrNull ?: 0,
+            enginesFound = engines.count { it["found"]?.jsonPrimitive?.booleanOrNull == true },
+            enginesMissing = engines.filter { it["found"]?.jsonPrimitive?.booleanOrNull != true }.mapNotNull { it.str("id").ifBlank { null } }.take(20),
+        )
+    }
+
+    private fun jsonObject(text: String): JsonObject? = runCatching {
+        json.parseToJsonElement(text.trim()).jsonObject
+    }.getOrNull()
+
+    private fun JsonObject?.str(key: String): String =
+        this?.get(key)?.jsonPrimitive?.contentOrNull.orEmpty()
+}
+
+/** Pinned Android/NDK Craft CLI distribution built from the audited upstream commit. */
+object CraftAndroidDistribution {
+    const val UPSTREAM_COMMIT = "c4412fce8bdec458df093e0e1fcd2a2090105159"
+    const val VERSION_LABEL = "0.7.0+c4412fce-android-ndk27"
+    private const val RELEASE_BASE = "https://github.com/superman295/NexusAI-Android/releases/download/v6.0.0-alpha26"
+
+    data class Asset(val abi: String, val fileName: String, val sha256: String) {
+        val url: String get() = "$RELEASE_BASE/$fileName"
+    }
+
+    val assets = listOf(
+        Asset("aarch64", "craft-anything-cli-0.7.0-c4412fce-android-arm64", "d162e6ad4c55830942f6c87b10dd8082be672433d61631d957f2f3f8d795a30c"),
+        Asset("x86_64", "craft-anything-cli-0.7.0-c4412fce-android-x86_64", "7ab1d05990395abc6fc026e3ab09c1099c14405752950bbfadcf16b7edc6e8d0"),
+    )
+
+    fun assetForAbi(abi: String): Asset? {
+        val normalized = abi.trim().lowercase()
+        return assets.firstOrNull { it.abi == normalized }
+            ?: if (normalized == "arm64") assets.firstOrNull { it.abi == "aarch64" } else null
+    }
+
+    fun installCommand(asset: Asset): String {
+        val url = RemoteServerStore.shellQuote(asset.url)
+        val expected = RemoteServerStore.shellQuote(asset.sha256)
+        return """
+set -eu
+out="${'$'}HOME/craft-anything-cli"
+tmp="${'$'}out.download"
+if command -v curl >/dev/null 2>&1; then
+  curl -fL --retry 2 --connect-timeout 15 -o "${'$'}tmp" $url
+elif command -v wget >/dev/null 2>&1; then
+  wget -O "${'$'}tmp" $url
+else
+  echo "curl or wget is required in Termux to download the pinned Craft Anything Android build." >&2
+  exit 10
+fi
+printf '%s  %s\n' $expected "${'$'}tmp" | sha256sum -c - >/dev/null || {
+  echo "Pinned Craft Anything download hash mismatch; refusing to install it." >&2
+  rm -f "${'$'}tmp"
+  exit 11
+}
+mv "${'$'}tmp" "${'$'}out"
+chmod 700 "${'$'}out"
+"${'$'}out" --version
+""".trimIndent()
+    }
+}
+
+/** Executes pinned Craft Anything CLI commands through the existing authenticated Termux bridge. */
+class CraftCliBridge(private val termux: TermuxCommandBridge) {
+    private fun renderFailure(result: TermuxCommandResult): String =
+        "Craft command failed (exit ${result.exitCode}${if (result.timedOut) ", timed out" else ""}).\n" +
+            (if (result.stderr.isNotBlank()) result.stderr.take(2400) else result.stdout.take(1600))
+
+    suspend fun detectBinary(): String? {
+        val res = termux.execute(TermuxCommandRequest(CraftCliCommands.detectCommand(), timeoutMs = 10_000))
+        if (!res.isSuccess) return null
+        return res.stdout.lineSequence().firstOrNull { it.isNotBlank() }?.trim()
+    }
+
+    suspend fun detectAbi(): String? {
+        val res = termux.execute(TermuxCommandRequest("uname -m", timeoutMs = 10_000))
+        if (!res.isSuccess) return null
+        return res.stdout.lineSequence().firstOrNull { it.isNotBlank() }?.trim()
+    }
+
+    suspend fun installPinnedBinary(): CraftRunResult {
+        detectBinary()?.let { existing ->
+            return CraftRunResult(true, "Craft Anything CLI is already installed at $existing. Run craft_status for health/capabilities.", existing)
+        }
+        val abi = detectAbi() ?: return CraftRunResult(false, "Could not detect the Termux CPU architecture with uname -m.")
+        val asset = CraftAndroidDistribution.assetForAbi(abi)
+            ?: return CraftRunResult(false, "No pinned Craft Anything Android/NDK build exists for Termux architecture '$abi'. Supported: aarch64, x86_64.")
+        val res = termux.execute(TermuxCommandRequest(CraftAndroidDistribution.installCommand(asset), timeoutMs = 600_000))
+        if (!res.isSuccess) return CraftRunResult(false, renderFailure(res))
+        val binary = detectBinary() ?: return CraftRunResult(false, "Installer exited 0 but the pinned Craft Anything CLI is still not detectable. Output: " + res.stdout.take(800))
+        val out = buildString {
+            append("Pinned Craft Anything Android/NDK CLI installed.\n")
+            append("abi: ").append(abi).append('\n')
+            append("binary: ").append(binary).append('\n')
+            append("version output: ").append(res.stdout.trim()).append('\n')
+            append("upstream commit: ").append(CraftAndroidDistribution.UPSTREAM_COMMIT).append('\n')
+            append("sha256 verified: ").append(asset.sha256).append('\n')
+            append("license: MIT OR Apache-2.0; preserve Craft Anything notices.\n")
+        }.trimEnd()
+        return CraftRunResult(true, out, binary)
+    }
+
+    suspend fun status(includeCapabilities: Boolean): CraftRunResult {
+        val binary = detectBinary() ?: return CraftRunResult(false, "Craft Anything CLI is not installed in Termux. Install a verified Android/NDK build first; the official Linux ARM64 release is not Android/Bionic-compatible.")
+        val version = runSimple(binary, listOf("--version"), 10_000)
+        if (!version.isSuccess) return CraftRunResult(false, renderFailure(version), binary)
+        val doctor = runSimple(binary, listOf("doctor", "--json"), 45_000)
+        val doctorSummary = if (doctor.isSuccess) CraftJsonParser.doctor(doctor.stdout) else null
+        val capabilities = if (includeCapabilities) runSimple(binary, listOf("--deep", "capabilities", "--json"), 60_000) else null
+        val caps = capabilities?.takeIf { it.isSuccess }?.let { CraftJsonParser.capabilities(it.stdout) }
+        val out = buildString {
+            append("Craft Anything bridge status\n")
+            append("binary: ").append(binary).append('\n')
+            append("version: ").append(version.stdout.trim()).append('\n')
+            if (doctorSummary != null) {
+                append("doctor: healthy=").append(doctorSummary.healthy).append(" ok=").append(doctorSummary.ok)
+                    .append(" optional/info=").append(doctorSummary.info).append(" failed=").append(doctorSummary.failed).append('\n')
+                if (doctorSummary.messages.isNotEmpty()) {
+                    append("doctor checks:\n")
+                    doctorSummary.messages.forEach { append("- ").append(it).append('\n') }
+                }
+            } else {
+                append("doctor: unavailable").append(if (doctor.stderr.isNotBlank()) " — " + doctor.stderr.take(300) else "").append('\n')
+            }
+            if (caps != null) {
+                append("capabilities: host=").append(caps.host).append(" tools=").append(caps.tools)
+                    .append(" optional_engines_found=").append(caps.enginesFound).append('\n')
+                if (caps.enginesMissing.isNotEmpty()) append("missing optional engines: ").append(caps.enginesMissing.joinToString(", ")).append('\n')
+            } else if (includeCapabilities) {
+                append("capabilities: unavailable")
+                if (capabilities != null && capabilities.stderr.isNotBlank()) append(" — ").append(capabilities.stderr.take(300))
+                append('\n')
+            }
+        }.trimEnd()
+        return CraftRunResult(doctorSummary?.healthy != false, out, binary)
+    }
+
+    suspend fun analyze(caseId: String, targetPath: String, analysis: String, deep: Boolean, query: String, limit: Int, timeoutMs: Long): CraftRunResult {
+        val argsForTarget: (String) -> List<String> = when (analysis) {
+            "triage" -> { dest -> listOf("core-target-triage", "--path", dest, "--json") }
+            "apk" -> { dest -> listOf("android-package-show", "--path", dest, "--json") }
+            "components" -> { dest -> listOf("android-components-list", "--path", dest, "--limit", limit.coerceIn(1, 500).toString(), "--json") }
+            "classes" -> { dest -> listOf("android-classes-find", "--path", dest, "--query", query, "--limit", limit.coerceIn(1, 500).toString(), "--json") }
+            "native_sections" -> { dest -> listOf("native-sections-list", dest, "--json") }
+            "native_functions" -> { dest -> listOf("native-functions-list", dest, "--limit", limit.coerceIn(1, 500).toString(), "--json") }
+            else -> return CraftRunResult(false, "Unknown analysis '$analysis'. Use triage, apk, components, classes, native_sections or native_functions.")
+        }
+        val stagedTarget = stageTargetIfNeeded(caseId, targetPath, CraftCliCommands.targetFileName(targetPath))
+        val cmd = CraftCliCommands.singleTargetCommand(caseId, stagedTarget, deep, argsForTarget)
+        val res = termux.execute(TermuxCommandRequest(cmd, timeoutMs = timeoutMs.coerceIn(10_000, 600_000)))
+        if (!res.isSuccess) return CraftRunResult(false, renderFailure(res), caseId = caseId, casePath = CraftCliCommands.casePath(caseId))
+        val ev = CraftJsonParser.evidence(res.stdout)
+            ?: return CraftRunResult(false, "Craft exited 0 but did not return valid evidence JSON. First output: " + res.stdout.take(800), caseId = caseId, casePath = CraftCliCommands.casePath(caseId))
+        return CraftRunResult(true, renderEvidence(ev, caseId), evidenceId = ev.id, caseId = caseId, casePath = CraftCliCommands.casePath(caseId))
+    }
+
+    suspend fun compare(caseId: String, leftPath: String, rightPath: String, deep: Boolean, maxRows: Int, timeoutMs: Long): CraftRunResult {
+        val stagedLeft = stageTargetIfNeeded(caseId, leftPath, "left-" + CraftCliCommands.targetFileName(leftPath))
+        val stagedRight = stageTargetIfNeeded(caseId, rightPath, "right-" + CraftCliCommands.targetFileName(rightPath))
+        val cmd = CraftCliCommands.compareCommand(caseId, stagedLeft, stagedRight, deep, maxRows)
+        val res = termux.execute(TermuxCommandRequest(cmd, timeoutMs = timeoutMs.coerceIn(10_000, 600_000)))
+        if (!res.isSuccess) return CraftRunResult(false, renderFailure(res), caseId = caseId, casePath = CraftCliCommands.casePath(caseId))
+        val ev = CraftJsonParser.evidence(res.stdout)
+            ?: return CraftRunResult(false, "Craft exited 0 but did not return valid comparison evidence JSON. First output: " + res.stdout.take(800), caseId = caseId, casePath = CraftCliCommands.casePath(caseId))
+        return CraftRunResult(true, renderEvidence(ev, caseId), evidenceId = ev.id, caseId = caseId, casePath = CraftCliCommands.casePath(caseId))
+    }
+
+    suspend fun evidence(caseId: String, evidenceId: String, detail: String): CraftRunResult {
+        val args = mutableListOf("core-evidence-show", "--detail", detail)
+        if (evidenceId.isNotBlank()) {
+            args += listOf("--evidence-id", evidenceId)
+        }
+        args += "--json"
+        val cmd = CraftCliCommands.projectCommand(caseId, deep = true, args)
+        val res = termux.execute(TermuxCommandRequest(cmd, timeoutMs = 45_000))
+        if (!res.isSuccess) return CraftRunResult(false, renderFailure(res), caseId = caseId, casePath = CraftCliCommands.casePath(caseId))
+        val text = res.stdout.trim()
+        val compact = if (text.length <= 12_000) text else text.take(11_000) + "\n… [truncated; use core-evidence-browse in a later MCP integration for paging]"
+        return CraftRunResult(true, compact, evidenceId = evidenceId, caseId = caseId, casePath = CraftCliCommands.casePath(caseId))
+    }
+
+    /**
+     * Files already inside Termux's private home can be copied by the shell. Anything else may be app-private or
+     * otherwise inaccessible to Termux, so stream it through the authenticated loopback binary-transfer endpoint.
+     */
+    suspend fun stageTargetIfNeeded(caseId: String, sourcePath: String, fileName: String): String {
+        val caseRoot = CraftCliCommands.casePath(caseId)
+        if (sourcePath.startsWith(caseRoot + "/")) return sourcePath
+        if (!File(sourcePath).exists()) return sourcePath // already inside Termux or otherwise shell-readable; the generated script copies and verifies it
+        val staged = "$caseRoot/input/$fileName"
+        val result = termux.writeBinaryFile(File(sourcePath), staged)
+        if (!result.success) {
+            throw IllegalStateException(
+                "Target is app-private or inaccessible to Termux and could not be transferred through the authenticated bridge: " +
+                    result.error.ifBlank { "unknown transfer error" },
+            )
+        }
+        return result.path.ifBlank { staged }
+    }
+
+    private suspend fun runSimple(binary: String, args: List<String>, timeoutMs: Long): TermuxCommandResult {
+        val quotedBinary = RemoteServerStore.shellQuote(binary)
+        val command = "exec $quotedBinary " + args.joinToString(" ") { RemoteServerStore.shellQuote(it) }
+        return termux.execute(TermuxCommandRequest(command, timeoutMs = timeoutMs))
+    }
+
+    private fun renderEvidence(ev: CraftEvidenceSummary, caseId: String): String = buildString {
+        append("Craft analysis evidence\n")
+        append("evidence_id: ").append(ev.id).append('\n')
+        append("operation: ").append(ev.operation).append('\n')
+        if (ev.summary.isNotBlank()) append("summary: ").append(ev.summary).append('\n')
+        append("confidence: ").append(ev.confidence).append(" | authority: ").append(ev.authority)
+        if (ev.host.isNotBlank()) append(" | host: ").append(ev.host)
+        append('\n')
+        if (ev.coverageStatus.isNotBlank()) append("coverage: ").append(ev.coverageStatus).append('\n')
+        append("case: ").append(caseId).append(" | project: ").append(CraftCliCommands.projectPath(caseId)).append('\n')
+        if (ev.limitations.isNotEmpty()) {
+            append("limitations:\n")
+            ev.limitations.take(8).forEach { append("- ").append(it).append('\n') }
+        } else {
+            append("limitations: none reported by the tool\n")
+        }
+    }.trimEnd()
+}
