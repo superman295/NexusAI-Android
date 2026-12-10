@@ -1,5 +1,17 @@
 # Changelog — NEXUS AI
 
+## [6.0.0-alpha27] - 2026-12-10
+
+### Added
+- Navegador persistente de investigações Craft: casos `nexus-re-cases` podem ser listados e reabertos no Reverse Engineering Studio sem repetir análises.
+- Evidências `.cany` passam a aparecer como registros navegáveis com operação, resumo, confiança, autoridade quando informada, cobertura e acesso ao detalhe resumido.
+- Nova ferramenta curada `craft_cases` para o agente verificar investigações anteriores antes de repetir trabalho.
+
+### Validation
+- Comparação de versões pela UI validada no emulador com evidência `core_archives_compare` real.
+- Análise de seções nativas pela UI validada no emulador com evidência `native_sections_list` real.
+- Esta continua sendo uma prerelease de engenharia reversa; validação física Galaxy A54 e fluxos avançados permanecem pendentes.
+
 ## [6.0.0-alpha26] - 2026-12-10
 
 ### Added

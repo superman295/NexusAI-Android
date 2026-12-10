@@ -1,3 +1,12 @@
+## 2026-12-10 — NEXUS 6.0.0-alpha27 validation candidate
+
+- Implementado navegador persistente de investigações Craft no Reverse Engineering Studio: casos `.cany` existentes são listados automaticamente, podem ser reabertos sem repetir análise e exibem evidências resumidas navegáveis.
+- Adicionada ferramenta curada `craft_cases`, permitindo que o agente verifique investigações anteriores antes de repetir trabalho.
+- Evidências ausentes/incompletas não são inventadas: quando o resumo upstream omite autoridade, a UI informa explicitamente `not reported`/`não informado`.
+- Validação live do APK final no emulador: listagem automática de 10 casos, abertura de `apk-49d062319c9fe354` com evidência persistida e análise nativa `native_sections_list` em Deep mode retornando evidência real `ev_5085d3a7fbcf7aef52aabf080327229522e355e31e555aacd813299cdede7788`.
+- Validação final completa registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA27.md`: 1.655 testes/flavor, 0 falhas/erros, lint/build/assinatura/zipalign aprovados e atualização alpha26→alpha27 preservada no emulador.
+- Estado: alpha27 validada localmente neste ambiente; não é a versão final completa da plataforma 6.0 nem a plataforma completa de engenharia reversa.
+
 ## 2026-12-10 — NEXUS 6.0.0-alpha25 validation candidate
 
 - Corrigida lacuna de integridade em projetos: `ProjectWorkspaceStore.createOrImport` agora rejeita diretório canônico já importado dentro do mutex, cobrindo corridas entre UI/agente e aliases de caminho.

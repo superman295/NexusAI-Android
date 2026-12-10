@@ -128,7 +128,7 @@ llvm-strip target/x86_64-linux-android/debug/craft-anything-cli
 | Descoberta dinâmica de toolsets | não direto | sim | opcional | implementada |
 | Análise estática de APK/Manifest/permissões/componentes/classes | não | sim | sim | núcleo provado |
 | Análise estática ELF/seções/funções | não | sim | sim | núcleo provado em ARM64 analisado e x86_64 host |
-| Comparação de arquivos | não | sim | sim | provada no Termux emulador; validação pela UI/agente ainda pendente |
+| Comparação de arquivos | não | sim | sim | provada no Termux emulador e pela UI alpha26/27 |
 | Análise Unity/Unreal/archives | não | parcial | sim | ferramentas upstream existem; allowlist MCP inicial inclui `game_`, mas fluxo completo ainda não validado |
 | JADX/Apktool | não garantido | não validado | recomendado | depende de Java/ambiente externo |
 | Ghidra/pseudocódigo pesado | não | não recomendado | sim | remoto recomendado |
@@ -136,7 +136,7 @@ llvm-strip target/x86_64-linux-android/debug/craft-anything-cli
 | Frida/runtime dinâmico | não | não validado | depende | bloqueado; upstream não verificado |
 | Web/browser avançado | WebView NEXUS separado | não | recomendado | ainda não integrado ao Craft |
 | Reconstrução Study→Build→Check→Refine→Ready | não | parcial conceitual | sim | ainda não implementada como fluxo NEXUS |
-| Execução persistente longa | fila NEXUS existente | processos Termux existentes | workers SSH existentes | integração específica Craft ainda pendente |
+| Execução persistente longa | fila NEXUS existente | processos Termux existentes | workers SSH existentes | casos/evidências persistem; fila/cancelamento específicos Craft ainda pendentes |
 | Galaxy A54 ARM64 físico | — | pendente | — | validação física obrigatória pendente |
 
 ## 8. Limitações honestas atuais
@@ -155,8 +155,8 @@ llvm-strip target/x86_64-linux-android/debug/craft-anything-cli
 ## 9. Próximas etapas necessárias
 
 1. Validar anexo binário pelo seletor Android → transferência → análise pelo fluxo real do app; a tentativa atual não encontrou `.so` arbitrário no picker.
-2. Validar `craft_mcp_call`/comparação/nativo pela UI ou por uma conversa real do agente, além das provas já obtidas por UI/debug e terminal.
-3. Implementar navegador de casos/evidências e recuperação de artefatos exportados.
+2. Validar `craft_mcp_call` por uma conversa real do agente, além das provas já obtidas por UI/debug e terminal.
+3. Implementar recuperação visual de artefatos exportados e grafos/relatórios mais ricos.
 4. Integrar cancelamento, progresso e fila persistente.
 5. Implementar roteamento remoto dedicado para ferramentas pesadas.
 6. Implementar fluxo Study→Build→Check→Refine→Ready.

@@ -248,7 +248,7 @@ fun ReverseEngineeringStudioScreen() {
                                 Text(item.operation, fontWeight = FontWeight.SemiBold)
                                 Text(item.summary.ifBlank { item.id }, style = MaterialTheme.typography.bodySmall, maxLines = if (advanced) 6 else 3)
                                 Text(
-                                    reTr("confidence: ${item.confidence} · authority: ${item.authority} · coverage: ${item.coverageStatus}", "confiança: ${item.confidence} · autoridade: ${item.authority} · cobertura: ${item.coverageStatus}"),
+                                    reTr("confidence: ${item.confidence} · authority: ${displayValue(item.authority)} · coverage: ${displayValue(item.coverageStatus)}", "confiança: ${item.confidence} · autoridade: ${displayValue(item.authority)} · cobertura: ${displayValue(item.coverageStatus)}"),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -373,6 +373,8 @@ fun ReverseEngineeringStudioScreen() {
 }
 
 
+private fun displayValue(value: String): String = value.ifBlank { reTr("not reported", "não informado") }
+
 private fun formatCaseEvidence(case: String, records: List<CraftEvidenceListItem>, total: Int, unknownCount: Int): String = buildString {
     append(reTr("Persisted evidence for case ", "Evidências persistidas do caso ")).append(case).append('\n')
     append(reTr("records", "registros")).append(": ").append(total).append(" | ").append(reTr("unknowns", "pendências")).append(": ").append(unknownCount).append('\n')
@@ -381,8 +383,8 @@ private fun formatCaseEvidence(case: String, records: List<CraftEvidenceListItem
     } else {
         records.take(20).forEach { item ->
             append("- ").append(item.operation).append(": ").append(item.summary.ifBlank { item.id }).append('\n')
-            append("  ").append(reTr("confidence", "confiança")).append('=').append(item.confidence)
-                .append(' ').append(reTr("authority", "autoridade")).append('=').append(item.authority)
+            append("  ").append(reTr("confidence", "confiança")).append('=').append(displayValue(item.confidence))
+                .append(' ').append(reTr("authority", "autoridade")).append('=').append(displayValue(item.authority))
             if (item.subjectSha256.isNotBlank()) append(" sha256=").append(item.subjectSha256.take(16)).append('…')
             append('\n')
         }
