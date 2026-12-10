@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -59,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import com.nexusai.app.AppGraph
 import com.nexusai.app.OperationMode
 import com.nexusai.app.AgentOperationLevel
+import com.nexusai.i18n.Lang
 import com.nexusai.i18n.tr
 import com.nexusai.background.AutonomousTaskService
 import com.nexusai.background.TaskExecutionMode
@@ -77,6 +79,8 @@ import com.nexusai.remote.RemoteServerProfile
 import com.nexusai.remote.RemoteServerStore
 import com.nexusai.remote.RemoteSshSupport
 import com.nexusai.runtime.RuntimeExecutionRequest
+import com.nexusai.runtime.RuntimeManualSafety
+import com.nexusai.runtime.RuntimeUserPresentation
 import com.nexusai.security.SecretRedactor
 import com.nexusai.termux.TermuxCommandRequest
 import com.nexusai.termux.TermuxStatus
@@ -186,8 +190,8 @@ private fun HubTab.searchTerms(): String = when (this) {
     HubTab.STUDIO -> "estúdio vídeo filme edição áudio timeline narração fotografia legenda reels mp4"
     HubTab.PROJECTS -> "minecraft bedrock addon build projeto checkpoint plano"
     HubTab.IDE -> "editor json xml código índice semântico arquivo sintaxe"
-    HubTab.TERMUX -> "terminal shell comando android python processo"
-    HubTab.REMOTE -> "ssh scp nuvem remoto vps worker chave fingerprint"
+    HubTab.TERMUX -> "terminal shell comando android python processo docker container runtime runtimes execução manual"
+    HubTab.REMOTE -> "ssh scp nuvem remoto vps worker chave fingerprint docker container servidor runtime runtimes"
     HubTab.ROUTINES -> "rotinas lembrete repetição calendário diário horário agenda automação"
     HubTab.WORKFLOWS -> "workflow fluxo n8n automação visual etapas agenda evento social produção"
     HubTab.BACKGROUND -> "fila background pausa jobs cancelar retomar"
@@ -1046,10 +1050,36 @@ private fun TermuxTab() {
     var runtimeOutput by remember { mutableStateOf("") }
     var running by remember { mutableStateOf(false) }
     var runtimeRunning by remember { mutableStateOf(false) }
+    var runtimeConfirmationVisible by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
+    fun executeManualRuntime() {
+        if (runtimeRunning) return
+        scope.launch {
+            runtimeRunning = true
+            runtimeOutput = hubTr("Running...", "Executando...")
+            val result = runCatching {
+                val request = RuntimeExecutionRequest(
+                    command = runtimeCommand,
+                    runtimeId = runtimeId.trim(),
+                    timeoutMs = 60_000,
+                )
+                val selected = AppGraph.runtimeCenter.select(request)
+                    ?: error(hubTr("No shell-capable runtime is available for this request.", "Nenhum runtime com shell está disponível para este pedido."))
+                selected.first.execute(request)
+            }.getOrElse { e ->
+                runtimeOutput = hubTr("Error: ${e.message}", "Erro: ${e.message}")
+                runtimeRunning = false
+                return@launch
+            }
+            AppGraph.audit.record("RUNTIME", "manual_exec", "runtime=${result.runtimeId} exit=${result.exitCode} cmd=${SecretRedactor.redact(runtimeCommand).take(180)}")
+            runtimeOutput = result.render()
+            runtimeRunning = false
+        }
+    }
+
+    LaunchedEffect(Lang.portuguese) {
         status = AppGraph.termuxBridge.status()
-        runtimeReport = AppGraph.runtimeCenter.renderCapabilities(AppGraph.runtimeCenter.list())
+        runtimeReport = RuntimeUserPresentation.render(AppGraph.runtimeCenter.list(), Lang.portuguese)
     }
 
     LazyColumn(
@@ -1094,10 +1124,10 @@ private fun TermuxTab() {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         Text(hubTr("Universal runtimes", "Runtimes universais"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                        OutlinedButton(onClick = { scope.launch { runtimeReport = AppGraph.runtimeCenter.renderCapabilities(AppGraph.runtimeCenter.list()) } }) { Text(hubTr("Refresh", "Atualizar")) }
+                        OutlinedButton(onClick = { scope.launch { runtimeReport = RuntimeUserPresentation.render(AppGraph.runtimeCenter.list(), Lang.portuguese) } }) { Text(hubTr("Refresh", "Atualizar")) }
                     }
                     Text(hubTr("The agent chooses between these real environments for shell, builds, controlled Docker containers and file transfer. Android itself is not treated as a fake shell.", "O agente escolhe entre estes ambientes reais para shell, builds, containers Docker controlados e transferência de arquivos. O Android não é tratado como um shell fictício."), style = MaterialTheme.typography.bodySmall)
-                    if (runtimeReport.isNotBlank()) Text(runtimeReport, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                    if (runtimeReport.isNotBlank()) Text(runtimeReport, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -1105,7 +1135,7 @@ private fun TermuxTab() {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(hubTr("Manual runtime runner", "Execução manual de runtime"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    Text(hubTr("Run one command through a real registered runtime. Leave the id blank for automatic selection; use ssh:<server-id> for SSH or docker:<server-id> only for controlled Docker operations such as status, run, start, logs, stop or remove. The command executes immediately under your responsibility.", "Execute um comando em um runtime real registrado. Deixe o id vazio para seleção automática; use ssh:<server-id> para SSH ou docker:<server-id> somente para operações Docker controladas como status, run, start, logs, stop ou remove. O comando executa imediatamente sob sua responsabilidade."), style = MaterialTheme.typography.bodySmall)
+                    Text(hubTr("Run one command through a real registered runtime. Leave the id blank for automatic selection; use ssh:<server-id> for SSH or docker:<server-id> only for controlled Docker operations such as status, run, start, logs, stop or remove. Normal commands execute immediately; destructive commands and package changes ask for explicit confirmation first.", "Execute um comando em um runtime real registrado. Deixe o id vazio para seleção automática; use ssh:<server-id> para SSH ou docker:<server-id> somente para operações Docker controladas como status, run, start, logs, stop ou remove. Comandos normais executam imediatamente; comandos destrutivos e alterações de pacotes pedem confirmação explícita antes."), style = MaterialTheme.typography.bodySmall)
                     OutlinedTextField(
                         value = runtimeId,
                         onValueChange = { runtimeId = it },
@@ -1126,26 +1156,10 @@ private fun TermuxTab() {
                     Button(
                         enabled = !runtimeRunning && runtimeCommand.isNotBlank(),
                         onClick = {
-                            scope.launch {
-                                runtimeRunning = true
-                                runtimeOutput = hubTr("Running...", "Executando...")
-                                val result = runCatching {
-                                    val request = RuntimeExecutionRequest(
-                                        command = runtimeCommand,
-                                        runtimeId = runtimeId.trim(),
-                                        timeoutMs = 60_000,
-                                    )
-                                    val selected = AppGraph.runtimeCenter.select(request)
-                                        ?: error(hubTr("No shell-capable runtime is available for this request.", "Nenhum runtime com shell está disponível para este pedido."))
-                                    selected.first.execute(request)
-                                }.getOrElse { e ->
-                                    runtimeOutput = hubTr("Error: ${e.message}", "Erro: ${e.message}")
-                                    runtimeRunning = false
-                                    return@launch
-                                }
-                                AppGraph.audit.record("RUNTIME", "manual_exec", "runtime=${result.runtimeId} exit=${result.exitCode} cmd=${SecretRedactor.redact(runtimeCommand).take(180)}")
-                                runtimeOutput = result.render()
-                                runtimeRunning = false
+                            if (RuntimeManualSafety.assess(runtimeCommand, runtimeId.trim()).requiresConfirmation) {
+                                runtimeConfirmationVisible = true
+                            } else {
+                                executeManualRuntime()
                             }
                         },
                     ) { Text(if (runtimeRunning) hubTr("Running...", "Executando...") else hubTr("Execute in runtime", "Executar no runtime")) }
@@ -1190,6 +1204,42 @@ private fun TermuxTab() {
                 }
             }
         }
+    }
+
+    if (runtimeConfirmationVisible) {
+        val assessment = RuntimeManualSafety.assess(runtimeCommand, runtimeId.trim())
+        AlertDialog(
+            onDismissRequest = { runtimeConfirmationVisible = false },
+            title = { Text(hubTr("Confirm sensitive runtime command", "Confirmar comando sensível no runtime")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        if (assessment.destructive) {
+                            hubTr("This command can delete data, stop processes/containers or change the system irreversibly. Review it carefully before executing.", "Este comando pode apagar dados, interromper processos/containers ou alterar o sistema de forma irreversível. Revise com cuidado antes de executar.")
+                        } else {
+                            hubTr("This command installs, removes or updates packages and can change the environment. Review it carefully before executing.", "Este comando instala, remove ou atualiza pacotes e pode alterar o ambiente. Revise com cuidado antes de executar.")
+                        },
+                    )
+                    Text(hubTr("Runtime: ", "Runtime: ") + runtimeId.ifBlank { hubTr("automatic selection", "seleção automática") }, style = MaterialTheme.typography.bodySmall)
+                    Text(runtimeCommand, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !runtimeRunning,
+                    onClick = {
+                        runtimeConfirmationVisible = false
+                        executeManualRuntime()
+                    },
+                ) { Text(hubTr("Execute anyway", "Executar mesmo assim")) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    runtimeConfirmationVisible = false
+                    runtimeOutput = hubTr("Execution cancelled before running.", "Execução cancelada antes de iniciar.")
+                }) { Text(hubTr("Cancel", "Cancelar")) }
+            },
+        )
     }
 }
 
