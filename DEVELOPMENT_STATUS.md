@@ -429,6 +429,7 @@ Final 3.0.0 validation: 1,347 unit tests passed (0 failures/errors, 1 skipped); 
 - Testes Python do servidor endurecido: 5/5; proxy MCP live retornou `craft-anything`/`0.7.0` após hardening de reinicialização/serialização.
 - APK lite release alpha26 assinado/zipalinhado instalado in-place sobre alpha25 no emulador (`versionCode` 45→46), preservando assinatura esperada.
 - Reverse Engineering Studio no APK release final exibiu `Ready · craft-anything-cli 0.7.0` e analisou APK real em Deep mode com evidência `ev_295a43d40116ac8ecba212887ca1b292f929cd4790451dc6d568ea922507db84`.
+- Após publicação dos assets alpha26, `Install pinned CLI` baixou o asset x86_64 da release, verificou SHA-256 `7ab1d05990395abc6fc026e3ab09c1099c14405752950bbfadcf16b7edc6e8d0` e executou `craft-anything-cli 0.7.0` no Termux do emulador.
 - Em validações de implementação/debug: descoberta MCP retornou 17 toolsets/38 ferramentas visíveis; `android_package_show` via MCP retornou evidência persistida para APK real; proxy manual retornou evidência `ev_0700935907cf4d2091529d5c1009f9c250bb682f392f4b45d3e9474fae9f3e08`.
 - Comparação alpha24→alpha25 no Termux retornou evidência `ev_e21a762590fa0fa16817bb0e4a4250076cee560c05e5bf47c4c63c8171f63195` com 5 adicionados, 5 removidos, 8 alterados e 1.368 inalterados.
 - Relatório detalhado: `docs/VALIDATION_NEXUS_6_0_ALPHA26.md`.

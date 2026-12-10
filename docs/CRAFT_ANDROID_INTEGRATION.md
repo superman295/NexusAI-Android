@@ -123,7 +123,7 @@ llvm-strip target/x86_64-linux-android/debug/craft-anything-cli
 | Anexar APK/binário sem enviar bytes ao modelo | parcial | sim | não necessário | implementado; bytes ficam em arquivo local |
 | Transferência para workspace controlado | não | sim | opcional | implementado via endpoint autenticado |
 | CLI Craft estática básica | não embutida | sim | sim | provado no emulador x86_64 |
-| Instalação assistida por hash pinado | não | sim | não | implementada; depende dos assets publicados |
+| Instalação assistida por hash pinado | não | sim | não | validada end-to-end no emulador x86_64 com asset publicado |
 | MCP stdio real | não direto | sim | opcional | provado no emulador x86_64 |
 | Descoberta dinâmica de toolsets | não direto | sim | opcional | implementada |
 | Análise estática de APK/Manifest/permissões/componentes/classes | não | sim | sim | núcleo provado |
@@ -156,9 +156,8 @@ llvm-strip target/x86_64-linux-android/debug/craft-anything-cli
 
 1. Validar anexo binário pelo seletor Android → transferência → análise pelo fluxo real do app; a tentativa atual não encontrou `.so` arbitrário no picker.
 2. Validar `craft_mcp_call`/comparação/nativo pela UI ou por uma conversa real do agente, além das provas já obtidas por UI/debug e terminal.
-3. Publicar assets ARM64/x86_64 exatos usados pelo instalador pinado e validar `craft_setup` end-to-end.
-4. Implementar navegador de casos/evidências e recuperação de artefatos exportados.
-5. Integrar cancelamento, progresso e fila persistente.
-6. Implementar roteamento remoto dedicado para ferramentas pesadas.
-7. Implementar fluxo Study→Build→Check→Refine→Ready.
-8. Validar tudo no Galaxy A54 físico antes de qualquer declaração estável/final.
+3. Implementar navegador de casos/evidências e recuperação de artefatos exportados.
+4. Integrar cancelamento, progresso e fila persistente.
+5. Implementar roteamento remoto dedicado para ferramentas pesadas.
+6. Implementar fluxo Study→Build→Check→Refine→Ready.
+7. Validar tudo no Galaxy A54 físico antes de qualquer declaração estável/final.

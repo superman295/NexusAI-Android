@@ -48,6 +48,19 @@ Depois do hardening de reinicialização/serialização do proxy:
 - `initialize` retornou `craft-anything`/`0.7.0`;
 - `list_toolsets` retornou sucesso sem erro MCP.
 
+### Instalação pinada end-to-end após publicação dos assets
+
+Depois que os assets Craft foram publicados na prerelease alpha26, o binário x86_64 existente foi temporariamente removido do caminho normal no emulador e `Install pinned CLI` foi executado pelo Reverse Engineering Studio no APK release final. Resultado observado na UI:
+
+- `Pinned Craft Anything Android/NDK CLI installed.`;
+- `abi: x86_64`;
+- `binary: /data/data/com.termux/files/home/craft-anything-cli`;
+- `version output: craft-anything-cli 0.7.0`;
+- `upstream commit: c4412fce8bdec458df093e0e1fcd2a2090105159`;
+- `sha256 verified: 7ab1d05990395abc6fc026e3ab09c1099c14405752950bbfadcf16b7edc6e8d0`.
+
+Verificação independente no Termux confirmou o mesmo SHA-256 e `--version` retornando `craft-anything-cli 0.7.0`.
+
 ### Reverse Engineering Studio no APK release final
 
 Fluxo validado no APK lite final assinado, após atualização alpha25→alpha26:
@@ -79,9 +92,9 @@ Resumo observado da evidência: `com.nexusai.android` versão `6.0.0-alpha25`, S
 | `NexusAI-6.0.0-alpha26.apk` | 6.862.514 bytes | `b89d23615cd843117086219a3b3a1c71ab8cff0caf8ab92203ae5fd45e217258` |
 | `NexusAI-6.0.0-alpha26-full.apk` | 19.313.527 bytes | `fcdf425b6ed7845b6ca5ab22f6874b653c568c9fa4f3169d5026b44fa2ffafd2` |
 
-## Assets Craft pinados preparados
+## Assets Craft pinados publicados
 
-Estes assets ainda precisam ser publicados junto da prerelease para que `craft_setup` seja validado end-to-end pelas URLs constantes:
+Estes assets foram publicados junto da prerelease e baixados novamente para verificação de checksum:
 
 | Artefato | SHA-256 esperado |
 |---|---|
@@ -95,7 +108,7 @@ Estes assets ainda precisam ser publicados junto da prerelease para que `craft_s
 - o seletor Android não mostrou um `.so` arbitrário durante a tentativa de validação; importação pelo picker permanece parcialmente validada;
 - nenhuma credencial real de provedor/GitHub foi usada nesta etapa;
 - não há ainda validação de um modelo decidindo espontaneamente usar `craft_*` em uma conversa real;
-- assets Craft ainda não estavam publicados quando esta validação local foi escrita; portanto `craft_setup` ainda não é declarado validado end-to-end;
+- `craft_setup` foi validado end-to-end no emulador x86_64 após publicação dos assets, mas ainda precisa ser validado no Galaxy A54 ARM64 físico;
 - ferramentas JADX/Apktool/Ghidra/Frida/adb/browser avançado continuam não validadas ou bloqueadas;
 - cancelamento/progresso MCP e fila durável específica Craft ainda não estão completamente integrados;
 - fluxo Study→Build→Check→Refine→Ready, agentes especializados, jogos/web e roteamento remoto dedicado permanecem pendentes;
