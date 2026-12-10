@@ -76,7 +76,7 @@ internal class RoutineModule(private val access: RoutineAccess?) : ToolModule {
         }
         val card = RoutineCard(RoutineJson.encode(parsed, forModel = true), placeFrom, placeAddress, permission)
         val steps = RoutineText.steps(parsed.action).joinToString(", ") { it.text }
-        val need = permission?.let { tr(" This routine also needs the ${it.label} permission to fire (the [Allow permission] button under the card).", " 이 루틴이 울리려면 ${it.label} 권한도 필요해요(카드 아래 [권한 허용]).") }.orEmpty()
+        val need = permission?.let { tr(" This routine also needs the ${it.label} permission to fire (the [Allow permission] button under the card).", " 이 루틴이 울리려면 ${it.label} 권한도 필요해요(카드 아래 [권한 허용]).", " Esta rotina também precisa da permissão ${it.label} para disparar (botão [Permitir permissão] abaixo do cartão).") }.orEmpty()
         return ToolResult(
             tr(
                 "OK: a preview card is showing (${RoutineText.whenText(parsed.trigger)} -> $steps). Not saved yet: the user must tap [Save routine] on the card.$need Tell them briefly, then call finish.",

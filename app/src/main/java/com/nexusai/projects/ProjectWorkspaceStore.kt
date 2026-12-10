@@ -11,6 +11,10 @@ import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.UUID
 
+class ProjectAlreadyExistsException(val existing: ProjectRecord) : IllegalArgumentException(
+    "project directory is already imported as '${existing.name}' (id=${existing.id})",
+)
+
 /**
  * Persistent JSON-backed store for managed software projects, checkpoints, tasks, logs, and modification history.
  */
@@ -49,6 +53,12 @@ class ProjectWorkspaceStore(
         tmp.renameTo(storeFile)
     }
 
+    private fun directoryKey(file: File): String = runCatching {
+        file.canonicalFile.absolutePath
+    }.getOrElse {
+        file.absoluteFile.absolutePath
+    }.trimEnd(File.separatorChar)
+
     suspend fun createOrImport(
         name: String,
         localDir: String,
@@ -58,6 +68,10 @@ class ProjectWorkspaceStore(
     ): ProjectRecord = mutex.withLock {
         ensureLoadedLocked()
         val dirFile = File(localDir)
+        val dirKey = directoryKey(dirFile)
+        _projects.value.firstOrNull { directoryKey(File(it.localDir)) == dirKey }?.let { existing ->
+            throw ProjectAlreadyExistsException(existing)
+        }
         dirFile.mkdirs()
 
         val analysis = fileTools?.let { runCatching { it.analyzeProject(localDir) }.getOrNull() }
@@ -179,6 +193,52 @@ class ProjectWorkspaceStore(
             return ProjectType.CUSTOM
         }
 
+        private val bedrockValidationCommand = """
+            python3 - <<'PY'
+            import glob, json, re, sys
+            uuid_re = re.compile(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')
+            errors = []
+            files = sorted(glob.glob('**/manifest.json', recursive=True))
+            if not files:
+                errors.append('missing manifest.json')
+            def valid_version(value):
+                return isinstance(value, list) and len(value) == 3 and all(isinstance(x, int) and x >= 0 for x in value)
+            for path in files:
+                try:
+                    with open(path, encoding='utf-8') as fh:
+                        data = json.load(fh)
+                except Exception as exc:
+                    errors.append(path + ': invalid JSON: ' + str(exc))
+                    continue
+                header = data.get('header')
+                if not isinstance(header, dict):
+                    errors.append(path + ': missing header object')
+                    continue
+                if not isinstance(header.get('uuid'), str) or not uuid_re.match(header.get('uuid', '')):
+                    errors.append(path + ': header uuid missing or not UUID format')
+                if not valid_version(header.get('version')):
+                    errors.append(path + ': header version must be three non-negative integers')
+                modules = data.get('modules')
+                if not isinstance(modules, list) or not modules:
+                    errors.append(path + ': modules missing or empty')
+                    continue
+                for index, module in enumerate(modules):
+                    if not isinstance(module, dict):
+                        errors.append(path + ': module ' + str(index) + ' is not an object')
+                        continue
+                    if not isinstance(module.get('type'), str) or not module.get('type'):
+                        errors.append(path + ': module ' + str(index) + ' missing type')
+                    if not isinstance(module.get('uuid'), str) or not uuid_re.match(module.get('uuid', '')):
+                        errors.append(path + ': module ' + str(index) + ' uuid missing or not UUID format')
+                    if not valid_version(module.get('version')):
+                        errors.append(path + ': module ' + str(index) + ' version must be three non-negative integers')
+            print('bedrock manifests:', len(files), 'validation errors:', len(errors))
+            for error in errors:
+                print('ERROR', error)
+            sys.exit(1 if errors else 0)
+            PY
+        """.trimIndent()
+
         fun defaultBuildConfig(type: ProjectType): ProjectBuildConfig = when (type) {
             ProjectType.ANDROID -> ProjectBuildConfig(
                 buildCommand = "./gradlew assembleDebug --console=plain",
@@ -201,8 +261,8 @@ class ProjectWorkspaceStore(
                 testCommand = "ctest --test-dir build --output-on-failure",
             )
             ProjectType.MINECRAFT_BEDROCK -> ProjectBuildConfig(
-                buildCommand = "validate_bedrock",
-                testCommand = "validate_bedrock",
+                buildCommand = bedrockValidationCommand,
+                testCommand = bedrockValidationCommand,
             )
             else -> ProjectBuildConfig()
         }

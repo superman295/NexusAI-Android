@@ -28,8 +28,8 @@ fun confirmCopy(category: RiskCategory, summary: String): ConfirmCopy {
         val total = paths.size + extra
         return ConfirmCopy(
             kicker = tr("Confirm delete", "삭제 확인"),
-            question = tr("Move $total file${if (total == 1) "" else "s"} to the trash?", "파일 ${total}개를 휴지통으로 옮길까요?"),
-            details = paths + listOfNotNull(if (extra > 0) tr("$extra more", "외 ${extra}개") else null),
+            question = tr("Move $total file${if (total == 1) "" else "s"} to the trash?", "파일 ${total}개를 휴지통으로 옮길까요?", "Mover $total arquivo${if (total == 1) "" else "s"} para a lixeira?"),
+            details = paths + listOfNotNull(if (extra > 0) tr("$extra more", "외 ${extra}개", "mais $extra") else null),
             monoDetails = true,
             note = tr("Moves them to the app's trash folder (.NexusAITrash). You can restore them later.", "앱 휴지통 폴더(.NexusAITrash)로 옮겨요. 나중에 되돌릴 수 있어요."),
             allowLabel = tr("Move to trash", "휴지통으로 옮기기"),
@@ -43,10 +43,10 @@ fun confirmCopy(category: RiskCategory, summary: String): ConfirmCopy {
         val body = rest.substringAfter('\n', "")
         return ConfirmCopy(
             kicker = tr("Confirm text message", "문자 전송 확인"),
-            question = tr("Send this text to $to?", if (named) "${to}에게 이 문자를 보낼까요?" else "${to}에 이 문자를 보낼까요?"),
+            question = tr("Send this text to $to?", if (named) "${to}에게 이 문자를 보낼까요?" else "${to}에 이 문자를 보낼까요?", "Enviar este texto para $to?"),
             details = listOf(body),
             monoDetails = false,
-            note = tr("To $to · ${body.length} characters", "${if (named) "받는 사람" else "받는 번호"} $to · ${body.length}자"),
+            note = tr("To $to · ${body.length} characters", "${if (named) "받는 사람" else "받는 번호"} $to · ${body.length}자", "Para $to · ${body.length} caracteres"),
             allowLabel = tr("Send", "보내기"),
         )
     }
@@ -56,7 +56,7 @@ fun confirmCopy(category: RiskCategory, summary: String): ConfirmCopy {
         val name = rest.substringAfter('\n', "").trim()
         return ConfirmCopy(
             kicker = tr("Confirm call", "전화 확인"),
-            question = if (name.isEmpty()) tr("Call $number?", "${number}에 전화할까요?") else tr("Call $name?", "${name}에게 전화할까요?"),
+            question = if (name.isEmpty()) tr("Call $number?", "${number}에 전화할까요?", "Ligar para $number?") else tr("Call $name?", "${name}에게 전화할까요?", "Ligar para $name?"),
             details = if (name.isEmpty()) emptyList() else listOf(number),
             monoDetails = false,
             note = tr("The call starts right away.", "허용하면 바로 전화가 걸려요."),
@@ -69,7 +69,7 @@ fun confirmCopy(category: RiskCategory, summary: String): ConfirmCopy {
         val time = lines.first()
         return ConfirmCopy(
             kicker = tr("Confirm alarm", "알람 확인"),
-            question = tr("Set an alarm for $time?", "${time}에 알람을 맞출까요?"),
+            question = tr("Set an alarm for $time?", "${time}에 알람을 맞출까요?", "Definir um alarme para $time?"),
             details = lines.drop(1).filter { it.isNotEmpty() },
             monoDetails = false,
             note = null,
@@ -81,7 +81,7 @@ fun confirmCopy(category: RiskCategory, summary: String): ConfirmCopy {
         val length = lines.first()
         return ConfirmCopy(
             kicker = tr("Confirm timer", "타이머 확인"),
-            question = tr("Start a $length timer?", "$length 타이머를 시작할까요?"),
+            question = tr("Start a $length timer?", "$length 타이머를 시작할까요?", "Iniciar um timer de $length?"),
             details = lines.drop(1).filter { it.isNotEmpty() },
             monoDetails = false,
             note = null,

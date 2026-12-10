@@ -230,8 +230,9 @@ class NexusSelfEvolvingValidationTest {
     fun nativeUpdateGuardsSecurityCoreAndSupportsGitHubBranchWorkflow() = runBlocking {
         val root = tmp.root
         val server = MockWebServer()
-        // Mock GitHub API: get ref -> create ref -> get file (404) -> put file -> dispatch workflow
+        // Mock GitHub API: get base ref -> probe new branch (404) -> create ref -> get file (404) -> put file -> dispatch workflow
         server.enqueue(MockResponse().setResponseCode(200).setBody("""{"object":{"sha":"abc123"}}"""))
+        server.enqueue(MockResponse().setResponseCode(404).setBody("""{"message":"Not Found"}"""))
         server.enqueue(MockResponse().setResponseCode(201).setBody("""{"ref":"refs/heads/evo/fix-1"}"""))
         server.enqueue(MockResponse().setResponseCode(404).setBody("""{"message":"Not Found"}"""))
         server.enqueue(MockResponse().setResponseCode(201).setBody("""{"commit":{"sha":"def456"}}"""))

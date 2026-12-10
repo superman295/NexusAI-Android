@@ -91,9 +91,9 @@ object DigestText {
     }
 
     fun replyPrompt(index: Int, at: String) =
-        tr("Write a draft reply to notification ${index + 1} ($at) under '${DigestBucket.REPLY.label()}' in the notification summary", "알림 요약의 '${DigestBucket.REPLY.label()}' ${index + 1}번 알림($at)에 보낼 답장 초안 써줘")
+        tr("Write a draft reply to notification ${index + 1} ($at) under '${DigestBucket.REPLY.label()}' in the notification summary", "알림 요약의 '${DigestBucket.REPLY.label()}' ${index + 1}번 알림($at)에 보낼 답장 초안 써줘", "Escreva um rascunho de resposta para a notificação ${index + 1} ($at) em '${DigestBucket.REPLY.label()}' no resumo de notificações")
 
-    fun trackPrompt(index: Int) = tr("Where is parcel ${index + 1} under '${DigestBucket.ARRIVAL.label()}' in the notification summary?", "알림 요약의 '${DigestBucket.ARRIVAL.label()}' ${index + 1}번 택배 어디쯤 왔는지 알려줘")
+    fun trackPrompt(index: Int) = tr("Where is parcel ${index + 1} under '${DigestBucket.ARRIVAL.label()}' in the notification summary?", "알림 요약의 '${DigestBucket.ARRIVAL.label()}' ${index + 1}번 택배 어디쯤 왔는지 알려줘", "Onde está a encomenda ${index + 1} em '${DigestBucket.ARRIVAL.label()}' no resumo de notificações?")
 
     /** "쿠팡 4 · Play 스토어 2": the rest by app, largest first, at most three. */
     fun restLine(items: List<StoredNotification>): String =
@@ -179,7 +179,7 @@ fun DigestScreen(onBack: () -> Unit, onPrompt: (String) -> Boolean, resumeTick: 
             when {
                 !access && items.isNullOrEmpty() -> AccessCard { Permissions.open(context, PermissionKey.NOTIFICATION_ACCESS) }
                 items == null -> Unit
-                items.isEmpty() -> Lead(tr("No notifications in the last ${DigestText.HOURS} hours.", "최근 ${DigestText.HOURS}시간 동안 받은 알림이 없어요."))
+                items.isEmpty() -> Lead(tr("No notifications in the last ${DigestText.HOURS} hours.", "최근 ${DigestText.HOURS}시간 동안 받은 알림이 없어요.", "Nenhuma notificação nas últimas ${DigestText.HOURS} horas."))
                 else -> {
                     Lead(DigestText.lead(groups.values.sumOf { it.size }, groups[DigestBucket.REPLY]?.size ?: 0))
                     notice?.let { Text(it, Modifier.padding(horizontal = 4.dp), fontSize = 12.5.sp, color = c.textSub) }
@@ -220,7 +220,7 @@ fun DigestScreen(onBack: () -> Unit, onPrompt: (String) -> Boolean, resumeTick: 
     if (clearDialog) {
         val rest = groups[DigestBucket.OTHER].orEmpty()
         DeleteDialog(
-            title = tr("Clear the other ${rest.size} notifications?", "나머지 알림 ${rest.size}개를 지울까요?"),
+            title = tr("Clear the other ${rest.size} notifications?", "나머지 알림 ${rest.size}개를 지울까요?", "Limpar as outras ${rest.size} notificações?"),
             body = tr("Clears them from the summary and the notification shade. Notifications that need a reply, money and parcels stay.", "알림 요약과 알림창에서 지워요. 답장 필요·돈·택배 알림은 그대로 둬요."),
             confirm = tr("Clear all", "모두 지우기"),
             onConfirm = {

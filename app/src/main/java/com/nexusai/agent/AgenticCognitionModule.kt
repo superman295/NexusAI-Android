@@ -8,7 +8,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /** Structured Plan-Execute-Review controls available to every connected model; state is deterministic and user-visible. */
-internal class AgenticCognitionModule(private val center: AgenticCenter) : ToolModule {
+internal class AgenticCognitionModule(private val center: AgenticCenter, private val ownerToken: String = "") : ToolModule {
     override val specs: List<ToolSpec> = listOf(
         ToolSpec(
             PLAN,
@@ -17,6 +17,8 @@ internal class AgenticCognitionModule(private val center: AgenticCenter) : ToolM
                 "objective" to str("User-visible objective in one sentence."),
                 "success_criteria" to arr(str("Observable result that must be true before finishing.")),
                 "steps" to arr(str("Ordered concise execution/verification step.")),
+                "step_dependencies" to arr(str("Optional dependency map in the form s3:s1,s2; dependencies must finish before that step starts.")),
+                "step_parents" to arr(str("Optional hierarchy map in the form s3:s1 for subtasks.")),
                 required = listOf("objective", "success_criteria", "steps"),
             ),
         ),
@@ -40,10 +42,20 @@ internal class AgenticCognitionModule(private val center: AgenticCenter) : ToolM
                 required = listOf("evidence", "gaps", "next_action"),
             ),
         ),
+        ToolSpec(
+            RECORD,
+            "Record provider-neutral operational memory for continuity across models/process restarts.",
+            obj(
+                "kind" to enumProp("Type of durable operational note.", listOf("decision", "artifact", "error")),
+                "text" to str("Concise factual note. For artifacts include file/result path or concrete output; never include secrets."),
+                required = listOf("kind", "text"),
+            ),
+        ),
+        ToolSpec(HANDOFF, "Return the provider-neutral handoff state that lets another model continue this task without losing objective, plan, evidence, decisions, artifacts, errors and next steps.", obj()),
         ToolSpec(STATUS, "Show the current structured agentic plan, evidence, review notes and phase.", obj()),
     )
 
-    override val userText: Set<String> = setOf(PLAN, STEP, REVIEW, STATUS)
+    override val userText: Set<String> = setOf(PLAN, STEP, REVIEW, RECORD, HANDOFF, STATUS)
 
     override suspend fun run(name: String, args: JsonObject, context: ToolContext): ToolResult = try {
         when (name) {
@@ -51,7 +63,7 @@ internal class AgenticCognitionModule(private val center: AgenticCenter) : ToolM
                 val objective = args.requireStr("objective")
                 val criteria = strings(args["success_criteria"])
                 val steps = strings(args["steps"])
-                val p = center.begin(objective, criteria, steps)
+                val p = center.begin(objective, criteria, steps, strings(args["step_dependencies"]), strings(args["step_parents"]), ownerToken)
                 ok("agentic plan created\n" + render(p))
             }
             STEP -> {
@@ -64,6 +76,18 @@ internal class AgenticCognitionModule(private val center: AgenticCenter) : ToolM
                 val p = center.review(args.requireStr("evidence"), args.requireStr("gaps"), args.requireStr("next_action"))
                 ok("review recorded\n" + render(p))
             }
+            RECORD -> {
+                val kind = args.requireStr("kind").lowercase()
+                val text = args.requireStr("text")
+                val p = when (kind) {
+                    "decision" -> center.recordDecision(text)
+                    "artifact" -> center.recordArtifact(text)
+                    "error" -> center.recordError(text)
+                    else -> return ToolResult("ERROR: invalid record kind", null, null, null)
+                }
+                ok("operational memory recorded\n" + render(p))
+            }
+            HANDOFF -> ok(center.handoff(ownerToken).ifBlank { "no active structured agentic plan for this run" })
             STATUS -> ok((center.plan.value?.let(::render) ?: "no active structured agentic plan") + "\n" + com.nexusai.model.ModelRoutingCenter.render())
             else -> ToolResult("ERROR: unknown tool $name", null, null, null)
         }
@@ -85,9 +109,14 @@ internal class AgenticCognitionModule(private val center: AgenticCenter) : ToolM
         append("steps:\n")
         p.steps.forEach { s ->
             append("- ").append(s.id).append(' ').append(s.status.name.lowercase()).append(": ").append(s.text)
+            if (s.dependsOn.isNotEmpty()) append(" | deps: ").append(s.dependsOn.joinToString(","))
+            append(" | attempts: ").append(s.attempts).append('/').append(s.maxAttempts)
             if (s.evidence.isNotBlank()) append(" | evidence: ").append(s.evidence)
             append('\n')
         }
+        if (p.decisions.isNotEmpty()) append("decisions:\n").append(p.decisions.takeLast(4).joinToString("\n") { "- $it" }).append('\n')
+        if (p.artifacts.isNotEmpty()) append("artifacts:\n").append(p.artifacts.takeLast(5).joinToString("\n") { "- $it" }).append('\n')
+        if (p.errors.isNotEmpty()) append("errors:\n").append(p.errors.takeLast(3).joinToString("\n") { "- $it" }).append('\n')
         if (p.reviewNotes.isNotEmpty()) append("reviews:\n").append(p.reviewNotes.takeLast(2).joinToString("\n"))
     }.trimEnd()
 
@@ -97,6 +126,8 @@ internal class AgenticCognitionModule(private val center: AgenticCenter) : ToolM
         const val PLAN = "agent_plan"
         const val STEP = "agent_step"
         const val REVIEW = "agent_review"
+        const val RECORD = "agent_record"
+        const val HANDOFF = "agent_handoff"
         const val STATUS = "agent_status"
     }
 }

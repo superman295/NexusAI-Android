@@ -262,7 +262,7 @@ fun ModelSettingsContent(
                 ) {
                     if (customText.isEmpty()) {
                         val example = choices.defaultModel.ifBlank { null }
-                        Text(if (example != null) tr("Model ID (e.g. $example)", "모델 ID (예: $example)") else tr("Model ID", "모델 ID"), fontSize = 14.sp, color = c.textSub)
+                        Text(if (example != null) tr("Model ID (e.g. $example)", "모델 ID (예: $example)", "ID do modelo (ex.: $example)") else tr("Model ID", "모델 ID"), fontSize = 14.sp, color = c.textSub)
                     }
                     BasicTextField(
                         customText,

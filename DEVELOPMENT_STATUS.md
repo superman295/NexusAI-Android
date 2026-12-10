@@ -1,3 +1,222 @@
+## 2026-12-10 — NEXUS 6.0.0-alpha25 validation candidate
+
+- Corrigida lacuna de integridade em projetos: `ProjectWorkspaceStore.createOrImport` agora rejeita diretório canônico já importado dentro do mutex, cobrindo corridas entre UI/agente e aliases de caminho.
+- Interface passou a desativar salvar/scaffold durante operação, traduzir duplicidade sem crash e exigir nome explícito do projeto; a validação live inicial havia mostrado que um segundo toque atrasado podia criar `NewProject` involuntário depois da limpeza do formulário.
+- Adicionado `docs/PHYSICAL_VALIDATION_GALAXY_A54.md` com checklist objetivo de validação física/credenciais reais exigida antes da versão estável.
+- Validação live do APK final no emulador: toque duplo deliberado persistiu exatamente um workspace, tentativa explícita de duplicidade foi bloqueada em português e remoção confirmada preservou arquivos físicos.
+- Validação final completa registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA25.md`: 1.639 testes/flavor, 0 falhas/erros, lint/build/assinatura/zipalign aprovados e atualização alpha24→alpha25 preservada no emulador.
+- Estado: alpha25 validada localmente neste ambiente; não é a versão final completa da plataforma 6.0, pois o gate físico/credenciais reais continua pendente.
+
+## 2026-12-10 — NEXUS 6.0.0-alpha24 validation candidate
+
+- Reestruturado o Painel de trabalho para português claro: acompanhamento de projetos, contagens compreensíveis, estados traduzidos e ações explicadas sem depender de jargão workspace/job/checkpoint nos textos principais.
+- Tipos de projeto e estados de tarefas/automação agora possuem rótulos legíveis centralizados em `HubStatusLabels`.
+- Ação de checkpoint virou `Salvar ponto de recuperação`; remoção de projeto usa confirmação mais direta e continua preservando arquivos físicos.
+- Textos rápidos da Central sobre automação, ambiente de execução e recuperação foram simplificados.
+- Validação live do APK final no emulador: texto rápido da Central, resumo do painel, cartão de projeto, criação manual de ponto de recuperação e confirmação de remoção verificados em português claro.
+- Validação final completa registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA24.md`: 1.636 testes/flavor, 0 falhas/erros, lint/build/assinatura/zipalign aprovados e atualização alpha23→alpha24 preservada no emulador.
+- Estado: alpha24 validada localmente neste ambiente; não é a versão final completa da plataforma 6.0.
+
+## 2026-12-10 — NEXUS 6.0.0-alpha23 validation candidate
+
+- Corrigida criação/importação simples de projetos: diretório padrão inalterado agora vira subpasta derivada do nome do projeto, evitando importar acidentalmente toda a raiz `NexusAIProjects` como workspace.
+- Formulário ganhou orientação clara em português, tratamento de erro sem crash, limpeza de campos após salvar e prevenção de workspaces duplicados pelo caminho canônico.
+- Remoção de projeto passou a exigir confirmação explícita e informa que arquivos físicos do diretório são preservados; apenas registro/checkpoints/histórico do workspace no NEXUS são removidos.
+- Validação live do APK final no emulador: subpasta automática criada, duplicidade bloqueada, cancelamento preservou workspace, remoção confirmada removeu registro e manteve diretório físico.
+- Validação final completa registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA23.md`: 1.633 testes/flavor, 0 falhas/erros, lint/build/assinatura/zipalign aprovados e atualização alpha22→alpha23 preservada no emulador.
+- Estado: alpha23 validada localmente neste ambiente; não é a versão final completa da plataforma 6.0.
+
+## 2026-12-10 — NEXUS 6.0.0-alpha22 validation candidate
+
+- Implementadas ações diretas reais na aba Projetos: `Analisar agora`, `Status + diff`, `Testar` e `Compilar` executam o próprio NEXUS Code/Termux sem depender de uma rodada de modelo apenas para operar um workspace já importado.
+- Testes e compilação exigem diálogo em português com projeto, diretório e comando exato; a execução revalida `expected_command` para impedir comando alterado depois da confirmação.
+- Corrigida lacuna real encontrada na validação live: modo operacional `AUTO` agora é resolvido antes da política de recursos nas ações diretas.
+- Comandos Git do NEXUS Code passam `safe.directory` somente para a raiz exata do projeto, cobrindo repositórios no armazenamento compartilhado Android/Termux sem editar configuração global do usuário.
+- Botões do projeto passaram a usar `FlowRow`, evitando que `Compilar`/`Remover` fiquem escondidos em rolagem horizontal.
+- Validação live do APK final no emulador: importação de projeto Python real, análise, status/diff Git, confirmação e execução de `pytest` com `1 passed`, confirmação e compilação `python3 -m py_compile` com exit 0.
+- Validação final completa registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA22.md`: 1.629 testes/flavor, 0 falhas/erros, lint/build/assinatura/zipalign aprovados e atualização alpha21→alpha22 preservada no emulador.
+- Estado: alpha22 validada localmente neste ambiente; não é a versão final completa da plataforma 6.0.
+
+## 2026-12-10 — NEXUS 6.0.0-alpha21 validation candidate
+
+- Implementada transferência manual real de arquivos na aba Terminal da Central: direção explícita, campos locais/remotos, validação prévia de URI/campos e confirmação obrigatória antes de transferir.
+- Corrigida falha real encontrada pela validação live no download Docker: os argumentos SCP do destino local/staging remoto estavam invertidos; teste unitário ajustado para impedir regressão.
+- Validação live do APK final no emulador: upload telefone→container e download container→telefone executados com confirmação manual, exit 0 visível, conteúdo `nexus-a21-live-transfer-1702` idêntico nas duas direções, container e staging removidos.
+- Validação final completa registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA21.md`: 1.627 testes/flavor, 0 falhas/erros, lint/build/assinatura/zipalign aprovados e instalação in-place do APK final preservada no emulador.
+- Estado: alpha21 validada localmente neste ambiente; não é a versão final completa da plataforma 6.0.
+
+## 2026-12-10 — NEXUS 6.0.0-alpha20 validation candidate
+
+- Implementada confirmação explícita no console manual de runtimes para comandos destrutivos e alterações de pacotes; operações Docker controladas `stop`/`remove` também pedem confirmação antes de executar.
+- Reescrita a apresentação do registry de runtimes para usuários em português, com guia rápido, nomes compreensíveis, disponibilidade/capacidades, uso recomendado e limites reais, sem dump técnico `available=...`.
+- Busca da Central ampliada para encontrar terminal/execução por `docker`, `container`, `runtime` e `execução manual`; o relatório de runtimes é regenerado quando o idioma muda.
+- Validação live do APK final no emulador: pesquisa `docker` encontrou Terminal local/remoto; registry exibiu `Guia rápido`, `Termux neste telefone` e `Docker em ...`; ciclo Docker real `status/start/ps/logs/stop/remove` completou com exit 0 no servidor autorizado da VM, com confirmação manual nos passos destrutivos e remoção confirmada no host.
+- Validação final completa registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA20.md`: 1.623 testes/flavor, 0 falhas/erros, lint/build/assinatura/zipalign aprovados e atualização alpha19→alpha20 preservada no emulador.
+- Estado: alpha20 validada localmente neste ambiente; não é a versão final completa da plataforma 6.0.
+
+## 2026-12-10 — NEXUS 6.0.0-alpha19 validation candidate
+
+- Implementado console manual de runtimes universais na aba Terminal, com seleção automática ou ids explícitos `ssh:<server-id>`/`docker:<server-id>` e aviso de execução imediata sob responsabilidade do usuário.
+- Corrigida recuperação de exit code no Termux `RUN_COMMAND`: stdout é capturado em arquivo privado antes do marcador; se o callback omitir `exitCode`, um segundo comando mínimo lê/remove o arquivo `nexus-rc-*` em vez de reportar `-1` incorretamente.
+- Validação live real no emulador: Termux exit 0; SSH real OpenSSH/Termux → servidor autorizado da VM exit 0; Docker `status` exit 0; container controlado `run alpine:3.20 -- echo docker-runtime-ok` exit 0 com stdout esperado.
+- Validação final completa registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA19.md`: 1.617 testes/flavor, 0 falhas/erros, lint/build/assinatura/zipalign aprovados e atualização alpha18→alpha19 preservada no emulador.
+- Estado: alpha19 validada localmente neste ambiente; não é a versão final completa da plataforma 6.0.
+
+## 2026-12-09 — NEXUS 6.0.0-alpha18 validation candidate
+
+- Completada tradução portuguesa explícita dos textos dinâmicos simples detectados em chamadas legadas `tr(en, ko)`, preservando placeholders e mantendo campos técnicos/provedores sem tradução forçada.
+- Corrigidos prompts de briefing/clima, plural de durações e condicionais de encomendas/respostas em português; adicionada regressão `PortugueseDynamicTextTest`.
+- Busca da Central movida para antes das ações rápidas; durante uma consulta, as ações rápidas ficam ocultas para priorizar resultados.
+- Auditoria lexical local: após a mudança, chamadas dinâmicas simples restantes sem terceiro argumento são apenas números puros; estáticos sem fallback são pontuação/nomes próprios invariantes.
+- Validação final completa registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA18.md`: 1.614 testes/flavor, 0 falhas/erros, lint/build/assinatura/zipalign aprovados, atualização alpha17→alpha18 preservada no emulador e busca da Central validada visualmente.
+- Estado: alpha18 validada localmente neste ambiente; não é a versão final completa da plataforma 6.0.
+
+## 2026-12-09 — NEXUS 6.0.0-alpha17 validation candidate
+
+- Implementada transferência real de arquivos individuais entre telefone e containers Docker gerenciáveis: destino `container://nexus-nome/caminho/absoluto`, staging SCP em `/tmp` no servidor confiável e `docker cp` verificado por label.
+- Upload/download limpam ou tentam limpar o staging remoto em sucesso, falha de cópia e exceções de transporte; erros de cleanup são reportados sem esconder incerteza quando SSH cai.
+- A superfície continua sem volumes, flags arbitrárias, modo privilegiado, rede host ou escolha arbitrária de caminho do host fora do staging temporário.
+- Evidência local complementar: semântica `docker cp` validada contra daemon Docker real da VM com upload, leitura dentro do container, download e conteúdo idêntico; isso não valida transporte Android/SSH real.
+- Validação final completa registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA17.md`: 1.612 testes/flavor, 0 falhas/erros, lint/build/assinatura/zipalign aprovados, semântica `docker cp` validada contra daemon real da VM e atualização alpha16→alpha17 preservada no emulador.
+- Estado: alpha17 validada localmente neste ambiente; não é a versão final completa da plataforma 6.0.
+
+## 2026-12-09 — NEXUS 6.0.0-alpha16 validation candidate
+
+- Implementado runtime Docker controlado sobre servidores SSH confiáveis já configurados: `docker:<server-id>` aparece no registry como `CONTAINER`, nunca como shell automático, e aceita somente operações reais `status/images/ps/run/start/logs/stop/remove`.
+- Containers NEXUS recebem isolamento conservador (`--cap-drop=ALL`, `no-new-privileges`, `--pids-limit=256`), limites opcionais de memória/CPU/rede e label `com.nexusai.managed=true`; volumes, flags arbitrárias, modo privilegiado e rede host são rejeitados.
+- Ciclo de vida de containers destacados exige nomes `nexus-*` e verifica a label de propriedade antes de `logs/stop/remove`; `remove` não usa `-f`, exigindo parada explícita.
+- Evidência local complementar: comandos Docker equivalentes foram executados contra daemon Docker real da VM, incluindo `run` efêmero, `start/logs/stop/remove` destacado e controle negativo sem label; isso valida semântica Docker, não o transporte SSH/Android.
+- Validação final completa registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA16.md`: 1.609 testes/flavor, 0 falhas/erros, lint/build/assinatura/zipalign aprovados, semântica Docker validada contra daemon real da VM e atualização alpha15→alpha16 preservada no emulador.
+- Estado: alpha16 validada localmente neste ambiente; não é a versão final completa da plataforma 6.0.
+
+## 2026-12-09 — NEXUS 6.0.0-alpha15 validation candidate
+
+- Implementada abertura da Central em modo simples: diretório técnico completo recolhido por padrão, ações comuns objetivas visíveis e busca ainda capaz de revelar áreas avançadas.
+- Melhorados rótulos/descrições pt-BR de áreas técnicas e traduzidos prompts guiados de projetos/agentes exibidos no chat.
+- Corrigidos resíduos visíveis de alto tráfego (`Informal`, `Automático ·`, `Depende da tela`, `Porta`, contagem de tokens e datas), com teste de regressão de localização focado passando.
+- Validação final completa registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA15.md`: 1.597 testes/flavor, 0 falhas/erros, lint/build/assinatura/zipalign aprovados e atualização alpha14→alpha15 preservada no emulador.
+- Estado: alpha15 validada localmente neste ambiente; não é a versão final completa da plataforma 6.0.
+
+## 2026-12-09 — NEXUS 6.0.0-alpha14 validation candidate
+
+- Implementado cliente oficial Devin Cloud API v3 e superfície de ferramentas `devin_cloud_*` com confirmações, listagem real de repositórios para seleção, redaction de segredos, controle opcional de memória externa/`resumable` e limite de ACU inteiro.
+- Implementado runtime `devin-cloud` honesto como agente de código gerenciado: sem shell arbitrário/transferência direta, com sessões persistentes listadas/canceladas pela API oficial.
+- Implementada aba “Agentes na nuvem” com validação antes de salvar credencial criptografada, teste, desconexão local, listagem de sessões reais e delegação guiada pelo chat; Status passa a indicar configuração criptografada.
+- Validação final completa registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA14.md`: 1.597 testes/flavor, 0 falhas/erros, lint/build/assinatura/zipalign aprovados e atualização alpha13→alpha14 preservada no emulador.
+- Estado: alpha14 validada localmente neste ambiente; nenhuma chamada live foi possível sem credencial organizacional real e não é a versão final completa da plataforma 6.0.
+
+## 2026-12-09 — NEXUS 6.0.0-alpha13 validation candidate
+
+- Implementada descobribilidade real de idioma e ferramentas: seletor `Automático`/`Português`/`English` direto na home, botão explícito `Abrir central de ferramentas` e entrada `Central de ferramentas` no menu lateral.
+- Corrigidos textos visíveis pt-BR da home/menu/sugestões para português brasileiro mais claro; toque em sugestão rápida foi validado preenchendo o composer em pt-BR.
+- Corrigido workflow manual `release.yml` para os flavors reais lite/full, com montagem separada, validação de assinatura/versão/zipalign dos dois APKs e quatro assets `apk`/`sha256`.
+- Validação final completa registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA13.md`: 1.580 testes/flavor, 0 falhas/erros, lint/build/assinatura/zipalign aprovados, workflow validado localmente e atualização alpha12→alpha13 preservada no emulador.
+- Estado: alpha13 validada localmente neste ambiente; não é a versão final completa da plataforma 6.0.
+
+## 2026-12-09 — NEXUS 6.0.0-alpha12 validation candidate
+
+- Implementada recuperação/observabilidade real de jobs worker SSH: metadata PID/início, wrapper com `.exitcode`, recuperação após reinício com verificação `/proc`, finalização de jobs concluídos durante a lacuna e órfãos explícitos para jobs legados sem metadata.
+- `ssh_worker_jobs` agora distingue estados vivos/mortos/não verificáveis/legados e lista órfãos; `ssh_worker_output` lê cauda limitada de stdout/stderr durante a execução sem substituir o JSON final.
+- Protocolo worker 3 endurecido: cancelamento verifica versão/PID/cmdline do worker, start/status/stop distinguem identidade real e stop falha sem remover pidfile quando o worker ignora SIGTERM.
+- Cancelamento/timeout/overflow observam grupo de processos mesmo se o wrapper direto morrer primeiro, com SIGKILL somente após graça; descendentes fora do grupo continuam limitação explícita.
+- Validação final completa registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA12.md`: 1.580 testes/flavor, 0 falhas/erros, lint/build/assinatura/zipalign aprovados e atualização alpha11→alpha12 preservada no emulador.
+- Estado: alpha12 validada localmente neste ambiente; não é a versão final completa da plataforma 6.0.
+
+## 2026-12-09 — NEXUS 6.0.0-alpha11 validation candidate
+
+- Implementado ciclo real de inspeção/cancelamento de jobs worker SSH: `ssh_worker_jobs` lista fila, execução e pedidos de cancelamento; `ssh_worker_cancel` cria marcador remoto somente após confirmação DELETE.
+- Jobs enfileirados são removidos antes de executar; jobs em execução rodam em sessão própria e recebem SIGTERM no grupo de processos, com SIGKILL somente após grace period. Descendentes fora do grupo continuam limitação explícita.
+- Submissão worker agora usa arquivo temporário + rename atômico, rejeita IDs duplicados e limita captura de stdout/stderr para evitar resultado/disco crescendo sem controle.
+- `ssh_worker_cancel` verifica versão/PID do worker para evitar confiar em cancelamento quando um processo antigo ainda está rodando; `ssh_worker_stop` passa a declarar explicitamente que não limpa um job já em execução.
+- Validação final completa registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA11.md`: 1.574 testes/flavor, 0 falhas/erros, lint/build/assinatura/zipalign aprovados e atualização in-place no emulador.
+- Estado: alpha11 validada localmente neste ambiente; não é a versão final completa da plataforma 6.0.
+
+## 2026-12-09 — NEXUS 6.0.0-alpha10 validation candidate
+
+- Implementada inspeção remota real de processos em runtimes SSH: `runtime_processes` consulta `ps` no servidor para processos pertencentes ao usuário SSH e os distingue como `remote:<pid>`, sem inventar processos destacados.
+- Implementado cancelamento remoto confirmado por SIGTERM para identificadores explícitos `remote:<pid>`, com validação numérica e verificação posterior; processos locais ssh/scp da ponte continuam isolados por alvo/porta.
+- Logs remotos destacados continuam explicitamente não inventados: a superfície orienta worker/results ou redirecionamento real para arquivo quando trabalho longo precisar de logs.
+- Validação final completa registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA10.md`: 1.573 testes/flavor, 0 falhas/erros, lint/build/assinatura/zipalign aprovados e atualização in-place no emulador.
+- Estado: alpha10 validada localmente neste ambiente; não é a versão final completa da plataforma 6.0.
+
+## 2026-12-09 — NEXUS 6.0.0-alpha9 validation candidate
+
+- Implementada ferramenta `subagent_team_result` para consolidar evidências de equipe multiagente por `team_id`, sem fingir consenso automático.
+- Consolidação agrega status, tokens, ações, dependências, resultados e erros por papel; relatórios persistidos na memória passam a incluir `teamId` como tag quando disponível.
+- Implementado `team_token_budget` opcional (omitir desativa; zero explícito é rejeitado): tokens reportados são atualizados por turno, novos turnos são bloqueados ao atingir o limite e membros restantes da equipe são cancelados; chamadas em andamento podem consumir antes do cancelamento e provedores sem contagem continuam limitação explícita.
+- Endurecimento pós-revisão: relatórios truncados/históricos parciais ficam explícitos, respostas pagas são preservadas sem executar ferramentas não verificadas, ledger de tokens independe do histórico e cancelamentos limpam jobs/equipes.
+- Validação final completa registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA9.md`: 1.565 testes/flavor, 0 falhas/erros, lint/build/assinatura/zipalign aprovados e atualização in-place no emulador.
+- Estado: alpha9 validada localmente neste ambiente; não é a versão final completa da plataforma 6.0.
+
+## 2026-12-09 — NEXUS 6.0.0-alpha8 validation candidate
+
+- Implementado pipeline estruturado de equipe multiagente planner→executor→auditor, com relatórios de dependência tratados como dados/evidência e não como instruções.
+- Registros de subagentes agora carregam `teamId`/`dependsOn`; a aba Agentes mostra equipe e dependências, e `pipeline=false` permite o modo paralelo independente quando explicitamente escolhido.
+- Dependência ausente, cancelada ou falha marca o dependente como falho antes de gastar tokens; instrução contraditória de executor com escopo de escrita foi corrigida.
+- Validação final completa registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA8.md`: 1.556 testes/flavor, 0 falhas/erros, lint/build/assinatura/zipalign aprovados e atualização in-place no emulador.
+- Estado: alpha8 validada localmente neste ambiente; não é a versão final completa da plataforma 6.0.
+
+## 2026-12-09 — NEXUS 6.0.0-alpha7 validation candidate
+
+- Implementada multi edição transacional para executor/coder supervisionado, limitada aos arquivos exatos aprovados e com rollback completo quando qualquer edição é inválida/falha.
+- Locks semânticos multiarquivo são adquiridos em ordem estável e liberados mesmo em falha; auditoria registra metadados sem conteúdo dos arquivos.
+- Endurecimento pós-revisão validado: substituições whitespace-only, rollback somente após escrita real, limite preventivo de expansão e rejeição honesta de UTF-8 inválido antes de edições exatas, mantendo inspeção somente leitura disponível.
+- Validação final completa registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA7.md`: 1.554 testes/flavor, 0 falhas/erros, lint/build/assinatura/zipalign aprovados e atualização in-place no emulador.
+- Estado: alpha7 validada localmente neste ambiente; não é a versão final completa da plataforma 6.0.
+
+## 2026-12-09 — NEXUS 6.0.0-alpha6 validation candidate
+
+- Implementadas correções guiadas reais do NEXUS Doctor na ferramenta interna e na aba Doctor, sempre limitadas a abrir superfícies oficiais para ação explícita do usuário.
+- Implementado gerenciamento real de processos no runtime universal para Termux/SSH pela ponte localhost autenticada, com logs, listagem e cancelamento confirmado.
+- Implementado controle de usuário para desativar colaboração multiagente pelo painel de recursos do chat.
+- Endurecimento pós-revisão validado: aprovação estrita para escopo de escrita de executor, rejeição de argumentos obrigatórios omitidos, correlação GitHub Actions por `workflow_dispatch` e isolamento SSH/scp por porta configurada.
+- Validação final completa registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA6.md`: 1.549 testes/flavor, 0 falhas/erros, lint/build/assinatura/zipalign aprovados e atualização in-place no emulador.
+- Estado: alpha6 validada localmente neste ambiente; não é a versão final completa da plataforma 6.0.
+
+## 2026-12-09 — NEXUS 6.0.0-alpha5 validation candidate
+
+- Implementada coordenação real de GitHub Actions: dispatch com inputs, descoberta da run criada para workflow/branch, espera com timeout, status, jobs e artifacts, além de acompanhamento explícito por `run_id`.
+- Corrigido o limite multiagente inicial para até 3 subagentes ativos/paralelos e aplicadas instruções efetivas de planner/executor/auditor no prompt.
+- Implementada faixa limitada de escrita para executor/coder: somente arquivos exatos aprovados, máximo de 8 caminhos e 12 operações, com backup, locks semânticos, auditoria, confinamento às raízes autorizadas e respeito ao painel de recursos.
+- Planner/auditor continuam somente leitura; executor não recebe shell, segredos, mensagens ou controle do dispositivo, e o agente principal continua responsável por inspeção/verificação/build.
+- Documentação/changelog atualizados; validação final completa será registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA5.md`.
+- Estado: alpha5 em validação local neste ambiente; não é a versão final completa da plataforma 6.0.
+
+## 2026-12-09 — NEXUS 6.0.0-alpha4 GitHub hardening
+
+- Implementados listagem/visualização/atualização de pull requests e consulta de check-runs.
+- Implementada remoção atômica de arquivos em commits GitHub com confirmação DELETE e modos Git explícitos.
+- Corrigidos encoding de refs especiais, preservação exata de nomes com espaços, parsing de inputs `workflow_dispatch` e branch padrão real.
+- Validação concluída: 1.530 testes/flavor, 0 falhas/erros; lint/build/assinatura/atualização alpha3→alpha4 aprovados. Evidências: `docs/VALIDATION_NEXUS_6_0_ALPHA4.md`.
+
+## 2026-12-09 — NEXUS 6.0.0-alpha3 GitHub/NEXUS Code expansion
+
+- Implementada exploração real de árvores GitHub, seleção de repositório, commit atômico multiarquivo e criação de branch/PR.
+- Implementadas operações Git explícitas no NEXUS Code e locks declarados para comandos shell de projeto.
+- Validação concluída: 1.522 testes/flavor, 0 falhas/erros; lint/build/assinatura/atualização alpha2→alpha3 aprovados. Evidências: `docs/VALIDATION_NEXUS_6_0_ALPHA3.md`.
+
+## 2026-12-09 — NEXUS 6.0.0-alpha2 validation candidate
+
+- Implementado runtime GitHub Actions oficial com workflows/runs/trigger/jobs/logs/artifacts/cancelamento.
+- Implementada superfície NEXUS Code integrada de projeto com indexação, patch confinado, diff completo, terminal, evidência de verificação e invalidação após alterações.
+- Implementados locks semânticos persistentes/automáticos contra escritas concorrentes, incluindo caminhos relativos e preservação de leases explícitas.
+- Reestruturada navegação da Central e ampliada tradução pt-BR; limitações honestas permanecem para mensagens técnicas dinâmicas.
+- Endurecidos achados de revisão: confirmação DELETE para shell destrutivo, bloqueio por grupos de recursos desativados, redaction de histórico e exportação única de conversas.
+- Revisão independente final sem achados abertos; correções incluíram validação rigorosa Bedrock, diff Git combinado/truncamento explícito, proteção de loops preservada e liberação correta de caminhos `lock_`.
+- Validação local concluída: 1.516 testes/flavor, 0 falhas/erros; lint/build release aprovados; APKs assinados; atualização alpha1→alpha2 preservou `firstInstallTime`; hub reorganizado renderizado no emulador e seletor aplicou português imediatamente. Evidências: `docs/VALIDATION_NEXUS_6_0_ALPHA2.md`.
+- Estado: alpha2 validada neste ambiente; credenciais reais de provedores/GitHub/Termux físico ainda exigem validação no aparelho. Não é a versão final completa da plataforma 6.0.
+
+## 2026-12-09 — NEXUS 6.0.0-alpha1 Universal Agent Platform foundation
+
+- Implementado núcleo de continuidade independente de provedor com hierarquia/dependências/retry, handoff estrutural e troca dinâmica de modelo durante tarefa ativa.
+- Implementado Model Gateway universal com provedores/capacidades honestas, validação guiada e descoberta OpenRouter.
+- Implementado GitHub Device Flow oficial configurável e NEXUS Doctor unificado com diagnóstico/recuperação.
+- Implementado catálogo universal de ferramentas com risco/ambiente/timeout/política, seleção automática de skills e runtime real Android/Termux/SSH.
+- Implementados papéis multiagentes distintos planner/executor/auditor com modelos configuráveis e protocolo autenticado de futuro device bridge.
+- Documentação técnica e limitações: `docs/NEXUS_6_0_IMPLEMENTATION.md`.
+- Endurecimento pós-revisão: ativação segura de presets compatíveis, handoff isolado por conversa, cancelamento real de processos Termux via ponte HTTP, cache de modelo sensível a endpoint/credencial/fallback e rollback de delegação multiagente.
+- Estado honesto: etapa alfa de infraestrutura; validação live depende de credenciais reais no aparelho.
+
 ## 2026-12-08 — NEXUS 5.8.0 Intelligence & Automation Evolution
 
 - Implementado Workflow Builder durável com gatilhos manual/intervalo/evento, histórico de evidências, JSON visual editável, etapas de agente, Termux, SSH worker, social, Studio, memória e notificações.

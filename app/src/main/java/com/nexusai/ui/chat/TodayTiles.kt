@@ -136,7 +136,7 @@ private fun NotificationTile(t: TodayTile.Notifications, wide: Boolean, onClick:
             Text(tr("Unread alerts", "안 읽은 알림"), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = c.textSub)
             BigNumber("${t.unread}")
             Text(
-                if (t.reply > 0) tr("${t.reply} need${if (t.reply == 1) "s" else ""} reply →", "답장 필요 ${t.reply}개 →") else tr("View grouped →", "묶어서 보기 →"),
+                if (t.reply > 0) tr("${t.reply} need${if (t.reply == 1) "s" else ""} reply →", "답장 필요 ${t.reply}개 →", "${t.reply} aguardando resposta →") else tr("View grouped →", "묶어서 보기 →"),
                 fontSize = 12.5.sp,
                 fontWeight = if (t.reply > 0) FontWeight.SemiBold else FontWeight.Normal,
                 color = if (t.reply > 0) c.accentText else c.textSub,
@@ -174,7 +174,7 @@ private fun SpendingTile(t: TodayTile.Spending, modifier: Modifier) {
         Text(Money.format(t.total, t.currency), style = MonoStyle, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.8).sp, color = c.text)
         t.diff?.let { diff ->
             Text(
-                tr("${TodaySummary.signed(diff, t.currency)} vs last month", "지난달보다 ${TodaySummary.signed(diff, t.currency)}"),
+                tr("${TodaySummary.signed(diff, t.currency)} vs last month", "지난달보다 ${TodaySummary.signed(diff, t.currency)}", "${TodaySummary.signed(diff, t.currency)} em relação ao mês passado"),
                 fontSize = 12.5.sp,
                 fontWeight = if (diff > 0) FontWeight.SemiBold else FontWeight.Normal,
                 color = if (diff > 0) c.accentText else c.textSub,
@@ -182,10 +182,10 @@ private fun SpendingTile(t: TodayTile.Spending, modifier: Modifier) {
         }
         t.since?.let { since ->
             val d = java.time.Instant.ofEpochMilli(since).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
-            Text(tr("Since %d/%d".format(d.monthValue, d.dayOfMonth), "%d월 %d일부터".format(d.monthValue, d.dayOfMonth)), fontSize = 12.sp, color = c.textSub)
+            Text(tr("Since %d/%d".format(d.monthValue, d.dayOfMonth), "%d월 %d일부터".format(d.monthValue, d.dayOfMonth), "Desde %02d/%02d".format(d.dayOfMonth, d.monthValue)), fontSize = 12.sp, color = c.textSub)
         }
-        if (t.refunds > 0) Text(tr("Refunds ${Money.format(t.refunds, t.currency)}", "환불 ${Money.format(t.refunds, t.currency)}"), fontSize = 12.sp, color = c.textSub)
-        if (t.pending > 0) Text(tr("Sorting ${t.pending}", "${t.pending}개 정리 중"), fontSize = 12.sp, color = c.textSub)
+        if (t.refunds > 0) Text(tr("Refunds ${Money.format(t.refunds, t.currency)}", "환불 ${Money.format(t.refunds, t.currency)}", "Reembolsos ${Money.format(t.refunds, t.currency)}"), fontSize = 12.sp, color = c.textSub)
+        if (t.pending > 0) Text(tr("Sorting ${t.pending}", "${t.pending}개 정리 중", "Separando ${t.pending}"), fontSize = 12.sp, color = c.textSub)
     }
 }
 

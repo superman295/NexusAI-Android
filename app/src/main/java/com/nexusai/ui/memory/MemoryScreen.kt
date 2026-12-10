@@ -92,13 +92,13 @@ object MemoryLabels {
             else -> {
                 val day = Instant.ofEpochMilli(m.createdAt).atZone(zone).toLocalDate()
                 if (day == today) {
-                    m.origin?.takeIf { it.isNotBlank() }?.let { tr("From ‘$it’ chat today", "오늘 ‘$it’ 대화에서") } ?: tr("From a chat today", "오늘 대화에서")
+                    m.origin?.takeIf { it.isNotBlank() }?.let { tr("From ‘$it’ chat today", "오늘 ‘$it’ 대화에서", "Da conversa ‘$it’ de hoje") } ?: tr("From a chat today", "오늘 대화에서")
                 } else {
-                    tr("From a chat on ${day.monthValue}/${day.dayOfMonth}", "${day.monthValue}.${day.dayOfMonth} 대화에서")
+                    tr("From a chat on ${day.monthValue}/${day.dayOfMonth}", "${day.monthValue}.${day.dayOfMonth} 대화에서", "De uma conversa em ${day.monthValue}/${day.dayOfMonth}")
                 }
             }
         }
-        val extra = listOfNotNull(m.date?.takeIf { it.isNotBlank() }, m.due?.takeIf { it.isNotBlank() }?.let { tr("Due $it", "기한 $it") })
+        val extra = listOfNotNull(m.date?.takeIf { it.isNotBlank() }, m.due?.takeIf { it.isNotBlank() }?.let { tr("Due $it", "기한 $it", "Vence $it") })
         return (listOf(m.kind.label) + extra + where).joinToString(" · ")
     }
 
@@ -165,7 +165,7 @@ fun MemoryScreen(
         act {
             store.delete(m.id)
             snackbar.currentSnackbarData?.dismiss()
-            val result = snackbar.showSnackbar(tr("Deleted · ${m.text}", "지웠어요 · ${m.text}"), actionLabel = tr("Undo", "되돌리기"), duration = SnackbarDuration.Short)
+            val result = snackbar.showSnackbar(tr("Deleted · ${m.text}", "지웠어요 · ${m.text}", "Excluído · ${m.text}"), actionLabel = tr("Undo", "되돌리기"), duration = SnackbarDuration.Short)
             if (result == SnackbarResult.ActionPerformed) store.restore(m)
         }
     }
@@ -224,7 +224,7 @@ fun MemoryScreen(
                     Text(
                         when {
                             memories.isEmpty() -> tr("Nothing remembered yet. Tell me in a chat or add something yourself.", "아직 기억하고 있는 게 없어요. 대화에서 알려주거나 직접 추가해 보세요.")
-                            query.isNotBlank() -> tr("No memories match ‘$query’.", "‘$query’에 맞는 기억이 없어요.")
+                            query.isNotBlank() -> tr("No memories match ‘$query’.", "‘$query’에 맞는 기억이 없어요.", "Nenhuma memória corresponde a ‘$query’.")
                             else -> tr("No memories in this category yet.", "이 분류에는 아직 기억이 없어요.")
                         },
                         Modifier.fillMaxWidth().padding(vertical = 24.dp),
@@ -283,11 +283,11 @@ private fun Header(count: Int, newThisWeek: Int, memoryOn: Boolean, wide: Boolea
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(tr("Memories ", "기억하고 있는 것 "), fontSize = 13.sp, color = c.textSub)
                     Text("$count", style = MonoStyle, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = c.text)
-                    Text(tr(" · $newThisWeek new this week", " · 이번 주 새로 ${newThisWeek}개"), fontSize = 13.sp, color = c.textSub)
+                    Text(tr(" · $newThisWeek new this week", " · 이번 주 새로 ${newThisWeek}개", " · $newThisWeek novas nesta semana"), fontSize = 13.sp, color = c.textSub)
                 }
             } else {
                 Text("$count", style = MonoStyle, fontSize = 30.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-1).sp, color = c.text)
-                Text(tr("Memories · $newThisWeek new this week", "기억하고 있는 것 · 이번 주 새로 ${newThisWeek}개"), fontSize = 13.sp, color = c.textSub)
+                Text(tr("Memories · $newThisWeek new this week", "기억하고 있는 것 · 이번 주 새로 ${newThisWeek}개", "Memórias · $newThisWeek novas nesta semana"), fontSize = 13.sp, color = c.textSub)
             }
         }
         SmallButton(if (memoryOn) tr("Turn memory off", "기억 끄기") else tr("Turn memory on", "기억 켜기"), primary = false) { onMemoryOn(!memoryOn) }

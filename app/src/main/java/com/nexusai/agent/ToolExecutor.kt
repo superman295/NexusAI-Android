@@ -22,6 +22,8 @@ import com.nexusai.screen.TreeCompressor
 import com.nexusai.screen.UiNode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -101,6 +103,10 @@ class ToolExecutor(
     maxOfferedTools: Int = 128,
     /** Manual chat-side feature switches. Empty in automatic mode: relevance selection still chooses tools per task. */
     private val disabledFeatureGroups: Set<String> = emptySet(),
+    /** Stable owner identity used by semantic file locks; a conversation/run never owns another conversation's locks. */
+    private val runOwner: String = "run:unknown",
+    /** Shared durable semantic locks; null in focused unit tests and legacy construction paths. */
+    private val semanticFileLocks: com.nexusai.projects.SemanticFileLockStore? = null,
 ) {
     /**
      * The gate for every confirmation the setting may skip; send_sms keeps [gate] (it always asks). Decided at each
@@ -241,7 +247,7 @@ class ToolExecutor(
     private val userText: Set<String> = modules.flatMapTo(HashSet()) { it.userText }
 
     private val baseSpecs: List<ToolSpec> = ToolSelection.dedupe(
-        modules.flatMap { m -> m.offered.let { offered -> m.specs.filter { it.name in offered } } } + ToolSelection.searchSpec,
+        modules.flatMap { m -> m.offered.let { offered -> m.specs.filter { it.name in offered } } } + ToolSelection.searchSpec + ToolSelection.catalogSpec,
     )
     private val runtimeSpecs = ArrayList<ToolSpec>()
 
@@ -308,6 +314,12 @@ class ToolExecutor(
             "tool diagnostics: registered=${specs.size} selected_before=$beforeSelection cap=$dynamicToolLimit; loaded_on_demand=${fresh.size}; activated=${hits.take(20).size}: $names. Use one of these exact names in the next step; ask again with different keywords if the capability is absent.",
             null, null, null,
         )
+    }
+
+    private fun catalogTools(args: JsonObject): ToolResult {
+        val query = args.str("query").orEmpty()
+        val limit = args.int("limit") ?: 80
+        return ToolResult(UniversalToolCatalog.render(specs, query, limit), null, null, null)
     }
 
     /** [DeviceController.interruptions] when the screen was last read; a newer count makes indices stale. */
@@ -405,6 +417,7 @@ class ToolExecutor(
                 return error("tool ${call.name} is disabled in the chat feature panel")
             }
             if (call.name == ToolSelection.SEARCH_TOOL) return discoverTools(args)
+            if (call.name == ToolSelection.CATALOG_TOOL) return catalogTools(args)
             val screen = current ?: if (call.name in SCREEN_TOOLS) refresh() else null
             // An app that hides its screen from capture is never operated (see PROTECTED); leaving it is still allowed.
             if (screen != null && call.name in SCREEN_TOOLS &&
@@ -451,10 +464,82 @@ class ToolExecutor(
     /** Routes the call to the first module that takes it (a module refuses a tool this run does not offer). */
     private suspend fun dispatch(call: InputItem.FunctionCall, args: JsonObject, current: CompressedScreen?): ToolResult {
         val module = modules.firstOrNull { it.handles(call.name) } ?: return error("unknown tool ${call.name}")
-        return module.run(call.name, args, CallContext(current))
+        val pathsToLock = semanticWriteTargets(call.name, args)
+        val lockStore = semanticFileLocks
+        if (pathsToLock.isNotEmpty() && lockStore != null) {
+            val conflicts = lockStore.conflicts(runOwner, pathsToLock)
+            if (conflicts.isNotEmpty()) {
+                val detail = conflicts.take(4).joinToString("; ") { "${it.id} owner=${it.ownerToken} path=${it.path}" }
+                return error("semantic file lock conflict: another owner is editing overlapping paths ($detail). Use file_lock_list/file_lock_check, coordinate ownership, or wait for the lease to expire.")
+            }
+            val acquired = mutableListOf<String>()
+            for (path in pathsToLock) {
+                if (lockStore.coveringLock(runOwner, path) != null) continue
+                val (lock, msg) = lockStore.acquire(runOwner, path, "automatic write guard for ${call.name}", AUTO_LOCK_TTL_MS)
+                if (lock == null) {
+                    acquired.forEach { runCatching { lockStore.release(runOwner, it) } }
+                    return error("semantic file lock conflict: $msg")
+                }
+                acquired += lock.id
+            }
+            return try {
+                dispatchWithModule(module, call, args, current)
+            } finally {
+                acquired.forEach { runCatching { lockStore.release(runOwner, it) } }
+            }
+        }
+        return dispatchWithModule(module, call, args, current)
+    }
+
+    private suspend fun dispatchWithModule(module: ToolModule, call: InputItem.FunctionCall, args: JsonObject, current: CompressedScreen?): ToolResult {
+        val descriptor = specs.firstOrNull { it.name == call.name }?.let(UniversalToolCatalog::descriptor)
+        val timeoutMs = descriptor?.timeoutMs ?: 60_000L
+        val enforceCentralTimeout = descriptor?.risk == UniversalToolRisk.READ_ONLY && call.name !in USER_WAIT_TOOLS
+        return try {
+            if (enforceCentralTimeout) {
+                withTimeout(timeoutMs) {
+                    module.run(call.name, args, CallContext(current))
+                }
+            } else {
+                module.run(call.name, args, CallContext(current))
+            }
+        } catch (e: TimeoutCancellationException) {
+            error("tool timed out after ${timeoutMs} ms; cancellation was requested and no result is claimed")
+        }
+    }
+
+    /** Paths a file-writing tool is about to create/overwrite/move/remove. Reads and unknown shell commands are not locked. */
+    private fun semanticWriteTargets(name: String, args: JsonObject): List<String> {
+        fun str(key: String): String? = (args[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+        fun arrayStrings(key: String): List<String> = (args[key] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList()
+        val out = when (name) {
+            "write_file", "edit_file", "apply_patch", "mkdir" -> listOfNotNull(str("path"))
+            "multi_edit" -> (args["edits"] as? JsonArray)?.mapNotNull { ((it as? JsonObject)?.get("path") as? JsonPrimitive)?.contentOrNull } ?: emptyList()
+            "zip_files" -> listOfNotNull(str("output_zip"))
+            "unzip_file" -> listOfNotNull(str("dest_dir"))
+            "move_file", "copy_file" -> listOfNotNull(str("from"), str("to"))
+            "move_files" -> listOfNotNull(str("from_dir"), str("to_dir"))
+            "rename_file" -> {
+                val path = str("path")
+                val newName = str("new_name")
+                if (path != null && newName != null) {
+                    val parent = java.io.File(path).parentFile?.path.orEmpty()
+                    listOf(path, if (parent.isBlank()) newName else parent + "/" + newName)
+                } else {
+                    listOfNotNull(path)
+                }
+            }
+            "trash_files" -> arrayStrings("paths")
+            else -> emptyList()
+        }
+        return out.filter { it.isNotBlank() }
+            .map(com.nexusai.projects.SemanticFileLockStore::externalPath)
+            .distinct()
+            .take(30)
     }
 
     private inner class CallContext(override val screen: CompressedScreen?) : ToolContext {
+        override val ownerToken: String get() = runOwner
         override suspend fun settled(head: String, afterTool: String?, launched: String?): ToolResult {
             if (afterTool != null) launchedPackage = launched
             return this@ToolExecutor.settled(head, afterTool)
@@ -541,7 +626,7 @@ class ToolExecutor(
                 if (gated == Gate.DENIED) return null
                 if (args.bool("submit") == true && !userAuthorized(args, now, index, text) &&
                     gated != Gate.CONFIRMED_SEND && !isSearchField(node) &&
-                    !confirmOnScreen(now, RiskCategory.SEND, tr("Type and send: \"${preview(text, SEND_PREVIEW_CHARS)}\"", "입력 후 전송: \"${preview(text, SEND_PREVIEW_CHARS)}\""))
+                    !confirmOnScreen(now, RiskCategory.SEND, tr("Type and send: \"${preview(text, SEND_PREVIEW_CHARS)}\"", "입력 후 전송: \"${preview(text, SEND_PREVIEW_CHARS)}\"", "Digitar e enviar: \"${preview(text, SEND_PREVIEW_CHARS)}\""))
                 ) {
                     return null
                 }
@@ -1262,6 +1347,8 @@ class ToolExecutor(
     data class ToolDiagnostics(val registered: Int, val selected: Int, val cap: Int)
 
     companion object {
+        private val USER_WAIT_TOOLS = setOf("ask_user", "hand_to_user")
+
         /** Last model-call tool telemetry, exposed read-only in diagnostics; contains counts only, no prompts. */
         val diagnostics = MutableStateFlow(ToolDiagnostics(0, 0, 128))
 
@@ -1282,6 +1369,7 @@ class ToolExecutor(
                 "not operated: its screen is not read and taps, typing and scrolling in it are refused. Do not try " +
                 "other ways in. Finish now: tell the user this app protects its screen, so they need to do this " +
                 "part in the app themselves, and give them whatever else they asked for that you could do."
+        private const val AUTO_LOCK_TTL_MS = 5 * 60_000L
         private const val SEND_PREVIEW_CHARS = 60
         private const val CONTEXT_PREVIEW_CHARS = 80
         private const val LABEL_PREVIEW_CHARS = 120

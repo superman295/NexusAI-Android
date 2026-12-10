@@ -1,5 +1,7 @@
 package com.nexusai.ui.advanced
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Environment
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -56,18 +59,33 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.nexusai.app.AppGraph
 import com.nexusai.app.OperationMode
+import com.nexusai.app.ProjectDirectActions
+import com.nexusai.projects.ProjectAlreadyExistsException
+import com.nexusai.projects.ProjectImportPlanner
 import com.nexusai.app.AgentOperationLevel
+import com.nexusai.i18n.Lang
 import com.nexusai.i18n.tr
 import com.nexusai.background.AutonomousTaskService
 import com.nexusai.background.TaskExecutionMode
 import com.nexusai.github.GitHubApiException
 import com.nexusai.github.GitHubClient
+import com.nexusai.github.GitHubDeviceAuth
 import com.nexusai.github.GitHubRepoInfo
+import com.nexusai.cloud.DevinCloudApiException
+import com.nexusai.cloud.DevinCloudClient
+import com.nexusai.cloud.DevinCloudSession
+import com.nexusai.doctor.AndroidDoctorFixer
+import com.nexusai.doctor.DoctorReport
 import com.nexusai.memory.MemoryScope
 import com.nexusai.service.NexusAIAccessibilityService
 import com.nexusai.remote.RemoteServerProfile
 import com.nexusai.remote.RemoteServerStore
 import com.nexusai.remote.RemoteSshSupport
+import com.nexusai.runtime.RuntimeExecutionRequest
+import com.nexusai.runtime.RuntimeManualSafety
+import com.nexusai.runtime.RuntimeManualTransfer
+import com.nexusai.runtime.RuntimeUserPresentation
+import com.nexusai.security.SecretRedactor
 import com.nexusai.termux.TermuxCommandRequest
 import com.nexusai.termux.TermuxStatus
 import com.nexusai.ui.settings.PermissionKey
@@ -83,21 +101,24 @@ import java.io.File
 
 private enum class HubTab(val en: String, val pt: String) {
     STATUS("Model and diagnostics", "Modelo e diagnóstico"),
+    DOCTOR("NEXUS Doctor", "NEXUS Doctor"),
     SETUP("Setup & status", "Configuração e status"),
     CONNECTORS("Google & MCP", "Google e MCP"),
     VOICE("Voice", "Voz"),
-    WORKSPACE("Workspace", "Workspace"),
+    AGENTS("Agents", "Agentes"),
+    WORKSPACE("Workspace", "Painel de trabalho"),
     PROJECTS("Projects", "Projetos"),
-    STUDIO("Creative Studio", "Creative Studio"),
-    IDE("IDE", "IDE"),
-    TERMUX("Termux", "Termux"),
-    REMOTE("Remote SSH", "Servidor SSH"),
+    STUDIO("Creative Studio", "Estúdio criativo"),
+    IDE("Files and IDE", "Arquivos e IDE"),
+    TERMUX("Local terminal", "Terminal local"),
+    REMOTE("Remote terminal", "Terminal remoto"),
     BACKGROUND("Background jobs", "Tarefas em segundo plano"),
     ROUTINES("Scheduled routines", "Rotinas agendadas"),
-    WORKFLOWS("Workflow Builder", "Workflow Builder"),
+    WORKFLOWS("Workflow Builder", "Automações em etapas"),
     PERSISTENT("Persistent objectives", "Objetivos persistentes"),
     GITHUB("GitHub", "GitHub"),
-    PLUGINS("Plugins", "Plugins"),
+    CLOUD("Cloud agents", "Agentes na nuvem"),
+    PLUGINS("Tools and skills", "Ferramentas e habilidades"),
     SOCIAL("Social APIs", "APIs sociais"),
     API("Local API", "API local"),
     MEMORY("Memory", "Memória"),
@@ -109,11 +130,14 @@ private enum class HubTab(val en: String, val pt: String) {
 
 
 private enum class HubSection(val en: String, val pt: String, val tabs: List<HubTab>) {
-    START("NEXUS controls", "Controles do NEXUS", listOf(HubTab.STATUS, HubTab.VOICE, HubTab.SECURITY)),
-    CONNECTIONS("Integrations", "Integrações", listOf(HubTab.SETUP, HubTab.CONNECTORS, HubTab.GITHUB, HubTab.PLUGINS, HubTab.SOCIAL, HubTab.API)),
-    PROJECTS("Projects and code", "Projetos e código", listOf(HubTab.WORKSPACE, HubTab.STUDIO, HubTab.PROJECTS, HubTab.IDE, HubTab.TERMUX, HubTab.REMOTE)),
-    AUTOMATION("Tasks and routines", "Tarefas e rotinas", listOf(HubTab.ROUTINES, HubTab.WORKFLOWS, HubTab.BACKGROUND, HubTab.PERSISTENT)),
-    MEMORY("Assistant memory", "Memória do assistente", listOf(HubTab.MEMORY)),
+    START("Start and diagnose", "Começar e diagnosticar", listOf(HubTab.STATUS, HubTab.DOCTOR, HubTab.SETUP)),
+    CONNECTIONS("Connections", "Conexões", listOf(HubTab.CONNECTORS, HubTab.GITHUB, HubTab.CLOUD, HubTab.SOCIAL, HubTab.API)),
+    AGENTS("Agents and voice", "Agentes e voz", listOf(HubTab.AGENTS, HubTab.VOICE)),
+    PROJECTS("Projects and files", "Projetos e arquivos", listOf(HubTab.WORKSPACE, HubTab.PROJECTS, HubTab.IDE)),
+    TERMINAL("Terminal and execution", "Terminal e execução", listOf(HubTab.TERMUX, HubTab.REMOTE)),
+    AUTOMATION("Tasks and automation", "Tarefas e automação", listOf(HubTab.ROUTINES, HubTab.WORKFLOWS, HubTab.BACKGROUND, HubTab.PERSISTENT)),
+    TOOLS("Tools and creation", "Ferramentas e criação", listOf(HubTab.PLUGINS, HubTab.STUDIO)),
+    MEMORY("Memory and security", "Memória e segurança", listOf(HubTab.MEMORY, HubTab.SECURITY)),
     ;
 
     fun label(): String = hubTr(en, pt)
@@ -121,24 +145,27 @@ private enum class HubSection(val en: String, val pt: String, val tabs: List<Hub
 
 private fun tabPurpose(tab: HubTab): String = when (tab) {
     HubTab.STATUS -> hubTr("Choose how the AI works. Check the model, reasoning effort, permissions and recent activity.", "Ajuste como a IA trabalha. Veja o modelo, o esforço de raciocínio, as permissões e a atividade recente.")
-    HubTab.WORKSPACE -> hubTr("See projects, checkpoints, workflows and running jobs together, then send a project back to chat with context.", "Veja projetos, checkpoints, workflows e jobs em execução juntos e retome um projeto no chat com contexto.")
+    HubTab.DOCTOR -> hubTr("Run a unified health check across internet, models, GitHub, Termux, MCP, Android permissions, storage and background execution.", "Execute uma verificação unificada de internet, modelos, GitHub, Termux, MCP, permissões Android, armazenamento e segundo plano.")
+    HubTab.WORKSPACE -> hubTr("See project progress, recovery points, automations and running tasks together, then continue a project in chat with context.", "Veja o andamento dos projetos, pontos de recuperação, automações e tarefas em execução; depois continue um projeto no chat com o contexto salvo.")
     HubTab.SECURITY -> hubTr("Review blocked/allowed actions, encrypted credential protections and audit history.", "Revise ações permitidas/bloqueadas, proteção de credenciais e histórico de auditoria.")
     HubTab.SETUP -> hubTr("Check what the model, Termux, GitHub, MCP and local API still need.", "Confira o que falta configurar no modelo, Termux, GitHub, MCP e API local.")
     HubTab.CONNECTORS -> hubTr("Connect Gmail, Drive or an MCP server to use its tools in chat.", "Conecte Gmail, Drive ou um servidor MCP para usar as ferramentas dele no chat.")
     HubTab.VOICE -> hubTr("Talk to NEXUS or preview the JARVIS, NOVA and ATLAS voices.", "Converse com o NEXUS ou ouça as vozes JARVIS, NOVA e ATLAS.")
+    HubTab.AGENTS -> hubTr("Coordinate planner, executor and auditor agents, watch their real status and cancel supervised work.", "Coordene agentes planejador, executor e auditor, acompanhe o status real e cancele trabalhos supervisionados.")
     HubTab.PLUGINS -> hubTr("Install, enable, test and remove extensions without rebuilding the app.", "Instale, ative, teste e remova extensões sem recompilar o app.")
     HubTab.API -> hubTr("Control local API and webhook access for authorized external automation.", "Controle a API local e webhooks para automações externas autorizadas.")
     HubTab.SOCIAL -> hubTr("Configure official social API credentials, inspect supported capabilities and test reads without pretending unsupported networks exist.", "Configure credenciais oficiais de redes sociais, veja capacidades suportadas e teste leituras sem fingir suporte a redes indisponíveis.")
     HubTab.TERMUX -> hubTr("Run terminal commands, inspect logs and manage long processes.", "Execute comandos de terminal, veja logs e gerencie processos longos.")
-    HubTab.REMOTE -> hubTr("Configure SSH workers that can continue compatible shell jobs remotely.", "Configure workers SSH que podem continuar jobs shell compatíveis remotamente.")
+    HubTab.REMOTE -> hubTr("Configure SSH servers that can continue compatible terminal work remotely.", "Configure servidores SSH que podem continuar trabalhos de terminal compatíveis remotamente.")
     HubTab.ROUTINES -> hubTr("Run recurring tasks at a scheduled time or when an event occurs.", "Programe ações recorrentes por horário ou evento e acompanhe as próximas execuções.")
     HubTab.WORKFLOWS -> hubTr("Build multi-step durable automations with schedules, events, evidence and manual control.", "Monte automações duráveis de várias etapas com agendas, eventos, evidências e controle manual.")
     HubTab.BACKGROUND -> hubTr("Queue, pause, resume and cancel durable background tasks.", "Enfileire, pause, retome e cancele tarefas duráveis em segundo plano.")
     HubTab.PERSISTENT -> hubTr("Create supervised long-term objectives awakened by schedules and events.", "Crie objetivos supervisionados de longo prazo despertados por agendas e eventos.")
     HubTab.STUDIO -> hubTr("Edit timelines, mix sound and export a verified MP4.", "Edite cenas, misture trilhas e exporte um MP4 verificado.")
-    HubTab.PROJECTS -> hubTr("Open project workspaces, plans, checkpoints and validation flows.", "Abra workspaces de projetos, planos, checkpoints e validação.")
+    HubTab.PROJECTS -> hubTr("Open projects, plans, recovery points and validation flows.", "Abra projetos, planos, pontos de recuperação e validação.")
     HubTab.IDE -> hubTr("Edit code, inspect symbols, validate syntax and audit project security.", "Edite código, inspecione símbolos, valide sintaxe e audite segurança do projeto.")
     HubTab.GITHUB -> hubTr("Connect repositories, branches, commits, pull requests and Actions.", "Conecte repositórios, branches, commits, pull requests e Actions.")
+    HubTab.CLOUD -> hubTr("Configure official Devin Cloud agents, validate credentials and monitor real external sessions without inventing a cloud computer.", "Configure agentes oficiais do Devin Cloud, valide credenciais e monitore sessões externas reais sem inventar um computador na nuvem.")
     HubTab.MEMORY -> hubTr("Control exactly what the AI remembers, by scope, with edit/delete/export.", "Controle exatamente o que a IA lembra, por escopo, com edição/exclusão/exportação.")
 }
 
@@ -158,20 +185,23 @@ private fun scopeLabel(scope: MemoryScope): String = when (scope) {
 
 private fun HubTab.searchTerms(): String = when (this) {
     HubTab.STATUS -> "modelo provedor api key raciocínio esforço tokens consumo acessibilidade modo nível autonomia subagentes"
-    HubTab.WORKSPACE -> "workspace painel operacional projeto checkpoint workflow jobs tarefas contexto retomar resumo"
+    HubTab.DOCTOR -> "doctor diagnóstico saúde erro 401 internet github termux mcp permissões armazenamento bateria segundo plano recuperação"
+    HubTab.WORKSPACE -> "workspace painel operacional acompanhamento projeto checkpoint ponto recuperação workflow automação jobs tarefas contexto retomar resumo"
     HubTab.SETUP -> "assistente setup conta configuração permissões diagnóstico instalação"
     HubTab.CONNECTORS -> "google gmail e-mail email drive notion mcp ferramenta externa conta oauth conector"
     HubTab.VOICE -> "jarvis nova atlas tts microfone voz speech reconhecimento ativação live"
+    HubTab.AGENTS -> "agentes subagentes equipe planner executor auditor delegar coordenar revisão tokens cancelar multiagente"
     HubTab.STUDIO -> "estúdio vídeo filme edição áudio timeline narração fotografia legenda reels mp4"
     HubTab.PROJECTS -> "minecraft bedrock addon build projeto checkpoint plano"
     HubTab.IDE -> "editor json xml código índice semântico arquivo sintaxe"
-    HubTab.TERMUX -> "terminal shell comando android python processo"
-    HubTab.REMOTE -> "ssh scp nuvem remoto vps worker chave fingerprint"
+    HubTab.TERMUX -> "terminal shell comando android python processo docker container runtime runtimes execução manual"
+    HubTab.REMOTE -> "ssh scp nuvem remoto vps worker chave fingerprint docker container servidor runtime runtimes"
     HubTab.ROUTINES -> "rotinas lembrete repetição calendário diário horário agenda automação"
     HubTab.WORKFLOWS -> "workflow fluxo n8n automação visual etapas agenda evento social produção"
     HubTab.BACKGROUND -> "fila background pausa jobs cancelar retomar"
     HubTab.PERSISTENT -> "automação rotina agendamento notificação monitoramento eventos"
     HubTab.GITHUB -> "git repo pull request actions branch commit workflow build apk"
+    HubTab.CLOUD -> "devin cloud nuvem agente externo sessão acu organização api cognição"
     HubTab.PLUGINS -> "plugin skills habilidade extensões extensão catálogo manifest"
     HubTab.API -> "webhook endpoint painel local http token"
     HubTab.SOCIAL -> "instagram youtube tiktok facebook telegram whatsapp gmail kwai social publicar reels métricas api oficial"
@@ -221,7 +251,7 @@ fun AdvancedHubScreen(
         Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 760.dp).fillMaxSize()) {
                 if (selected == null) {
-                    HubDirectory(query, { query = it }, ::openTab)
+                    HubDirectory(query, { query = it }, ::openTab, onOpenSettings)
                 } else {
                     val section = HubSection.entries.first { selected in it.tabs }
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -240,9 +270,11 @@ fun AdvancedHubScreen(
                     }
                     when (selected) {
                         HubTab.STATUS -> StatusTab()
+                        HubTab.DOCTOR -> DoctorTab()
                         HubTab.SETUP -> SetupTab(::openTab, onOpenSettings)
+                        HubTab.AGENTS -> AgentsTab(onRunPromptInChat)
                         HubTab.WORKSPACE -> WorkspaceTab(onRunPromptInChat)
-                        HubTab.PROJECTS -> ProjectsTab(onRunPromptInChat)
+                        HubTab.PROJECTS -> ProjectsTab()
                         HubTab.STUDIO -> com.nexusai.ui.studio.StudioScreen(onRunPromptInChat)
                         HubTab.IDE -> IdeTab()
                         HubTab.TERMUX -> TermuxTab()
@@ -250,7 +282,8 @@ fun AdvancedHubScreen(
                         HubTab.BACKGROUND -> BackgroundTab()
                         HubTab.WORKFLOWS -> WorkflowCenterScreen()
                         HubTab.PERSISTENT -> PersistentAgentTab()
-                        HubTab.GITHUB -> GitHubTab()
+                        HubTab.GITHUB -> GitHubTab(onRunPromptInChat)
+                        HubTab.CLOUD -> CloudAgentsTab(onRunPromptInChat)
                         HubTab.PLUGINS -> PluginsTab()
                         HubTab.SOCIAL -> SocialApiTab()
                         HubTab.API -> LocalApiTab()
@@ -265,7 +298,8 @@ fun AdvancedHubScreen(
 }
 
 @Composable
-private fun HubDirectory(query: String, onQuery: (String) -> Unit, onOpen: (HubTab) -> Unit) {
+private fun HubDirectory(query: String, onQuery: (String) -> Unit, onOpen: (HubTab) -> Unit, onOpenSettings: () -> Unit) {
+    var showAllAreas by rememberSaveable { mutableStateOf(false) }
     val words = query.searchText().split(Regex("""\s+""")).filter { it.isNotEmpty() }
     val sections = HubSection.entries.mapNotNull { group ->
         val matches = group.tabs.filter { tab ->
@@ -279,24 +313,72 @@ private fun HubDirectory(query: String, onQuery: (String) -> Unit, onOpen: (HubT
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
-            OutlinedTextField(
-                value = query,
-                onValueChange = onQuery,
-                label = { Text(hubTr("Find a tool or integration", "Buscar ferramenta ou integração")) },
-                leadingIcon = { Icon(PuIcons.Search, contentDescription = null) },
-                trailingIcon = if (query.isNotBlank()) {
-                    { TextButton(onClick = { onQuery("") }) { Text(hubTr("Clear", "Limpar")) } }
-                } else null,
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(hubTr("Start here", "Comece por aqui"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(hubTr("Choose the outcome you want. Each area says exactly what it controls; use search only when you already know the tool name.", "Escolha o resultado desejado. Cada área explica exatamente o que controla; use a busca quando já souber o nome da ferramenta."), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = onQuery,
+                    label = { Text(hubTr("Find a tool or integration", "Buscar ferramenta ou integração")) },
+                    leadingIcon = { Icon(PuIcons.Search, contentDescription = null) },
+                    trailingIcon = if (query.isNotBlank()) {
+                        { TextButton(onClick = { onQuery("") }) { Text(hubTr("Clear", "Limpar")) } }
+                    } else null,
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                )
+                if (query.isBlank()) {
+                    QuickActionCard(
+                        hubTr("Check whether everything is working", "Verificar se tudo está funcionando"),
+                    hubTr("Tests internet, AI provider, GitHub, Termux, MCP, permissions and storage.", "Testa internet, provedor de IA, GitHub, Termux, MCP, permissões e armazenamento."),
+                ) { onOpen(HubTab.DOCTOR) }
+                QuickActionCard(
+                    hubTr("Connect accounts and AI providers", "Conectar contas e provedores de IA"),
+                    hubTr("Guides missing setup without exposing tokens or inventing unsupported login methods.", "Guia a configuração que falta sem expor tokens nem inventar métodos de login não suportados."),
+                ) { onOpen(HubTab.SETUP) }
+                LanguageQuickCard()
+                QuickActionCard(
+                    hubTr("Work on a code project", "Trabalhar em um projeto de código"),
+                    hubTr("Open projects, inspect diffs, run tests and continue coding with evidence.", "Abra projetos, inspecione diffs, execute testes e continue código com evidências."),
+                ) { onOpen(HubTab.PROJECTS) }
+                QuickActionCard(
+                    hubTr("Coordinate a team of agents", "Coordenar uma equipe de agentes"),
+                    hubTr("Delegate planner, executor and auditor roles while the main NEXUS agent stays responsible.", "Delegue papéis de planejador, executor e auditor enquanto o agente principal do NEXUS continua responsável."),
+                ) { onOpen(HubTab.AGENTS) }
+                QuickActionCard(
+                    hubTr("Open full settings", "Abrir configurações completas"),
+                    hubTr("Adjust language, model, privacy, confirmations, memory retention, notifications and Android permissions.", "Ajuste idioma, modelo, privacidade, confirmações, retenção de memória, notificações e permissões Android."),
+                    onOpenSettings,
+                )
+                QuickActionCard(
+                    hubTr("Create an automation", "Criar uma automação"),
+                    hubTr("Create automations with steps, schedules, events and recovery points.", "Crie automações em etapas com horários, eventos e pontos de recuperação."),
+                ) { onOpen(HubTab.WORKFLOWS) }
+                }
+            }
         }
-        if (sections.isEmpty()) {
+        val searching = query.isNotBlank()
+        if (!searching && !showAllAreas) {
+            item {
+                QuickActionCard(
+                    hubTr("Show every tool and advanced area", "Ver todas as ferramentas e áreas avançadas"),
+                    hubTr("Open the complete technical directory only when you need a specific integration, execution environment, API or advanced control.", "Abra o diretório técnico completo somente quando precisar de uma integração, ambiente de execução, API ou controle avançado específico."),
+                ) { showAllAreas = true }
+            }
+        }
+        if ((searching || showAllAreas) && sections.isEmpty()) {
             item {
                 Text(hubTr("No tools match this search.", "Nenhuma ferramenta encontrada."), style = MaterialTheme.typography.bodyMedium)
             }
         }
-        sections.forEach { (group, matches) ->
+        if (!searching && showAllAreas) {
+            item {
+                TextButton(onClick = { showAllAreas = false }, modifier = Modifier.fillMaxWidth()) {
+                    Text(hubTr("Hide advanced areas", "Ocultar áreas avançadas"))
+                }
+            }
+        }
+        if (searching || showAllAreas) sections.forEach { (group, matches) ->
             item(key = group.name) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(group.label(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -308,6 +390,33 @@ private fun HubDirectory(query: String, onQuery: (String) -> Unit, onOpen: (HubT
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun LanguageQuickCard() {
+    val scope = rememberCoroutineScope()
+    val appLanguage by AppGraph.settings.appLanguage.collectAsState(initial = "auto")
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(hubTr("Interface language", "Idioma da interface"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(hubTr("Choose the language here; Portuguese is applied immediately across the interface. External commands, providers and technical errors keep their original format.", "Escolha o idioma aqui; o português é aplicado imediatamente à interface. Comandos, provedores e erros técnicos externos continuam no formato original."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("auto" to hubTr("Automatic", "Automático"), "pt" to "Português", "en" to "English").forEach { (value, label) ->
+                    FilterChip(selected = appLanguage == value, onClick = { scope.launch { AppGraph.settings.setAppLanguage(value) } }, label = { Text(label) })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickActionCard(title: String, description: String, onClick: () -> Unit) {
+    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -352,6 +461,7 @@ private fun StatusTab() {
     var termux by remember { mutableStateOf<TermuxStatus?>(null) }
     var modelReady by remember { mutableStateOf<Boolean?>(null) }
     var githubReady by remember { mutableStateOf<Boolean?>(null) }
+    var cloudReady by remember { mutableStateOf<Boolean?>(null) }
     var refreshing by remember { mutableStateOf(false) }
     var usageSummary by remember { mutableStateOf("") }
     var currentProvider by remember { mutableStateOf("") }
@@ -388,6 +498,10 @@ private fun StatusTab() {
         termux = runCatching { AppGraph.termuxBridge.status() }.getOrNull()
         modelReady = runCatching { AppGraph.runner.resolveBackend() != null }.getOrDefault(false)
         githubReady = runCatching { !AppGraph.settings.readSecret(GitHubClient.SECRET_NAME).isNullOrBlank() }.getOrDefault(false)
+        cloudReady = runCatching {
+            !AppGraph.settings.readSecret(DevinCloudClient.SECRET_API_TOKEN).isNullOrBlank() &&
+                !AppGraph.settings.readSecret(DevinCloudClient.SECRET_ORG_ID).isNullOrBlank()
+        }.getOrDefault(false)
         currentProvider = runCatching { AppGraph.settings.authMode.first().name }.getOrDefault("?")
         currentModel = runCatching {
             val mode = AppGraph.settings.authMode.first()
@@ -435,6 +549,7 @@ private fun StatusTab() {
                     } ?: hubTr("unavailable", "indisponível"))
                     DiagnosticLine(hubTr("Accessibility service", "Serviço de acessibilidade"), if (accessibilityConnected) hubTr("connected", "conectado") else hubTr("not connected/optional", "não conectado/opcional"))
                     DiagnosticLine(hubTr("GitHub token", "Token do GitHub"), githubReady?.let { if (it) hubTr("saved encrypted", "salvo criptografado") else hubTr("missing", "ausente") } ?: "...")
+                    DiagnosticLine(hubTr("Devin Cloud", "Devin Cloud"), cloudReady?.let { if (it) hubTr("configured encrypted", "configurado criptografado") else hubTr("not configured", "não configurado") } ?: "...")
                     DiagnosticLine(hubTr("MCP servers", "Servidores MCP"), hubTr("${servers.size} configured (${servers.count { it.enabled }} enabled)", "${servers.size} configurados (${servers.count { it.enabled }} ativos)"))
                     DiagnosticLine(hubTr("Google connector", "Conector Google"), if (google?.connected == true) hubTr("connected", "conectado") else hubTr("not connected", "não conectado"))
                     DiagnosticLine(hubTr("Background tasks", "Tarefas em segundo plano"), hubTr("${tasks.size} total, ${tasks.count { it.status.name == "RUNNING" || it.status.name == "QUEUED" }} active", "${tasks.size} no total, ${tasks.count { it.status.name == "RUNNING" || it.status.name == "QUEUED" }} ativas"))
@@ -512,7 +627,7 @@ private fun StatusTab() {
                             )
                         }
                     }
-                    Text(hubTr("Autonomy changes the step budget and checkpoint/recovery instructions; confirmations, risk gates and safety restrictions stay active.", "A autonomia altera o limite de etapas e instruções de checkpoint/recuperação; confirmações, proteções de risco e restrições de segurança continuam ativas."), style = MaterialTheme.typography.bodySmall)
+                    Text(hubTr("Autonomy changes the step budget and recovery-point instructions; confirmations, risk gates and safety restrictions stay active.", "A autonomia altera o limite de etapas e as instruções de pontos de recuperação; confirmações, proteções de risco e restrições de segurança continuam ativas."), style = MaterialTheme.typography.bodySmall)
                     HorizontalDivider()
                     Text(hubTr("Tool schema budget", "Limite de ferramentas enviadas"), style = MaterialTheme.typography.labelLarge)
                     Text(hubTr("Provider/model", "Provedor/modelo") + ": $currentProvider / $currentModel", style = MaterialTheme.typography.bodySmall)
@@ -603,7 +718,7 @@ private fun StatusTab() {
         item {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(hubTr("Agentic plan · execute · review", "Plano agentico · executar · revisar"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(hubTr("Agentic plan · execute · review", "Plano agêntico · executar · revisar"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     val plan = agenticPlan
                     if (plan == null) {
                         Text(hubTr("No structured plan is active. When a task is complex, the agent creates a durable objective, criteria, steps, evidence and review here.", "Nenhum plano estruturado ativo. Em tarefas complexas, o agente cria objetivo, critérios, etapas, evidências e revisão duráveis aqui."), style = MaterialTheme.typography.bodySmall)
@@ -711,6 +826,7 @@ private fun StatusTab() {
                     if (modelReady == false) Text(hubTr("• Configure an AI provider in the app settings before running tasks.", "• Configure um provedor de IA nas configurações do aplicativo antes de executar tarefas."), style = MaterialTheme.typography.bodySmall)
                     if (termux?.termuxInstalled == false) Text(hubTr("• Install/open Termux and enable allow-external-apps for terminal tools.", "• Instale/abra o Termux e ative allow-external-apps para ferramentas de terminal."), style = MaterialTheme.typography.bodySmall)
                     if (githubReady == false) Text(hubTr("• Save a GitHub token in the GitHub tab if cloud builds and repository tools are needed.", "• Salve um token do GitHub na aba GitHub se precisar de compilações na nuvem e ferramentas de repositório."), style = MaterialTheme.typography.bodySmall)
+                    if (cloudReady == false) Text(hubTr("• Configure Devin Cloud in Cloud agents only if you want external coding-agent sessions; it is optional and may consume paid ACUs.", "• Configure o Devin Cloud em Agentes na nuvem somente se quiser sessões externas de agente de código; é opcional e pode consumir ACUs pagos."), style = MaterialTheme.typography.bodySmall)
                     if (servers.isEmpty()) Text(hubTr("• Add an MCP server in Connectors if you want external tools.", "• Adicione um servidor MCP em Connectors se quiser ferramentas externas."), style = MaterialTheme.typography.bodySmall)
                 }
             }
@@ -753,41 +869,47 @@ private fun WorkspaceTab(onRunPromptInChat: (String) -> Unit) {
         item {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text(hubTr("Operational workspace", "Workspace operacional"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Text(hubTr("This panel joins project context, durable checkpoints, workflows, remote-capable background jobs and supervised subagent reports. It is a control surface, not a separate isolated feature.", "Este painel reúne contexto de projetos, checkpoints duráveis, workflows, jobs em segundo plano com suporte remoto e relatórios de subagentes supervisionados. É uma superfície de controle integrada, não uma função isolada."), style = MaterialTheme.typography.bodySmall)
-                    Text("projects=${projects.size} · activeJobs=${activeJobs.size} · workflows=${workflows.count { it.enabled }}/${workflows.size} · subagents=${subagents.count { it.status == com.nexusai.app.SubagentStatus.RUNNING || it.status == com.nexusai.app.SubagentStatus.QUEUED }}", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall)
+                    Text(hubTr("Project progress", "Acompanhamento dos projetos"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(hubTr("See what is in progress, continue a project in chat or save a recovery point to resume later.", "Veja o que está em andamento, continue um projeto no chat ou salve um ponto de recuperação para retomar depois."), style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        hubTr("Projects", "Projetos") + ": ${projects.size} · " +
+                            hubTr("tasks in progress", "tarefas em andamento") + ": ${activeJobs.size} · " +
+                            hubTr("active automations", "automações ativas") + ": ${workflows.count { it.enabled }} de ${workflows.size} · " +
+                            hubTr("agents working", "agentes trabalhando") + ": ${subagents.count { it.status == com.nexusai.app.SubagentStatus.RUNNING || it.status == com.nexusai.app.SubagentStatus.QUEUED }}",
+                        style = MaterialTheme.typography.labelSmall,
+                    )
                     runs.firstOrNull()?.let { run ->
-                        Text(hubTr("Latest workflow run: ", "Última execução de workflow: ") + "${run.workflowId} · ${run.status} · ${run.stepResults.size} steps", style = MaterialTheme.typography.bodySmall)
+                        Text(hubTr("Latest automation: ", "Automação mais recente: ") + "${run.workflowId} · ${HubStatusLabels.generic(run.status)} · ${run.stepResults.size} " + hubTr("steps", "etapas"), style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
         }
         if (projects.isEmpty()) {
-            item { Text(hubTr("No project workspaces yet. Create one in Projects or ask the agent in chat.", "Nenhum workspace de projeto ainda. Crie em Projetos ou peça ao agente no chat."), style = MaterialTheme.typography.bodyMedium) }
+            item { Text(hubTr("No projects are being tracked yet. Create one in Projects or ask the agent in chat.", "Nenhum projeto em acompanhamento ainda. Crie um em Projetos ou peça ao agente no chat."), style = MaterialTheme.typography.bodyMedium) }
         }
         items(projects.take(12), key = { it.id }) { project ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(project.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    Text("${project.type} · ${project.localDir}", style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
+                    Text("${HubStatusLabels.projectType(project.type)} · ${project.localDir}", style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
                     val openTasks = project.tasks.filter { it.status != "completed" }
-                    Text(hubTr("Open tasks", "Tarefas abertas") + ": ${openTasks.size} · " + hubTr("checkpoints", "checkpoints") + ": ${project.checkpoints.size} · " + hubTr("modifications", "modificações") + ": ${project.modifications.size}", style = MaterialTheme.typography.bodySmall)
+                    Text(hubTr("Open tasks", "Tarefas abertas") + ": ${openTasks.size} · " + hubTr("recovery points", "pontos de recuperação") + ": ${project.checkpoints.size} · " + hubTr("changes", "alterações") + ": ${project.modifications.size}", style = MaterialTheme.typography.bodySmall)
                     project.checkpoints.lastOrNull()?.let { cp ->
-                        Text(hubTr("Latest checkpoint: ", "Checkpoint mais recente: ") + cp.label + " — " + cp.summary.take(180), style = MaterialTheme.typography.bodySmall)
+                        Text(hubTr("Latest recovery point: ", "Ponto de recuperação mais recente: ") + cp.label + " — " + cp.summary.take(180), style = MaterialTheme.typography.bodySmall)
                     }
                     val related = background.filter { it.projectId == project.id && it.status != com.nexusai.background.BackgroundTaskStatus.COMPLETED }
                     if (related.isNotEmpty()) {
-                        Text(hubTr("Background jobs", "Jobs em segundo plano") + ": " + related.joinToString(", ") { "${it.id}:${it.status}" }, style = MaterialTheme.typography.labelSmall)
+                        Text(hubTr("Background tasks", "Tarefas em segundo plano") + ": " + related.joinToString(", ") { "${it.id}:${HubStatusLabels.background(it.status)}" }, style = MaterialTheme.typography.labelSmall)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = {
-                            onRunPromptInChat("Use workspace_resume_context for project_id ${project.id}, review the evidence, then continue the highest-priority unfinished task. Do not claim completion without validation.")
+                            onRunPromptInChat(hubTr("Use workspace_resume_context for project_id ${project.id}, review the evidence, then continue the highest-priority unfinished task. Do not claim completion without validation.", "Use workspace_resume_context para project_id ${project.id}, revise as evidências e continue a tarefa pendente de maior prioridade. Não declare conclusão sem validação."))
                         }) { Text(hubTr("Resume in chat", "Retomar no chat"), style = MaterialTheme.typography.labelSmall) }
                         OutlinedButton(onClick = {
                             scope.launch {
-                                AppGraph.projects.addCheckpoint(project.id, hubTr("Manual workspace review", "Revisão manual do workspace"), hubTr("User opened the integrated workspace and requested a durable context checkpoint.", "Usuário abriu o workspace integrado e solicitou um checkpoint durável de contexto."))
+                                AppGraph.projects.addCheckpoint(project.id, hubTr("Manual project review", "Revisão manual do projeto"), hubTr("User opened project progress and requested a recovery point to continue later.", "Você abriu o acompanhamento do projeto e solicitou um ponto de recuperação para continuar depois."))
                             }
-                        }) { Text(hubTr("Checkpoint", "Checkpoint"), style = MaterialTheme.typography.labelSmall) }
+                        }) { Text(hubTr("Save recovery point", "Salvar ponto de recuperação"), style = MaterialTheme.typography.labelSmall) }
                     }
                 }
             }
@@ -796,13 +918,112 @@ private fun WorkspaceTab(onRunPromptInChat: (String) -> Unit) {
 }
 
 @Composable
-private fun ProjectsTab(onRunPromptInChat: (String) -> Unit) {
+private fun AgentsTab(onRunPromptInChat: (String) -> Unit) {
+    val subagents by AppGraph.subagents.records.collectAsState()
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(hubTr("What this area does", "O que esta área faz"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(hubTr("Use a team only for complex work. The default structured pipeline makes the planner organize first, the executor wait for that plan and implement only exact approved files when write scope is granted, and the auditor independently review the resulting evidence. The consolidation tool aggregates team reports without pretending automatic consensus; an optional team token budget can cancel remaining members when provider-reported usage reaches the limit, best-effort around in-flight calls. Planner/auditor stay read-only; executor writes are confirmed, backed up, locked and audited, while shell/secrets/device control remain unavailable. The main NEXUS agent verifies results and asks before sensitive actions. You can disable all multi-agent collaboration in the chat feature panel.", "Use uma equipe apenas para trabalho complexo. O pipeline estruturado padrão faz o planejador organizar primeiro, o executor aguardar esse plano e implementar somente arquivos exatos aprovados quando recebe escopo de escrita, e o auditor revisar as evidências resultantes independentemente. A ferramenta de consolidação agrega relatórios por equipe sem fingir consenso automático; um orçamento opcional de tokens da equipe pode cancelar membros restantes quando o uso reportado pelo provedor atinge o limite, com cancelamento de melhor esforço em chamadas em andamento. Planejador/auditor continuam somente leitura; escritas do executor são confirmadas, copiadas em backup, protegidas por locks e auditadas, enquanto shell/segredos/controle do dispositivo permanecem indisponíveis. O agente principal do NEXUS verifica resultados e pede confirmação antes de ações sensíveis. Você pode desativar toda a colaboração multiagente no painel de recursos do chat."), style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = {
+                            onRunPromptInChat(hubTr("Use subagent_delegate_team for this objective, wait for planner/executor/auditor evidence with subagent_team_result/subagent_result, consolidate conflicts explicitly, and verify through the main agent. If implementation requires file edits, identify exact files first and pass only those files in executor_write_paths. Objective: continue the highest-priority unfinished project task safely.", "Use subagent_delegate_team para este objetivo, aguarde evidências de planner/executor/auditor com subagent_team_result/subagent_result, consolide conflitos explicitamente e verifique pelo agente principal. Se a implementação exigir edição de arquivos, identifique primeiro os arquivos exatos e passe somente eles em executor_write_paths. Objetivo: continuar com segurança a tarefa pendente de maior prioridade do projeto."))
+                        }) { Text(hubTr("Delegate team", "Delegar equipe")) }
+                        OutlinedButton(onClick = {
+                            onRunPromptInChat(hubTr("Use subagent_list, inspect active agents, cancel duplicates or stale work when appropriate, and report the real state in Portuguese.", "Use subagent_list, inspecione agentes ativos, cancele duplicatas ou trabalho obsoleto quando apropriado e relate o estado real em português."))
+                        }) { Text(hubTr("Review agents", "Revisar agentes")) }
+                    }
+                }
+            }
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(hubTr("Real agent status", "Status real dos agentes"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    if (subagents.isEmpty()) {
+                        Text(hubTr("No supervised subagent has run in this app process.", "Nenhum subagente supervisionado executou neste processo do aplicativo."), style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        subagents.sortedByDescending { it.createdAtMs }.forEach { sub ->
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("${sub.role} · ${sub.status.name.lowercase()}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                    Text("${sub.id} · ${sub.modelLabel} · tokens ${sub.inputTokens}/${sub.outputTokens}" + if (sub.teamId.isNotBlank()) " · ${sub.teamId}" else "", style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
+                                    if (sub.dependsOn.isNotEmpty()) Text(hubTr("Waits for: ", "Aguarda: ") + sub.dependsOn.joinToString(","), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                if (sub.status == com.nexusai.app.SubagentStatus.QUEUED || sub.status == com.nexusai.app.SubagentStatus.RUNNING) {
+                                    TextButton(onClick = { AppGraph.subagents.cancel(sub.id) }) { Text(hubTr("Cancel", "Cancelar")) }
+                                }
+                            }
+                            Text(sub.task.take(220), style = MaterialTheme.typography.bodySmall)
+                            if (sub.result.isNotBlank()) Text(sub.result.take(500), style = MaterialTheme.typography.bodySmall)
+                            if (sub.error.isNotBlank()) Text(sub.error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                            HorizontalDivider()
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private data class PendingProjectVerification(
+    val projectId: String,
+    val projectName: String,
+    val projectDir: String,
+    val kind: String,
+    val command: String,
+)
+
+@Composable
+private fun ProjectsTab() {
     val scope = rememberCoroutineScope()
     val projects by AppGraph.projects.projects.collectAsState()
+    val defaultProjectsDir = remember { File(Environment.getExternalStorageDirectory(), "NexusAIProjects").absolutePath }
     var name by remember { mutableStateOf("") }
-    var dir by remember { mutableStateOf(File(Environment.getExternalStorageDirectory(), "NexusAIProjects").absolutePath) }
+    var dir by remember { mutableStateOf(defaultProjectsDir) }
     var repo by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
+    val projectOutputs = remember { mutableStateMapOf<String, String>() }
+    var runningProjectAction by remember { mutableStateOf<String?>(null) }
+    var pendingProjectVerification by remember { mutableStateOf<PendingProjectVerification?>(null) }
+    var pendingProjectDeletion by remember { mutableStateOf<com.nexusai.projects.ProjectRecord?>(null) }
+    var projectSaveRunning by remember { mutableStateOf(false) }
+
+    fun sameWorkspacePath(left: String, right: String): Boolean = runCatching {
+        File(left).canonicalPath == File(right).canonicalPath
+    }.getOrElse {
+        left.trim().trimEnd(File.separatorChar) == right.trim().trimEnd(File.separatorChar)
+    }
+
+    fun runProjectAction(projectId: String, action: String, block: suspend () -> String) {
+        if (runningProjectAction != null) return
+        runningProjectAction = "$projectId:$action"
+        projectOutputs[projectId] = hubTr("Running...", "Executando...")
+        scope.launch {
+            val result = runCatching { block() }.getOrElse { e ->
+                hubTr("Error: ${e.message}", "Erro: ${e.message}")
+            }
+            projectOutputs[projectId] = result
+            AppGraph.audit.record("TOOL", "project_direct_$action", "project=$projectId")
+            runningProjectAction = null
+        }
+    }
+
+    fun requestVerification(project: com.nexusai.projects.ProjectRecord, kind: String) {
+        val command = if (kind == "build") project.buildConfig.buildCommand else project.buildConfig.testCommand
+        if (command.isBlank()) {
+            projectOutputs[project.id] = hubTr(
+                "No $kind command is configured for this project.",
+                "Nenhum comando de ${if (kind == "build") "compilação" else "teste"} está configurado para este projeto.",
+            )
+            return
+        }
+        pendingProjectVerification = PendingProjectVerification(project.id, project.name, project.localDir, kind, command)
+    }
 
     LaunchedEffect(Unit) { AppGraph.projects.load() }
 
@@ -816,25 +1037,104 @@ private fun ProjectsTab(onRunPromptInChat: (String) -> Unit) {
                     Text(hubTr("New / Import Project", "Novo / Importar projeto"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(hubTr("Project name", "Nome do projeto")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                     OutlinedTextField(value = dir, onValueChange = { dir = it }, label = { Text(hubTr("Local directory", "Diretório local")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    Text(
+                        hubTr(
+                            "If the default directory is unchanged, NEXUS uses a child folder named after the project. To import an existing project, enter its exact directory.",
+                            "Se o diretório padrão não for alterado, o NEXUS usa uma subpasta com o nome do projeto. Para importar um projeto existente, informe o diretório exato dele.",
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     OutlinedTextField(value = repo, onValueChange = { repo = it }, label = { Text(hubTr("GitHub repo (optional owner/name)", "Repositório GitHub (opcional dono/nome)")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = {
-                            scope.launch {
-                                val rec = AppGraph.projects.createOrImport(name.ifBlank { "NewProject" }, dir, "", repo)
-                                AppGraph.audit.record("TOOL", "project_create", "${rec.name} (${rec.type}) at ${rec.localDir}")
-                                status = hubTr("Saved project '${rec.name}' (${rec.type})", "Projeto '${rec.name}' salvo (${rec.type})")
-                                name = ""
-                            }
-                        }) { Text(hubTr("Create / Import", "Criar / Importar")) }
-                        OutlinedButton(onClick = {
-                            scope.launch {
-                                val addonName = name.ifBlank { "MyBedrockAddon" }
-                                val target = File(dir, addonName).absolutePath
-                                val msg = AppGraph.codingEngine.scaffoldBedrockAddon(target, addonName, "Bedrock Add-on")
-                                AppGraph.projects.createOrImport(addonName, target, "Minecraft Bedrock Add-on", repo)
-                                status = msg
-                            }
-                        }) { Text(hubTr("Scaffold Bedrock", "Criar base Bedrock")) }
+                        Button(
+                            enabled = !projectSaveRunning,
+                            onClick = {
+                                if (projectSaveRunning) return@Button
+                                projectSaveRunning = true
+                                scope.launch {
+                                    try {
+                                        val projectName = name.trim()
+                                        val targetDir = ProjectImportPlanner.targetDirectory(dir, projectName, defaultProjectsDir)
+                                        status = when {
+                                            projectName.isBlank() -> hubTr("Enter a project name.", "Informe um nome para o projeto.")
+                                            targetDir.isBlank() -> hubTr("Enter a local project directory.", "Informe um diretório local para o projeto.")
+                                            ProjectImportPlanner.hasControlCharacters(targetDir) -> hubTr("The project directory contains unsupported control characters.", "O diretório do projeto contém caracteres de controle não suportados.")
+                                            else -> {
+                                                val existing = projects.firstOrNull { sameWorkspacePath(it.localDir, targetDir) }
+                                                if (existing != null) {
+                                                    hubTr(
+                                                        "This directory is already imported as '${existing.name}'.",
+                                                        "Este diretório já está importado como '${existing.name}'.",
+                                                    )
+                                                } else {
+                                                    runCatching {
+                                                        AppGraph.projects.createOrImport(projectName, targetDir, "", repo)
+                                                    }.fold(
+                                                        onSuccess = { rec ->
+                                                            AppGraph.audit.record("TOOL", "project_create", "${rec.name} (${rec.type}) at ${rec.localDir}")
+                                                            name = ""
+                                                            dir = defaultProjectsDir
+                                                            repo = ""
+                                                            hubTr("Saved project '${rec.name}' (${rec.type})", "Projeto '${rec.name}' salvo (${rec.type})")
+                                                        },
+                                                        onFailure = { e ->
+                                                            if (e is ProjectAlreadyExistsException) {
+                                                                hubTr(
+                                                                    "This directory is already imported as '${e.existing.name}'.",
+                                                                    "Este diretório já está importado como '${e.existing.name}'.",
+                                                                )
+                                                            } else {
+                                                                hubTr(
+                                                                    "Could not save project: ${e.message ?: e.javaClass.simpleName}",
+                                                                    "Não foi possível salvar o projeto: ${e.message ?: e.javaClass.simpleName}",
+                                                                )
+                                                            }
+                                                        },
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    } finally {
+                                        projectSaveRunning = false
+                                    }
+                                }
+                            },
+                        ) { Text(if (projectSaveRunning) hubTr("Saving…", "Salvando…") else hubTr("Create / Import", "Criar / Importar")) }
+                        OutlinedButton(
+                            enabled = !projectSaveRunning,
+                            onClick = {
+                                if (projectSaveRunning) return@OutlinedButton
+                                projectSaveRunning = true
+                                scope.launch {
+                                    try {
+                                        status = if (name.trim().isBlank()) {
+                                            hubTr("Enter a project name.", "Informe um nome para o projeto.")
+                                        } else runCatching {
+                                            val addonName = name.trim()
+                                            val target = File(dir, addonName).absolutePath
+                                            val msg = AppGraph.codingEngine.scaffoldBedrockAddon(target, addonName, "Bedrock Add-on")
+                                            AppGraph.projects.createOrImport(addonName, target, "Minecraft Bedrock Add-on", repo)
+                                            msg
+                                        }.getOrElse { e ->
+                                            if (e is ProjectAlreadyExistsException) {
+                                                hubTr(
+                                                    "This directory is already imported as '${e.existing.name}'.",
+                                                    "Este diretório já está importado como '${e.existing.name}'.",
+                                                )
+                                            } else {
+                                                hubTr(
+                                                    "Could not create the Bedrock project: ${e.message ?: e.javaClass.simpleName}",
+                                                    "Não foi possível criar o projeto Bedrock: ${e.message ?: e.javaClass.simpleName}",
+                                                )
+                                            }
+                                        }
+                                    } finally {
+                                        projectSaveRunning = false
+                                    }
+                                }
+                            },
+                        ) { Text(hubTr("Scaffold Bedrock", "Criar base Bedrock")) }
                     }
                     if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall)
                 }
@@ -846,16 +1146,107 @@ private fun ProjectsTab(onRunPromptInChat: (String) -> Unit) {
                     Text("${p.name} (${p.type})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Text(p.localDir, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
                     if (p.githubRepo.isNotBlank()) Text(hubTr("GitHub: ${p.githubRepo}", "GitHub: ${p.githubRepo}"), style = MaterialTheme.typography.bodySmall)
-                    Text(hubTr("Languages: ${p.languages.joinToString().ifEmpty { "-" }} | Checkpoints: ${p.checkpoints.size}", "Linguagens: ${p.languages.joinToString().ifEmpty { "-" }} | Checkpoints: ${p.checkpoints.size}"), style = MaterialTheme.typography.bodySmall)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = {
-                            onRunPromptInChat(hubTr("Analyze project '${p.name}' at ${p.localDir} and summarize structure, dependencies, and next steps.", "Analise o projeto '${p.name}' em ${p.localDir} e resuma estrutura, dependências e próximos passos."))
-                        }) { Text(hubTr("Open in Agent", "Abrir no agente")) }
-                        TextButton(onClick = { scope.launch { AppGraph.projects.delete(p.id) } }) { Text(hubTr("Remove", "Remover")) }
+                    Text(hubTr("Languages: ${p.languages.joinToString().ifEmpty { "-" }} | Recovery points: ${p.checkpoints.size}", "Linguagens: ${p.languages.joinToString().ifEmpty { "-" }} | Pontos de recuperação: ${p.checkpoints.size}"), style = MaterialTheme.typography.bodySmall)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        androidx.compose.foundation.layout.FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            OutlinedButton(
+                                enabled = runningProjectAction == null,
+                                onClick = {
+                                    runProjectAction(p.id, "open") { ProjectDirectActions.open(p.id) }
+                                },
+                            ) { Text(hubTr("Analyze now", "Analisar agora")) }
+                            OutlinedButton(
+                                enabled = runningProjectAction == null,
+                                onClick = {
+                                    runProjectAction(p.id, "status_diff") { ProjectDirectActions.statusAndDiff(p.id) }
+                                },
+                            ) { Text(hubTr("Status + diff", "Status + diff")) }
+                            OutlinedButton(
+                                enabled = runningProjectAction == null,
+                                onClick = { requestVerification(p, "test") },
+                            ) { Text(hubTr("Test", "Testar")) }
+                            OutlinedButton(
+                                enabled = runningProjectAction == null,
+                                onClick = { requestVerification(p, "build") },
+                            ) { Text(hubTr("Build", "Compilar")) }
+                            TextButton(onClick = { pendingProjectDeletion = p }) { Text(hubTr("Remove", "Remover")) }
+                        }
+                        projectOutputs[p.id]?.takeIf { it.isNotBlank() }?.let { output ->
+                            Text(output.take(5000), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                        }
                     }
                 }
             }
         }
+    }
+
+    pendingProjectVerification?.let { pending ->
+        val kindLabel = if (pending.kind == "build") {
+            hubTr("build", "compilação")
+        } else {
+            hubTr("test", "teste")
+        }
+        AlertDialog(
+            onDismissRequest = { pendingProjectVerification = null },
+            title = { Text(hubTr("Confirm project $kindLabel", "Confirmar $kindLabel do projeto")) },
+            text = {
+                Text(
+                    hubTr(
+                        "This runs the real command in the project directory through Termux. Review it before continuing.",
+                        "Isto executa o comando real no diretório do projeto pelo Termux. Revise antes de continuar.",
+                    ) +
+                        "\n\n" + hubTr("Project", "Projeto") + ": " + pending.projectName +
+                        "\n" + hubTr("Directory", "Diretório") + ": " + pending.projectDir +
+                        "\n" + hubTr("Command", "Comando") + ": " + pending.command,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val confirmed = pending
+                    pendingProjectVerification = null
+                    runProjectAction(confirmed.projectId, "verify_${confirmed.kind}") {
+                        ProjectDirectActions.preconfirmedVerify(confirmed.projectId, confirmed.kind, confirmed.command)
+                    }
+                }) { Text(hubTr("Run verified command", "Executar comando revisado")) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingProjectVerification = null }) { Text(hubTr("Cancel", "Cancelar")) }
+            },
+        )
+    }
+    pendingProjectDeletion?.let { pending ->
+        AlertDialog(
+            onDismissRequest = { pendingProjectDeletion = null },
+            title = { Text(hubTr("Remove project from NEXUS?", "Remover projeto do NEXUS?")) },
+            text = {
+                Text(
+                    hubTr(
+                        "This removes the project registration, recovery points and NEXUS history. Files in the directory are not deleted.",
+                        "Isto remove o registro do projeto, pontos de recuperação e histórico mantidos pelo NEXUS. Os arquivos do diretório não são apagados.",
+                    ) + "\n\n" + hubTr("Project", "Projeto") + ": " + pending.name +
+                        "\n" + hubTr("Directory", "Diretório") + ": " + pending.localDir,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val confirmed = pending
+                    pendingProjectDeletion = null
+                    scope.launch {
+                        AppGraph.projects.delete(confirmed.id)
+                        projectOutputs.remove(confirmed.id)
+                        AppGraph.audit.record("TOOL", "project_remove", "${confirmed.name} at ${confirmed.localDir}")
+                        status = hubTr("Project removed from NEXUS; files were kept.", "Projeto removido do NEXUS; os arquivos foram mantidos.")
+                    }
+                }) { Text(hubTr("Remove project", "Remover projeto")) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingProjectDeletion = null }) { Text(hubTr("Cancel", "Cancelar")) }
+            },
+        )
     }
 }
 
@@ -866,9 +1257,95 @@ private fun TermuxTab() {
     var tokenInput by remember { mutableStateOf("") }
     var command by remember { mutableStateOf("uname -a && python3 --version") }
     var output by remember { mutableStateOf("") }
+    var runtimeReport by remember { mutableStateOf("") }
+    var runtimeId by remember { mutableStateOf("") }
+    var runtimeCommand by remember { mutableStateOf("echo runtime_ok && hostname && whoami") }
+    var runtimeOutput by remember { mutableStateOf("") }
     var running by remember { mutableStateOf(false) }
+    var runtimeRunning by remember { mutableStateOf(false) }
+    var runtimeConfirmationVisible by remember { mutableStateOf(false) }
+    var transferLocalPath by remember { mutableStateOf("") }
+    var transferRemotePath by remember { mutableStateOf("") }
+    var transferUpload by remember { mutableStateOf(true) }
+    var transferOutput by remember { mutableStateOf("") }
+    var transferRunning by remember { mutableStateOf(false) }
+    var transferConfirmationVisible by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) { status = AppGraph.termuxBridge.status() }
+    fun transferProblemText(problem: RuntimeManualTransfer.Problem): String = when (problem) {
+        RuntimeManualTransfer.Problem.RUNTIME_REQUIRED -> hubTr("Choose an explicit runtime id such as ssh:<server-id> or docker:<server-id>; automatic selection is not used for file transfer.", "Escolha um id explícito de runtime como ssh:<server-id> ou docker:<server-id>; seleção automática não é usada para transferência de arquivos.")
+        RuntimeManualTransfer.Problem.LOCAL_REQUIRED -> hubTr("Enter the local file path visible to Termux on this phone.", "Informe o caminho local do arquivo visível ao Termux neste telefone.")
+        RuntimeManualTransfer.Problem.REMOTE_REQUIRED -> hubTr("Enter the remote server path or container://nexus-name/absolute/path target.", "Informe o caminho remoto do servidor ou o destino container://nexus-nome/caminho/absoluto.")
+        RuntimeManualTransfer.Problem.CONTROL_CHARACTERS -> hubTr("Paths cannot contain control characters or line breaks.", "Os caminhos não podem conter caracteres de controle ou quebras de linha.")
+        RuntimeManualTransfer.Problem.DOCKER_URI_REQUIRED -> hubTr("Docker transfer requires a target like container://nexus-name/absolute/path.", "A transferência Docker exige um destino como container://nexus-nome/caminho/absoluto.")
+        RuntimeManualTransfer.Problem.INVALID_DOCKER_URI -> hubTr("The container target is invalid. Use a managed nexus-* container and an absolute path inside it.", "O destino do container é inválido. Use um container gerenciado nexus-* e um caminho absoluto dentro dele.")
+        RuntimeManualTransfer.Problem.SSH_CONTAINER_URI_UNSUPPORTED -> hubTr("container:// targets belong to docker:<server-id>, not plain ssh:<server-id>.", "Destinos container:// pertencem a docker:<server-id>, não a ssh:<server-id> simples.")
+    }
+
+    fun executeManualTransfer() {
+        if (transferRunning) return
+        val requestedUpload = transferUpload
+        val requestedLocalPath = transferLocalPath.trim()
+        val requestedRemotePath = transferRemotePath.trim()
+        scope.launch {
+            transferRunning = true
+            transferOutput = hubTr("Running...", "Executando...")
+            val result = runCatching {
+                val selected = AppGraph.runtimeCenter.select(
+                    RuntimeExecutionRequest(command = "transfer", runtimeId = runtimeId.trim(), timeoutMs = 120_000),
+                ) ?: error(hubTr("The selected runtime is not registered.", "O runtime selecionado não está registrado."))
+                if (!selected.second.available || !selected.second.canTransferFiles) {
+                    error(hubTr("This runtime is not currently available for real file transfer.", "Este runtime não está disponível agora para transferência real de arquivos."))
+                }
+                selected.first.transfer(
+                    localPath = requestedLocalPath,
+                    remotePath = requestedRemotePath,
+                    upload = requestedUpload,
+                    timeoutMs = 120_000,
+                )
+            }.getOrElse { e ->
+                transferOutput = hubTr("Error: ${e.message}", "Erro: ${e.message}")
+                transferRunning = false
+                return@launch
+            }
+            AppGraph.audit.record(
+                "RUNTIME",
+                "manual_transfer",
+                "runtime=${result.runtimeId} exit=${result.exitCode} upload=$requestedUpload local=${SecretRedactor.redact(requestedLocalPath).take(120)} remote=${SecretRedactor.redact(requestedRemotePath).take(120)}",
+            )
+            transferOutput = result.render()
+            transferRunning = false
+        }
+    }
+
+    fun executeManualRuntime() {
+        if (runtimeRunning) return
+        scope.launch {
+            runtimeRunning = true
+            runtimeOutput = hubTr("Running...", "Executando...")
+            val result = runCatching {
+                val request = RuntimeExecutionRequest(
+                    command = runtimeCommand,
+                    runtimeId = runtimeId.trim(),
+                    timeoutMs = 60_000,
+                )
+                val selected = AppGraph.runtimeCenter.select(request)
+                    ?: error(hubTr("No shell-capable runtime is available for this request.", "Nenhum runtime com shell está disponível para este pedido."))
+                selected.first.execute(request)
+            }.getOrElse { e ->
+                runtimeOutput = hubTr("Error: ${e.message}", "Erro: ${e.message}")
+                runtimeRunning = false
+                return@launch
+            }
+            AppGraph.audit.record("RUNTIME", "manual_exec", "runtime=${result.runtimeId} exit=${result.exitCode} cmd=${SecretRedactor.redact(runtimeCommand).take(180)}")
+            runtimeOutput = result.render()
+            runtimeRunning = false
+        }
+    }
+
+    LaunchedEffect(Lang.portuguese) {
+        status = AppGraph.termuxBridge.status()
+        runtimeReport = RuntimeUserPresentation.render(AppGraph.runtimeCenter.list(), Lang.portuguese)
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(16.dp),
@@ -910,6 +1387,103 @@ private fun TermuxTab() {
         item {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Text(hubTr("Universal runtimes", "Runtimes universais"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        OutlinedButton(onClick = { scope.launch { runtimeReport = RuntimeUserPresentation.render(AppGraph.runtimeCenter.list(), Lang.portuguese) } }) { Text(hubTr("Refresh", "Atualizar")) }
+                    }
+                    Text(hubTr("The agent chooses between these real environments for shell, builds, controlled Docker containers and file transfer. Android itself is not treated as a fake shell.", "O agente escolhe entre estes ambientes reais para shell, builds, containers Docker controlados e transferência de arquivos. O Android não é tratado como um shell fictício."), style = MaterialTheme.typography.bodySmall)
+                    if (runtimeReport.isNotBlank()) Text(runtimeReport, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(hubTr("Manual runtime runner", "Execução manual de runtime"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(hubTr("Run one command through a real registered runtime. Leave the id blank for automatic selection; use ssh:<server-id> for SSH or docker:<server-id> only for controlled Docker operations such as status, run, start, logs, stop or remove. Normal commands execute immediately; destructive commands and package changes ask for explicit confirmation first.", "Execute um comando em um runtime real registrado. Deixe o id vazio para seleção automática; use ssh:<server-id> para SSH ou docker:<server-id> somente para operações Docker controladas como status, run, start, logs, stop ou remove. Comandos normais executam imediatamente; comandos destrutivos e alterações de pacotes pedem confirmação explícita antes."), style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(
+                        value = runtimeId,
+                        onValueChange = { runtimeId = it },
+                        label = { Text(hubTr("Runtime id (blank = automatic)", "Id do runtime (vazio = automático)")) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = runtimeCommand,
+                        onValueChange = { runtimeCommand = it },
+                        label = { Text(hubTr("Runtime command or operation", "Comando ou operação do runtime")) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { runtimeCommand = "echo runtime_ok && hostname && whoami" }) { Text(hubTr("SSH test command", "Comando de teste SSH")) }
+                        OutlinedButton(onClick = { runtimeCommand = "status" }) { Text(hubTr("Docker status operation", "Operação de status Docker")) }
+                    }
+                    Button(
+                        enabled = !runtimeRunning && runtimeCommand.isNotBlank(),
+                        onClick = {
+                            if (RuntimeManualSafety.assess(runtimeCommand, runtimeId.trim()).requiresConfirmation) {
+                                runtimeConfirmationVisible = true
+                            } else {
+                                executeManualRuntime()
+                            }
+                        },
+                    ) { Text(if (runtimeRunning) hubTr("Running...", "Executando...") else hubTr("Execute in runtime", "Executar no runtime")) }
+                    if (runtimeOutput.isNotBlank()) {
+                        Text(runtimeOutput, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(hubTr("Manual file transfer", "Transferência manual de arquivos"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(hubTr("Transfer one real file through the explicit runtime id above. Use ssh:<server-id> with a server path, or docker:<server-id> with container://nexus-name/absolute/path. Local paths must be visible to Termux on this phone. Every transfer asks for confirmation because it can overwrite data.", "Transfira um arquivo real usando o id explícito de runtime acima. Use ssh:<server-id> com um caminho do servidor, ou docker:<server-id> com container://nexus-nome/caminho/absoluto. Caminhos locais precisam estar visíveis ao Termux neste telefone. Toda transferência pede confirmação porque pode sobrescrever dados."), style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (transferUpload) {
+                            Button(onClick = { transferUpload = true }) { Text(hubTr("Upload to remote", "Enviar para remoto")) }
+                            OutlinedButton(onClick = { transferUpload = false }) { Text(hubTr("Download to phone", "Baixar no telefone")) }
+                        } else {
+                            OutlinedButton(onClick = { transferUpload = true }) { Text(hubTr("Upload to remote", "Enviar para remoto")) }
+                            Button(onClick = { transferUpload = false }) { Text(hubTr("Download to phone", "Baixar no telefone")) }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = transferLocalPath,
+                        onValueChange = { transferLocalPath = it },
+                        label = { Text(hubTr("Local file visible to Termux", "Arquivo local visível ao Termux")) },
+                        placeholder = { Text("/data/data/com.termux/files/home/arquivo.txt") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = transferRemotePath,
+                        onValueChange = { transferRemotePath = it },
+                        label = { Text(hubTr("Remote path or container URI", "Caminho remoto ou URI do container")) },
+                        placeholder = { Text("container://nexus-nome/tmp/arquivo.txt") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                    Button(
+                        enabled = !transferRunning && transferLocalPath.isNotBlank() && transferRemotePath.isNotBlank(),
+                        onClick = {
+                            val problem = RuntimeManualTransfer.validate(runtimeId, transferLocalPath, transferRemotePath)
+                            if (problem == null) {
+                                transferConfirmationVisible = true
+                            } else {
+                                transferOutput = transferProblemText(problem)
+                            }
+                        },
+                    ) { Text(if (transferRunning) hubTr("Transferring...", "Transferindo...") else hubTr("Transfer file", "Transferir arquivo")) }
+                    if (transferOutput.isNotBlank()) {
+                        Text(transferOutput, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(hubTr("Direct Terminal Runner", "Terminal direto"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     OutlinedTextField(
                         value = command,
@@ -943,6 +1517,77 @@ private fun TermuxTab() {
             }
         }
     }
+
+    if (runtimeConfirmationVisible) {
+        val assessment = RuntimeManualSafety.assess(runtimeCommand, runtimeId.trim())
+        AlertDialog(
+            onDismissRequest = { runtimeConfirmationVisible = false },
+            title = { Text(hubTr("Confirm sensitive runtime command", "Confirmar comando sensível no runtime")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        if (assessment.destructive) {
+                            hubTr("This command can delete data, stop processes/containers or change the system irreversibly. Review it carefully before executing.", "Este comando pode apagar dados, interromper processos/containers ou alterar o sistema de forma irreversível. Revise com cuidado antes de executar.")
+                        } else {
+                            hubTr("This command installs, removes or updates packages and can change the environment. Review it carefully before executing.", "Este comando instala, remove ou atualiza pacotes e pode alterar o ambiente. Revise com cuidado antes de executar.")
+                        },
+                    )
+                    Text(hubTr("Runtime: ", "Runtime: ") + runtimeId.ifBlank { hubTr("automatic selection", "seleção automática") }, style = MaterialTheme.typography.bodySmall)
+                    Text(runtimeCommand, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !runtimeRunning,
+                    onClick = {
+                        runtimeConfirmationVisible = false
+                        executeManualRuntime()
+                    },
+                ) { Text(hubTr("Execute anyway", "Executar mesmo assim")) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    runtimeConfirmationVisible = false
+                    runtimeOutput = hubTr("Execution cancelled before running.", "Execução cancelada antes de iniciar.")
+                }) { Text(hubTr("Cancel", "Cancelar")) }
+            },
+        )
+    }
+
+    if (transferConfirmationVisible) {
+        AlertDialog(
+            onDismissRequest = { transferConfirmationVisible = false },
+            title = { Text(hubTr("Confirm file transfer", "Confirmar transferência de arquivo")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        if (transferUpload) {
+                            hubTr("This upload can overwrite the destination file on the server/container. Review both paths before continuing.", "Este envio pode sobrescrever o arquivo de destino no servidor/container. Revise os dois caminhos antes de continuar.")
+                        } else {
+                            hubTr("This download can overwrite the local file visible to Termux on this phone. Review both paths before continuing.", "Este download pode sobrescrever o arquivo local visível ao Termux neste telefone. Revise os dois caminhos antes de continuar.")
+                        },
+                    )
+                    Text(hubTr("Runtime: ", "Runtime: ") + runtimeId.trim(), style = MaterialTheme.typography.bodySmall)
+                    Text((if (transferUpload) hubTr("Upload: ", "Enviar: ") else hubTr("Download: ", "Baixar: ")) + transferLocalPath + " ↔ " + transferRemotePath, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !transferRunning,
+                    onClick = {
+                        transferConfirmationVisible = false
+                        executeManualTransfer()
+                    },
+                ) { Text(hubTr("Transfer anyway", "Transferir mesmo assim")) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    transferConfirmationVisible = false
+                    transferOutput = hubTr("Transfer cancelled before running.", "Transferência cancelada antes de iniciar.")
+                }) { Text(hubTr("Cancel", "Cancelar")) }
+            },
+        )
+    }
 }
 
 @Composable
@@ -971,7 +1616,7 @@ private fun BackgroundTab() {
                     OutlinedTextField(value = prompt, onValueChange = { prompt = it }, label = { Text(hubTr("Autonomous task prompt", "Instrução da tarefa autônoma")) }, modifier = Modifier.fillMaxWidth())
                     Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(selected = headless, onClick = { headless = true }, label = { Text(hubTr("HEADLESS (Screen-off OK)", "HEADLESS (funciona com tela apagada)")) })
-                        FilterChip(selected = !headless, onClick = { headless = false }, label = { Text("UI_DEPENDENT") })
+                        FilterChip(selected = !headless, onClick = { headless = false }, label = { Text(hubTr("UI_DEPENDENT", "Depende da tela")) })
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(value = priorityText, onValueChange = { priorityText = it }, label = { Text(hubTr("Priority", "Prioridade")) }, modifier = Modifier.weight(1f), singleLine = true)
@@ -1025,16 +1670,21 @@ private fun BackgroundTab() {
 }
 
 @Composable
-private fun GitHubTab() {
+private fun GitHubTab(onRunPromptInChat: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     var pat by remember { mutableStateOf("") }
     var repos by remember { mutableStateOf<List<GitHubRepoInfo>>(emptyList()) }
     var status by remember { mutableStateOf("") }
     var tokenSaved by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var oauthClientId by rememberSaveable { mutableStateOf("") }
+    var oauthBusy by remember { mutableStateOf(false) }
+    var deviceUserCode by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf("") }
+    val context = LocalContext.current
 
     LaunchedEffect(Unit) {
+        oauthClientId = runCatching { AppGraph.settings.readSecret(GitHubDeviceAuth.SECRET_CLIENT_ID).orEmpty() }.getOrDefault("")
         tokenSaved = try {
             !AppGraph.settings.readSecret(GitHubClient.SECRET_NAME).isNullOrBlank()
         } catch (e: CancellationException) {
@@ -1080,6 +1730,43 @@ private fun GitHubTab() {
         }
     }
 
+    fun connectWithDeviceFlow() {
+        if (oauthBusy) return
+        val clientId = oauthClientId.trim()
+        if (clientId.isBlank()) {
+            status = hubTr("Paste the client id of your GitHub OAuth App first.", "Cole primeiro o client id do seu GitHub OAuth App.")
+            return
+        }
+        oauthBusy = true
+        deviceUserCode = ""
+        status = hubTr("Starting official GitHub sign-in…", "Iniciando login oficial do GitHub…")
+        scope.launch {
+            try {
+                val auth = GitHubDeviceAuth(AppGraph.http)
+                val session = auth.start(clientId)
+                AppGraph.settings.writeSecret(GitHubDeviceAuth.SECRET_CLIENT_ID, clientId)
+                deviceUserCode = session.userCode
+                status = hubTr("Confirm code ${session.userCode} in the browser. Waiting for GitHub authorization…", "Confirme o código ${session.userCode} no navegador. Aguardando autorização do GitHub…")
+                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(session.verificationUri))) }
+                val result = auth.awaitAuthorization(clientId, session)
+                AppGraph.settings.writeSecret(GitHubClient.SECRET_NAME, result.accessToken)
+                tokenSaved = true
+                deviceUserCode = ""
+                val accessible = AppGraph.github.listRepos(100)
+                repos = accessible
+                status = hubTr("GitHub connected without copying a token. ${accessible.size} repositories loaded.", "GitHub conectado sem copiar token. ${accessible.size} repositórios carregados.")
+            } catch (e: CancellationException) {
+                status = hubTr("GitHub sign-in was cancelled.", "Login do GitHub cancelado.")
+                throw e
+            } catch (e: Exception) {
+                deviceUserCode = ""
+                status = (e.message ?: e.javaClass.simpleName).replace(Regex("(?i)(access_token|token)=\\S+"), "$1=[redacted]").take(280)
+            } finally {
+                oauthBusy = false
+            }
+        }
+    }
+
     val shownRepos = repos.filter { repo -> repo.fullName.contains(filter.trim(), ignoreCase = true) }
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
@@ -1094,6 +1781,36 @@ private fun GitHubTab() {
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Text(hubTr("The test checks repository listing. Commits and workflows need additional permissions on the repository.", "O teste verifica a listagem de repositórios. Commits e GitHub Actions exigem permissões adicionais no repositório."), style = MaterialTheme.typography.bodySmall)
+                    HorizontalDivider()
+                    Text(hubTr("Official browser sign-in", "Login oficial pelo navegador"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(
+                        hubTr(
+                            "One-time setup: create a GitHub OAuth App in Developer settings, enable Device Flow, then paste only its public client id here. After that you authorize in the browser and NEXUS stores the resulting token encrypted; you never copy the token manually.",
+                            "Configuração única: crie um GitHub OAuth App nas configurações de desenvolvedor, ative Device Flow e cole aqui apenas o client id público. Depois você autoriza no navegador e o NEXUS guarda o token criptografado; não é preciso copiar o token manualmente.",
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    OutlinedButton(onClick = {
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/settings/developers"))) }
+                    }, modifier = Modifier.fillMaxWidth()) { Text(hubTr("Open GitHub Developer settings", "Abrir configurações de desenvolvedor do GitHub")) }
+                    OutlinedTextField(
+                        value = oauthClientId,
+                        onValueChange = { oauthClientId = it },
+                        label = { Text(hubTr("GitHub OAuth App client id", "Client id do GitHub OAuth App")) },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !oauthBusy,
+                        singleLine = true,
+                    )
+                    if (deviceUserCode.isNotBlank()) {
+                        Text(hubTr("Browser confirmation code: $deviceUserCode", "Código de confirmação no navegador: $deviceUserCode"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    }
+                    Button(
+                        enabled = oauthClientId.isNotBlank() && !oauthBusy,
+                        onClick = { connectWithDeviceFlow() },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(if (oauthBusy) hubTr("Waiting for GitHub…", "Aguardando GitHub…") else hubTr("Connect GitHub in browser", "Conectar GitHub pelo navegador")) }
+                    HorizontalDivider()
+                    Text(hubTr("Manual token fallback", "Alternativa com token manual"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     OutlinedTextField(
                         value = pat,
                         onValueChange = { pat = it },
@@ -1114,6 +1831,18 @@ private fun GitHubTab() {
                             onClick = { checkGitHub() },
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text(hubTr("Test the saved token", "Testar o token salvo")) }
+                        OutlinedButton(
+                            enabled = !busy && !oauthBusy,
+                            onClick = {
+                                scope.launch {
+                                    AppGraph.settings.writeSecret(GitHubClient.SECRET_NAME, null)
+                                    tokenSaved = false
+                                    repos = emptyList()
+                                    status = hubTr("GitHub disconnected locally. To revoke the authorization on GitHub, open GitHub Settings → Applications.", "GitHub desconectado localmente. Para revogar a autorização no GitHub, abra Configurações → Applications.")
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(hubTr("Disconnect GitHub", "Desconectar GitHub")) }
                     }
                     if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodyMedium)
                 }
@@ -1139,6 +1868,272 @@ private fun GitHubTab() {
                     Text(r.fullName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Text(hubTr("${if (r.isPrivate) "Private" else "Public"} · Default branch: ${r.defaultBranch}", "${if (r.isPrivate) "Privado" else "Público"} · Branch padrão: ${r.defaultBranch}"), style = MaterialTheme.typography.bodySmall)
                     if (r.description.isNotBlank()) Text(r.description, style = MaterialTheme.typography.bodySmall)
+                    Button(
+                        onClick = {
+                            onRunPromptInChat(
+                                hubTr(
+                                    "I want to work on the GitHub repository `${r.fullName}` (default branch `${r.defaultBranch}`). Use only official GitHub tools. First inspect the repository structure and relevant files, summarize what you find, then ask which change I want. Do not create branches, commits or pull requests before I describe the objective and approve the plan.",
+                                    "Quero trabalhar no repositório GitHub `${r.fullName}` (branch padrão `${r.defaultBranch}`). Use apenas ferramentas oficiais do GitHub. Primeiro inspecione a estrutura e os arquivos relevantes, resuma o que encontrar e pergunte qual alteração eu quero. Não crie branches, commits nem pull requests antes de eu descrever o objetivo e aprovar o plano.",
+                                ),
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(hubTr("Start agent on this repository", "Iniciar agente neste repositório")) }
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun CloudAgentsTab(onRunPromptInChat: (String) -> Unit) {
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var orgInput by rememberSaveable { mutableStateOf("") }
+    var tokenInput by remember { mutableStateOf("") }
+    var configured by remember { mutableStateOf(false) }
+    var tokenSaved by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("") }
+    var sessions by remember { mutableStateOf<List<DevinCloudSession>>(emptyList()) }
+    var disconnectArmed by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        orgInput = runCatching { AppGraph.settings.readSecret(DevinCloudClient.SECRET_ORG_ID).orEmpty() }.getOrDefault("")
+        tokenSaved = runCatching { !AppGraph.settings.readSecret(DevinCloudClient.SECRET_API_TOKEN).isNullOrBlank() }.getOrDefault(false)
+        configured = orgInput.isNotBlank() && tokenSaved
+    }
+
+    fun probeText(probe: com.nexusai.cloud.DevinCloudProbe): String {
+        val base = hubTr(
+            "Credential accepted by the official API as ${probe.self.name} (${probe.self.principalType}).",
+            "Credencial aceita pela API oficial como ${probe.self.name} (${probe.self.principalType}).",
+        )
+        val orgLine = if (probe.orgReadOk) {
+            hubTr("Organization session listing is readable; ViewOrgSessions is available.", "A listagem de sessões da organização está legível; ViewOrgSessions está disponível.")
+        } else {
+            hubTr(
+                "Credential validated, but organization session listing was not confirmed. Create/get may still work for sessions owned by this credential; list needs ViewOrgSessions. Detail: ${probe.orgReadError.take(160)}",
+                "Credencial validada, mas a listagem de sessões da organização não foi confirmada. Criar/consultar ainda pode funcionar para sessões dessa credencial; listar exige ViewOrgSessions. Detalhe: ${probe.orgReadError.take(160)}",
+            )
+        }
+        val mismatch = listOf(probe.self.orgId, probe.self.devinSessionsOrgId)
+            .filter { it.isNotBlank() }
+            .firstOrNull { it != orgInput.trim() }
+            ?.let { "\n" + hubTr("Warning: the credential reports organization $it, different from the configured one.", "Aviso: a credencial reporta a organização $it, diferente da configurada.") }
+            .orEmpty()
+        return base + "\n" + orgLine + mismatch
+    }
+
+    fun errorText(e: Exception): String = when (e) {
+        is DevinCloudApiException -> when (e.status) {
+            401 -> hubTr("Devin Cloud rejected the credential. Check the API key and expiration.", "O Devin Cloud recusou a credencial. Confira a chave de API e a validade.")
+            403 -> hubTr("Devin Cloud denied access. Check organization membership and permissions UseDevinSessions/ViewOrgSessions/ManageOrgSessions.", "O Devin Cloud negou acesso. Confira participação na organização e permissões UseDevinSessions/ViewOrgSessions/ManageOrgSessions.")
+            404 -> hubTr("Devin Cloud organization or session was not found. Check the org id.", "Organização ou sessão do Devin Cloud não encontrada. Confira o org id.")
+            429 -> hubTr("Devin Cloud rate limit reached. Wait and try again.", "Limite de requisições do Devin Cloud atingido. Aguarde e tente novamente.")
+            else -> hubTr("Devin Cloud returned HTTP ${e.status}: ${e.message?.take(180)}", "O Devin Cloud retornou HTTP ${e.status}: ${e.message?.take(180)}")
+        }
+        else -> hubTr("Could not complete the Devin Cloud request. Check internet access and try again.", "Não foi possível concluir a solicitação do Devin Cloud. Confira a internet e tente novamente.")
+    }
+
+    fun refreshSessions() {
+        if (busy || !configured) return
+        busy = true
+        scope.launch {
+            try {
+                sessions = AppGraph.devinCloud.listSessions(10)
+                status = if (sessions.isEmpty()) hubTr("No Devin Cloud sessions returned.", "Nenhuma sessão do Devin Cloud foi retornada.") else hubTr("${sessions.size} Devin Cloud sessions loaded.", "${sessions.size} sessões do Devin Cloud carregadas.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                status = errorText(e)
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun testAndSave() {
+        if (busy) return
+        val org = orgInput.trim()
+        val token = tokenInput.trim()
+        try {
+            DevinCloudClient.requireOrgId(org)
+        } catch (e: IllegalArgumentException) {
+            status = hubTr("Organization id must look like org-...", "O id da organização deve ter o formato org-...")
+            return
+        }
+        if (token.isBlank()) {
+            status = hubTr("Paste the Devin API key first.", "Cole primeiro a chave de API do Devin.")
+            return
+        }
+        busy = true
+        status = hubTr("Validating credential with the official Devin API…", "Validando credencial na API oficial do Devin…")
+        scope.launch {
+            try {
+                val candidate = DevinCloudClient(
+                    http = AppGraph.http,
+                    tokenProvider = { token },
+                    orgProvider = { org },
+                )
+                val probe = candidate.probe()
+                AppGraph.settings.writeSecret(DevinCloudClient.SECRET_ORG_ID, org)
+                AppGraph.settings.writeSecret(DevinCloudClient.SECRET_API_TOKEN, token)
+                tokenInput = ""
+                tokenSaved = true
+                configured = true
+                disconnectArmed = false
+                status = probeText(probe) + "\n" + hubTr("Saved encrypted on this phone.", "Salvo criptografado neste celular.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                status = errorText(e)
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun testSaved() {
+        if (busy || !configured) return
+        busy = true
+        status = hubTr("Testing the saved credential…", "Testando a credencial salva…")
+        scope.launch {
+            try {
+                status = probeText(AppGraph.devinCloud.probe())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                status = errorText(e)
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        contentPadding = PaddingValues(vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        if (configured) hubTr("Devin Cloud configured", "Devin Cloud configurado") else hubTr("Devin Cloud not configured", "Devin Cloud não configurado"),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        hubTr(
+                            "This uses the official Devin API v3 to create and supervise real external coding-agent sessions. It is not an arbitrary shell or fake cloud computer. Prompts and follow-ups leave this phone and sessions may consume paid ACUs.",
+                            "Isto usa a API oficial Devin v3 para criar e supervisionar sessões reais de agentes de código externos. Não é shell arbitrário nem computador de nuvem fictício. Prompts e instruções saem do celular e sessões podem consumir ACUs pagos.",
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        hubTr(
+                            "Recommended permissions: UseDevinSessions to create, ViewOrgSessions to list, ManageOrgSessions to send follow-ups or terminate. The token is stored encrypted and is never shown again.",
+                            "Permissões recomendadas: UseDevinSessions para criar, ViewOrgSessions para listar, ManageOrgSessions para enviar instruções ou encerrar. O token fica criptografado e nunca é exibido novamente.",
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    OutlinedButton(onClick = {
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://docs.devin.ai/api-reference/getting-started/teams-quickstart"))) }
+                    }, modifier = Modifier.fillMaxWidth()) { Text(hubTr("Open official API setup guide", "Abrir guia oficial de configuração da API")) }
+                    OutlinedTextField(
+                        value = orgInput,
+                        onValueChange = { orgInput = it.trim() },
+                        label = { Text(hubTr("Organization id (org-...)", "Id da organização (org-...)")) },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !busy,
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = tokenInput,
+                        onValueChange = { tokenInput = it },
+                        label = { Text(hubTr("Devin API key", "Chave de API do Devin")) },
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !busy,
+                        singleLine = true,
+                    )
+                    Button(
+                        enabled = orgInput.isNotBlank() && tokenInput.isNotBlank() && !busy,
+                        onClick = { testAndSave() },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(if (busy) hubTr("Testing…", "Testando…") else hubTr("Test and save credential", "Testar e salvar credencial")) }
+                    if (configured) {
+                        OutlinedButton(enabled = !busy, onClick = { testSaved() }, modifier = Modifier.fillMaxWidth()) {
+                            Text(hubTr("Test saved credential", "Testar credencial salva"))
+                        }
+                        OutlinedButton(enabled = !busy, onClick = { refreshSessions() }, modifier = Modifier.fillMaxWidth()) {
+                            Text(hubTr("List real sessions", "Listar sessões reais"))
+                        }
+                        OutlinedButton(
+                            enabled = !busy,
+                            onClick = {
+                                if (!disconnectArmed) {
+                                    disconnectArmed = true
+                                    status = hubTr("Press again to delete the locally saved org id and API token. This does not revoke the key server-side.", "Pressione novamente para apagar o org id e a chave salvos localmente. Isso não revoga a chave no servidor.")
+                                } else {
+                                    scope.launch {
+                                        AppGraph.settings.writeSecret(DevinCloudClient.SECRET_ORG_ID, null)
+                                        AppGraph.settings.writeSecret(DevinCloudClient.SECRET_API_TOKEN, null)
+                                        configured = false
+                                        tokenSaved = false
+                                        sessions = emptyList()
+                                        orgInput = ""
+                                        disconnectArmed = false
+                                        status = hubTr("Devin Cloud disconnected locally. Revoke the key in Devin settings if it may be compromised.", "Devin Cloud desconectado localmente. Revogue a chave nas configurações do Devin se ela puder ter sido comprometida.")
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(if (disconnectArmed) hubTr("Confirm local disconnection", "Confirmar desconexão local") else hubTr("Disconnect Devin Cloud", "Desconectar Devin Cloud")) }
+                    }
+                    if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(hubTr("Delegate safely", "Delegar com segurança"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(hubTr("Use chat when you want NEXUS to create or supervise a cloud session. NEXUS asks before sending work externally, never puts secrets in the prompt automatically and verifies status/messages instead of claiming completion.", "Use o chat quando quiser que o NEXUS crie ou supervisione uma sessão na nuvem. O NEXUS pergunta antes de enviar trabalho externamente, não coloca segredos no prompt automaticamente e verifica status/mensagens em vez de declarar conclusão."), style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(
+                        enabled = configured,
+                        onClick = {
+                            onRunPromptInChat(hubTr(
+                                "I want to delegate a coding task to a real Devin Cloud session. First use devin_cloud_status/devin_cloud_test and devin_cloud_repos. Then ask me for the exact objective, exact repository, cost limit and whether I approve external execution. Never include secrets in the prompt and do not claim completion until devin_cloud_get/devin_cloud_messages provide evidence.",
+                                "Quero delegar uma tarefa de código a uma sessão real do Devin Cloud. Primeiro use devin_cloud_status/devin_cloud_test e devin_cloud_repos. Depois pergunte o objetivo exato, repositório exato, limite de custo e se aprovo a execução externa. Nunca inclua segredos no prompt e não declare conclusão até devin_cloud_get/devin_cloud_messages trazerem evidências.",
+                            ))
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(hubTr("Start guided cloud delegation", "Iniciar delegação guiada na nuvem")) }
+                }
+            }
+        }
+        items(sessions, key = { it.sessionId }) { session ->
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(session.title.ifBlank { session.sessionId }, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(hubTr("Status: ${session.status}/${session.statusDetail.ifBlank { "-" }} · ACU: ${session.acusConsumed}", "Status: ${session.status}/${session.statusDetail.ifBlank { "-" }} · ACU: ${session.acusConsumed}"), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                    if (session.pullRequests.isNotEmpty()) {
+                        session.pullRequests.take(3).forEach { (url, state) -> Text("PR [$state]: $url", style = MaterialTheme.typography.bodySmall) }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(session.url))) } }) {
+                            Text(hubTr("Open", "Abrir"))
+                        }
+                        OutlinedButton(onClick = {
+                            onRunPromptInChat(hubTr(
+                                "Inspect Devin Cloud session ${session.sessionId}. Use devin_cloud_get and devin_cloud_messages, summarize real status/evidence, and ask before sending any follow-up or terminating it.",
+                                "Inspecione a sessão Devin Cloud ${session.sessionId}. Use devin_cloud_get e devin_cloud_messages, resuma status/evidências reais e pergunte antes de enviar instrução ou encerrá-la.",
+                            ))
+                        }) { Text(hubTr("Inspect in chat", "Inspecionar no chat")) }
+                    }
                 }
             }
         }
@@ -1520,8 +2515,8 @@ private fun RemoteSshTab() {
                     Text(hubTr("Remote computers over SSH", "Computadores remotos via SSH"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Text(hubTr("Uses OpenSSH inside Termux with BatchMode and strict host-key checking. Passwords are not supported or stored; use a private key in Termux or ssh-agent.", "Usa OpenSSH no Termux com BatchMode e verificação estrita de host. Senhas não são suportadas nem armazenadas; use chave privada no Termux ou ssh-agent."), style = MaterialTheme.typography.bodySmall)
                     OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(hubTr("Server name", "Nome do servidor")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                    OutlinedTextField(value = host, onValueChange = { host = it }, label = { Text("Host/IP") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                    OutlinedTextField(value = port, onValueChange = { port = it.filter(Char::isDigit) }, label = { Text("Port") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(value = host, onValueChange = { host = it }, label = { Text(hubTr("Host/IP", "Host/IP")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(value = port, onValueChange = { port = it.filter(Char::isDigit) }, label = { Text(hubTr("Port", "Porta")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                     OutlinedTextField(value = username, onValueChange = { username = it }, label = { Text(hubTr("Username", "Usuário")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                     OutlinedTextField(value = keyPath, onValueChange = { keyPath = it }, label = { Text(hubTr("Private key path in Termux (optional)", "Caminho da chave privada no Termux (opcional)")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                     OutlinedTextField(value = workDir, onValueChange = { workDir = it }, label = { Text(hubTr("Default remote directory (optional)", "Diretório remoto padrão (opcional)")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
@@ -2134,6 +3129,99 @@ private fun IdeTab() {
                         }) { Text(hubTr("Close tab", "Fechar aba")) }
                     }
                     if (output.isNotBlank()) Text(output.take(4000), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DoctorTab() {
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var report by remember { mutableStateOf<DoctorReport?>(null) }
+    var reportText by remember { mutableStateOf("") }
+    var fixStatus by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var deep by rememberSaveable { mutableStateOf(false) }
+
+    fun scan(runDeep: Boolean) {
+        if (busy) return
+        busy = true
+        deep = runDeep
+        reportText = hubTr("Running NEXUS Doctor…", "Executando NEXUS Doctor…")
+        scope.launch {
+            reportText = try {
+                val result = AppGraph.doctor.run(deep = runDeep)
+                report = result
+                result.render()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                report = null
+                hubTr("Doctor failed before completing all checks: ", "O Doctor falhou antes de concluir todas as verificações: ") + (e.message ?: e.javaClass.simpleName).take(240)
+            }
+            busy = false
+        }
+    }
+
+    LaunchedEffect(Unit) { scan(false) }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        contentPadding = PaddingValues(vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(hubTr("Unified diagnostics", "Diagnóstico unificado"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(hubTr("Deep validation performs live API checks and can take longer or count against provider rate limits. Credentials are never shown.", "A validação profunda faz testes reais de API, pode demorar e pode contar nos limites dos provedores. Credenciais nunca são exibidas."), style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(enabled = !busy, onClick = { scan(false) }, modifier = Modifier.weight(1f)) {
+                            Text(hubTr("Quick scan", "Verificação rápida"))
+                        }
+                        OutlinedButton(enabled = !busy, onClick = { scan(true) }, modifier = Modifier.weight(1f)) {
+                            Text(hubTr("Deep validation", "Validação profunda"))
+                        }
+                    }
+                    if (busy) Text(hubTr("Checking…", "Verificando…"), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        val currentReport = report
+        val fixes = currentReport?.let { AndroidDoctorFixer(context).available(it) }.orEmpty()
+        if (fixes.isNotEmpty()) {
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(hubTr("Guided fixes", "Correções guiadas"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(hubTr("These buttons only open the official Android/Termux screen or page. They never grant permissions, install apps or change security settings silently.", "Estes botões apenas abrem a tela ou página oficial do Android/Termux. Eles nunca concedem permissões, instalam apps ou alteram segurança silenciosamente."), style = MaterialTheme.typography.bodySmall)
+                        fixes.forEach { plan ->
+                            OutlinedButton(onClick = {
+                                fixStatus = try {
+                                    AndroidDoctorFixer(context).apply(plan)
+                                } catch (e: Exception) {
+                                    hubTr("Could not open guided fix: ", "Não foi possível abrir a correção guiada: ") + (e.message ?: e.javaClass.simpleName).take(180)
+                                }
+                            }, modifier = Modifier.fillMaxWidth()) {
+                                Text(plan.title)
+                            }
+                            Text(plan.summary, style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (fixStatus.isNotBlank()) Text(fixStatus, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+        if (reportText.isNotBlank()) {
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        reportText,
+                        modifier = Modifier.padding(14.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                    )
                 }
             }
         }

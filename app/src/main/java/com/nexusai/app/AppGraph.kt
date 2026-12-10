@@ -15,6 +15,7 @@ import com.nexusai.github.GitHubClient
 import com.nexusai.memory.ScopedMemoryStore
 import com.nexusai.projects.CodingSessionEngine
 import com.nexusai.projects.ProjectWorkspaceStore
+import com.nexusai.projects.SemanticFileLockStore
 import com.nexusai.plugins.PluginStore
 import com.nexusai.remote.RemoteServerStore
 import com.nexusai.webhooks.OutboundWebhookStore
@@ -111,6 +112,10 @@ object AppGraph {
     lateinit var codingEngine: CodingSessionEngine
         private set
 
+    /** Durable semantic write leases coordinating overlapping file edits across concurrent agent runs. */
+    lateinit var semanticFileLocks: SemanticFileLockStore
+        private set
+
     /** Official GitHub REST API v3 & Actions client. */
     lateinit var github: GitHubClient
         private set
@@ -156,6 +161,18 @@ object AppGraph {
 
     /** NEXUS 5.0 Self-Awareness Engine (internal inspection, diagnostics, non-UI config). */
     lateinit var selfAwareness: com.nexusai.selfawareness.NexusSelfAwarenessEngine
+        private set
+
+    /** Unified NEXUS Doctor diagnostics and recovery guidance. */
+    lateinit var doctor: com.nexusai.doctor.NexusDoctor
+        private set
+
+    /** Official Devin Cloud API v3 client; credentials stay encrypted in SettingsStore. */
+    lateinit var devinCloud: com.nexusai.cloud.DevinCloudClient
+        private set
+
+    /** Runtime abstraction over real execution environments; no fake computers. */
+    lateinit var runtimeCenter: com.nexusai.runtime.UniversalRuntimeCenter
         private set
 
     /** NEXUS 5.0 Self-Evolution Engine (dynamic extensions + rollback + guarded native GitHub updates). */
@@ -291,9 +308,15 @@ object AppGraph {
         )
         projects = ProjectWorkspaceStore(File(advDir, "projects.json"), advancedFiles)
         codingEngine = CodingSessionEngine(projects, advancedFiles, stateFile = File(advDir, "coding_sessions.json"))
+        semanticFileLocks = SemanticFileLockStore(File(advDir, "semantic_file_locks.json"))
         github = GitHubClient(
             http = http,
             tokenProvider = { settings.readSecret(GitHubClient.SECRET_NAME) },
+        )
+        devinCloud = com.nexusai.cloud.DevinCloudClient(
+            http = http,
+            tokenProvider = { settings.readSecret(com.nexusai.cloud.DevinCloudClient.SECRET_API_TOKEN) },
+            orgProvider = { settings.readSecret(com.nexusai.cloud.DevinCloudClient.SECRET_ORG_ID) },
         )
         scopedMemory = ScopedMemoryStore(File(advDir, "scoped_memory.json"))
         remoteServers = RemoteServerStore(File(advDir, "remote_servers.json"))
@@ -314,7 +337,7 @@ object AppGraph {
                         title = "Subagent report: ${record.role}",
                         content = "Task: ${record.task.take(500)}\n\n${record.result.take(1800)}",
                         scopeId = record.id,
-                        tags = listOf("subagent", record.role, "report"),
+                        tags = listOfNotNull("subagent", record.role, "report", record.teamId.takeIf { it.isNotBlank() }),
                     )
                 }
             },
@@ -347,6 +370,47 @@ object AppGraph {
             autonomy = autonomy,
             termuxBridge = termuxBridge,
             hasGitHubToken = { !settings.readSecret(GitHubClient.SECRET_NAME).isNullOrBlank() },
+        )
+        doctor = com.nexusai.doctor.NexusDoctor(
+            context = app,
+            settings = settings,
+            github = github,
+            termux = termuxBridge,
+            connectors = connectors,
+            selfAwareness = selfAwareness,
+            http = http,
+        )
+        runtimeCenter = com.nexusai.runtime.UniversalRuntimeCenter(
+            runtimeProvider = {
+                val sshBackends = remoteServers.load().map { profile ->
+                    com.nexusai.runtime.SshRuntime(profile, termuxBridge) to profile
+                }
+                listOf(
+                    com.nexusai.runtime.AndroidLocalRuntime(),
+                    com.nexusai.runtime.TermuxRuntime(termuxBridge),
+                ) + sshBackends.map { it.first } +
+                    sshBackends.map { (ssh, profile) ->
+                        com.nexusai.runtime.DockerRuntime(
+                            serverId = profile.id,
+                            serverLabel = "${profile.name} (${profile.username}@${profile.host})",
+                            sshTransfer = { localPath, remotePath, upload, timeoutMs ->
+                                ssh.transfer(localPath, remotePath, upload, timeoutMs)
+                            },
+                        ) { command, timeoutMs ->
+                            ssh.execute(com.nexusai.runtime.RuntimeExecutionRequest(command, timeoutMs = timeoutMs))
+                        }
+                    } +
+                    listOf(
+                        com.nexusai.runtime.GitHubActionsRuntime(github, hasToken = { !settings.readSecret(GitHubClient.SECRET_NAME).isNullOrBlank() }),
+                        com.nexusai.runtime.DevinCloudRuntime(
+                            devinCloud,
+                            configured = {
+                                !settings.readSecret(com.nexusai.cloud.DevinCloudClient.SECRET_API_TOKEN).isNullOrBlank() &&
+                                    !settings.readSecret(com.nexusai.cloud.DevinCloudClient.SECRET_ORG_ID).isNullOrBlank()
+                            },
+                        ),
+                    )
+            },
         )
         val termuxSharedRoot = (app.getExternalFilesDir("nexus_workspace") ?: advDir).apply { mkdirs() }
         val termuxCmdRunner: suspend (String, File) -> Pair<Int, String> = { cmd, wd ->

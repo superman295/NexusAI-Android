@@ -17,6 +17,7 @@ object CompatibleEndpoints {
         Preset("Mistral", "https://api.mistral.ai/v1/"),
         Preset("Together", "https://api.together.xyz/v1/"),
         Preset("DeepSeek", "https://api.deepseek.com/v1/"),
+        Preset("Qwen", "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/"),
         Preset("Ollama", "http://localhost:11434/v1/", needsKey = false),
         Preset("LM Studio", "http://localhost:1234/v1/", needsKey = false),
     )

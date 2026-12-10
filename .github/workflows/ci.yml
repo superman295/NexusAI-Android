@@ -30,7 +30,7 @@ jobs:
 
       # lintRelease catches checks that only fail in a release build; it needs no signing key.
       - name: Unit tests, lint and debug build
-        run: ./gradlew testFullDebugUnitTest testLiteDebugUnitTest lintFullDebug lintLiteDebug lintFullRelease lintLiteRelease assembleFullDebug assembleLiteDebug --console=plain
+        run: ./gradlew testFullDebugUnitTest testLiteDebugUnitTest lintFullDebug lintLiteDebug lintFullRelease lintLiteRelease assembleFullDebug assembleLiteDebug --console=plain --max-workers=2
 
       - name: Upload debug APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

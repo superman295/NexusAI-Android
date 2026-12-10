@@ -86,5 +86,5 @@ object FullWipe {
     /** What the toast says after [run]. */
     fun resultText(failed: List<String>): String =
         if (failed.isEmpty()) tr("Erased all chats and memories", "모든 대화와 기억을 지웠어요")
-        else tr("Couldn't erase some items: ${failed.joinToString(", ")}", "일부를 지우지 못했어요: ${failed.joinToString(", ")}")
+        else tr("Couldn't erase some items: ${failed.joinToString(", ")}", "일부를 지우지 못했어요: ${failed.joinToString(", ")}", "Não foi possível apagar alguns itens: ${failed.joinToString(", ")}")
 }

@@ -12,7 +12,12 @@ object SecretRedactor {
         Regex("""(github_pat_[A-Za-z0-9_]{20,})"""),
         Regex("""(sk-[A-Za-z0-9_\-]{16,})"""),
         Regex("""(AIza[0-9A-Za-z_\-]{20,})"""),
+        Regex("""(cog_[A-Za-z0-9_\-]{16,})"""),
         Regex("""(?i)((?:api[_-]?key|token|secret|password)\s*[:=]\s*["']?)[A-Za-z0-9._\-+/=]{8,}"""),
+    )
+
+    private val sensitiveCliOption = Regex(
+        """(?i)^--?(?:password|passwd|passphrase|pass|token|secret|api[-_]?key|access[-_]?token|client[-_]?secret|private[-_]?key|auth(?:entication)?|credential(?:s)?)$""",
     )
 
     fun redact(input: String): String {
@@ -27,6 +32,50 @@ object SecretRedactor {
             }
         }
         return out
+    }
+
+    /**
+     * Best-effort redaction for command lines shown to a model. `/proc` process output does not preserve
+     * shell quoting, so this intentionally redacts the next whitespace-separated argument after known
+     * sensitive long options without claiming that every possible custom CLI convention is covered.
+     */
+    private fun isAuthorizationScheme(piece: String): Boolean =
+        piece.equals("Bearer", ignoreCase = true) ||
+            piece.equals("Basic", ignoreCase = true) ||
+            piece.equals("Token", ignoreCase = true)
+
+    fun redactProcessCommand(input: String): String {
+        var redactNext = false
+        var authorizationSchemeNext = false
+        return input.trim().split(Regex("\\s+"))
+            .filter { it.isNotBlank() }
+            .joinToString(" ") { piece ->
+                when {
+                    redactNext -> {
+                        if (isAuthorizationScheme(piece)) {
+                            redactNext = true
+                            piece
+                        } else {
+                            redactNext = false
+                            "[REDACTED]"
+                        }
+                    }
+                    authorizationSchemeNext -> {
+                        authorizationSchemeNext = false
+                        redactNext = true
+                        piece
+                    }
+                    piece.equals("Authorization:", ignoreCase = true) -> {
+                        authorizationSchemeNext = true
+                        piece
+                    }
+                    piece.equals("Bearer", ignoreCase = true) || sensitiveCliOption.matches(piece) -> {
+                        redactNext = true
+                        piece
+                    }
+                    else -> redact(piece)
+                }
+            }
     }
 }
 

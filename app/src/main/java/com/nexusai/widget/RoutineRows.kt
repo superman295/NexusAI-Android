@@ -25,8 +25,8 @@ object RoutineRows {
         val clock = RoutineText.clock(at.hour, at.minute)
         val days = java.time.temporal.ChronoUnit.DAYS.between(now.toLocalDate(), at.toLocalDate())
         return when (days) {
-            0L -> tr("Today $clock", "오늘 $clock")
-            1L -> tr("Tomorrow $clock", "내일 $clock")
+            0L -> tr("Today $clock", "오늘 $clock", "Hoje às $clock")
+            1L -> tr("Tomorrow $clock", "내일 $clock", "Amanhã às $clock")
             else -> "${RoutineText.dayLabel(at.dayOfWeek)} $clock"
         }
     }

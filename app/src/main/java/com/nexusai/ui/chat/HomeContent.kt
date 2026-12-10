@@ -20,13 +20,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nexusai.app.AppGraph
 import com.nexusai.chat.Conversation
 import com.nexusai.proactive.NudgeAction
 import com.nexusai.proactive.NudgeLog
@@ -49,6 +53,7 @@ import com.nexusai.ui.theme.MonoStyle
 import com.nexusai.ui.theme.PuIcons
 import com.nexusai.ui.theme.pu
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.time.ZoneId
 
 /** A home quick action: tapping it puts [prompt] into the input. */
@@ -94,6 +99,8 @@ fun HomeContent(
     onOpenVoice: (() -> Unit)? = null,
 ) {
     val c = pu
+    val scope = rememberCoroutineScope()
+    val appLanguage by AppGraph.settings.appLanguage.collectAsState(initial = "auto")
     val zone = remember { ZoneId.systemDefault() }
     val now by produceState(System.currentTimeMillis()) {
         while (true) {
@@ -139,12 +146,31 @@ fun HomeContent(
                 if (onOpenHub != null && onOpenVoice != null) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         OutlinedButton(onClick = onOpenHub, modifier = Modifier.weight(2f)) {
-                            Text(tr("Tools and integrations", "도구 및 연결", "Ferramentas e integrações"), textAlign = TextAlign.Center)
+                            Text(tr("Open tools hub", "도구 허브 열기", "Abrir central de ferramentas"), textAlign = TextAlign.Center)
                         }
                         OutlinedButton(onClick = onOpenVoice, modifier = Modifier.weight(1f)) {
                             Icon(PuIcons.Mic, contentDescription = null, modifier = Modifier.size(16.dp))
                             Text(tr("Voice", "음성", "Voz"), Modifier.padding(start = 6.dp))
                         }
+                    }
+                }
+                Text(
+                    tr("Interface language", "앱 언어", "Idioma da interface"),
+                    fontSize = 12.sp,
+                    color = c.textSub,
+                    textAlign = TextAlign.Center,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(
+                        "auto" to tr("Automatic", "자동", "Automático"),
+                        "pt" to "Português",
+                        "en" to "English",
+                    ).forEach { (value, label) ->
+                        FilterChip(
+                            selected = appLanguage == value,
+                            onClick = { scope.launch { AppGraph.settings.setAppLanguage(value) } },
+                            label = { Text(label) },
+                        )
                     }
                 }
             }

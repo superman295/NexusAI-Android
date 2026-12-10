@@ -43,6 +43,9 @@ interface ToolContext {
     /** The screen the model last saw, or null when it has not read one. */
     val screen: CompressedScreen?
 
+    /** Stable owner of this run/conversation for coordination primitives; tests and legacy callers may use the default. */
+    val ownerToken: String get() = "run:unknown"
+
     /**
      * Waits for the UI to settle, then returns [head] with the fresh screen. [afterTool] names the action just
      * taken (it decides how long to wait); [launched] is the app that action opened, if any: reopening the app

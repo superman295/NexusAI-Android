@@ -58,7 +58,7 @@ fun RoutineCardView(card: RoutineCard, onAction: (CardAction) -> Unit, modifier:
     val missing = system.missingPermission(routine)
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        CardBox(padding = PaddingValues(0.dp), label = tr("Routine preview ${routine.title}", "루틴 미리보기 ${routine.title}")) {
+        CardBox(padding = PaddingValues(0.dp), label = tr("Routine preview ${routine.title}", "루틴 미리보기 ${routine.title}", "Prévia da rotina ${routine.title}")) {
             Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp)) {
                 Text(tr("New routine", "새 루틴"), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = c.textSub)
                 Text(RoutineText.whenText(routine.trigger), Modifier.padding(top = 6.dp), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = c.textSub)

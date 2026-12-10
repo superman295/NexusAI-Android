@@ -407,7 +407,7 @@ private fun SearchLine(count: Int) {
     ) {
         Icon(PuIcons.Search, null, tint = pu.textSub, modifier = Modifier.size(14.dp))
         Spacer(Modifier.width(8.dp))
-        Text(tr("Checked $count site${if (count == 1) "" else "s"}", "웹 ${count}곳 확인"), fontSize = 12.5.sp, color = pu.textSub)
+        Text(tr("Checked $count site${if (count == 1) "" else "s"}", "웹 ${count}곳 확인", "$count site${if (count == 1) "" else "s"} verificado${if (count == 1) "" else "s"}"), fontSize = 12.5.sp, color = pu.textSub)
     }
 }
 
@@ -472,7 +472,7 @@ private fun StepsPanel(steps: List<StepLog>) {
             Icon(PuIcons.Check, null, tint = pu.success, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(8.dp))
             Text(
-                if (open) tr("${steps.size} step${if (steps.size == 1) "" else "s"}", "작업 ${steps.size}단계") else tr("${steps.size} step${if (steps.size == 1) "" else "s"} · ${steps.last().text}", "작업 ${steps.size}단계 · ${steps.last().text}"),
+                if (open) tr("${steps.size} step${if (steps.size == 1) "" else "s"}", "작업 ${steps.size}단계", "${steps.size} etapa${if (steps.size == 1) "" else "s"}") else tr("${steps.size} step${if (steps.size == 1) "" else "s"} · ${steps.last().text}", "작업 ${steps.size}단계 · ${steps.last().text}", "${steps.size} etapa${if (steps.size == 1) "" else "s"} · ${steps.last().text}"),
                 modifier = Modifier.weight(1f),
                 fontSize = 13.5.sp,
                 fontWeight = FontWeight.Medium,
@@ -536,7 +536,7 @@ private fun LiveStepsRow(steps: List<StepLog>) {
             AgentDot()
             Spacer(Modifier.width(10.dp))
             Text(
-                tr("Working · ${steps.last().text}", "작업 중 · ${steps.last().text}"),
+                tr("Working · ${steps.last().text}", "작업 중 · ${steps.last().text}", "Trabalhando · ${steps.last().text}"),
                 modifier = Modifier.weight(1f),
                 fontSize = 13.5.sp,
                 color = pu.liveText,
@@ -544,7 +544,7 @@ private fun LiveStepsRow(steps: List<StepLog>) {
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.width(8.dp))
-            Text(tr("${steps.size} step${if (steps.size == 1) "" else "s"}", "${steps.size}단계"), style = MonoStyle, fontSize = 12.5.sp, color = pu.liveText.copy(alpha = 0.8f))
+            Text(tr("${steps.size} step${if (steps.size == 1) "" else "s"}", "${steps.size}단계", "${steps.size} etapa${if (steps.size == 1) "" else "s"}"), style = MonoStyle, fontSize = 12.5.sp, color = pu.liveText.copy(alpha = 0.8f))
         }
         AnimatedVisibility(open, enter = expandVertically(), exit = shrinkVertically()) {
             StepLines(steps, Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp))

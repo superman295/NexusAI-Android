@@ -94,11 +94,11 @@ class TermuxCommandBridge(
         )
 
         val result = when (cfg.mode) {
-            TermuxTransportMode.HTTP_BRIDGE -> executeViaHttp(cfg.bridgeUrl, effectiveRequest)
+            TermuxTransportMode.HTTP_BRIDGE -> executeViaHttpCancellable(cfg.bridgeUrl, effectiveRequest)
             TermuxTransportMode.RUN_COMMAND_INTENT -> executeViaRunCommand(effectiveRequest)
             TermuxTransportMode.AUTO -> {
                 if (pingHttpBridge(cfg.bridgeUrl)) {
-                    executeViaHttp(cfg.bridgeUrl, effectiveRequest)
+                    executeViaHttpCancellable(cfg.bridgeUrl, effectiveRequest)
                 } else {
                     executeViaRunCommand(effectiveRequest)
                 }
@@ -115,10 +115,18 @@ class TermuxCommandBridge(
             "Inicie a ponte autenticada termux-mcp para exportar com cancelamento."
         }
         val id = UUID.randomUUID().toString()
-        try {
-            executeViaHttp(cfg.bridgeUrl, request.copy(background = false,
-                timeoutMs = request.timeoutMs.coerceIn(1_000, TermuxCommandRequest.MAX_TIMEOUT_MS)), id)
-                .also { recordHistory(it) }
+        executeViaHttpCancellable(
+            cfg.bridgeUrl,
+            request.copy(background = false, timeoutMs = request.timeoutMs.coerceIn(1_000, TermuxCommandRequest.MAX_TIMEOUT_MS)),
+            id,
+        ).also { recordHistory(it) }
+    }
+
+    /** HTTP processes are server-managed: cancelling only the HTTP call would leave them running, so also cancel by id. */
+    private suspend fun executeViaHttpCancellable(bridgeUrl: String, request: TermuxCommandRequest, trackedId: String? = null): TermuxCommandResult {
+        val id = trackedId ?: UUID.randomUUID().toString()
+        return try {
+            executeViaHttp(bridgeUrl, request, id)
         } catch (e: CancellationException) {
             withContext(NonCancellable) { cancelProcess(id) }
             throw e
@@ -300,7 +308,7 @@ class TermuxCommandBridge(
         }
     }
 
-    private suspend fun executeViaRunCommand(request: TermuxCommandRequest): TermuxCommandResult {
+    private suspend fun executeViaRunCommand(request: TermuxCommandRequest, recoverMissingExit: Boolean = true): TermuxCommandResult {
         val id = UUID.randomUUID().toString().take(8)
         val ctx = context ?: return TermuxCommandResult(
             id = id,
@@ -358,7 +366,13 @@ class TermuxCommandBridge(
             val intent = Intent(ACTION_RUN_COMMAND).apply {
                 setClassName(TERMUX_PACKAGE, TERMUX_RUN_COMMAND_SERVICE)
                 putExtra(EXTRA_COMMAND_PATH, TERMUX_BASH)
-                putExtra(EXTRA_ARGUMENTS, arrayOf("-lc", shellCommand))
+                putExtra(
+                    EXTRA_ARGUMENTS,
+                    arrayOf(
+                        "-lc",
+                        if (recoverMissingExit) TermuxRunCommandInstrumentation.instrument(shellCommand, id) else shellCommand,
+                    ),
+                )
                 putExtra(EXTRA_WORKDIR, request.workingDir)
                 putExtra(EXTRA_BACKGROUND, true)
                 putExtra(EXTRA_SESSION_ACTION, "0")
@@ -371,6 +385,18 @@ class TermuxCommandBridge(
             }
 
             val received = withTimeoutOrNull(request.timeoutMs) { deferred.await() }
+            if (received != null && recoverMissingExit && received.exitCode < 0) {
+                val probeCommand = "rc_file=\"\${TMPDIR:-/tmp}/nexus-rc-$id\"; " +
+                    "if [ -f \"\$rc_file\" ]; then cat \"\$rc_file\"; rm -f \"\$rc_file\"; fi"
+                val probe = executeViaRunCommand(
+                    TermuxCommandRequest(command = probeCommand, workingDir = request.workingDir, timeoutMs = 5_000),
+                    recoverMissingExit = false,
+                )
+                val recoveredExit = probe.stdout.trim().toIntOrNull()
+                if (recoveredExit != null) {
+                    return received.copy(exitCode = recoveredExit, durationMs = System.currentTimeMillis() - started)
+                }
+            }
             return received ?: TermuxCommandResult(
                 id = id,
                 command = request.command,

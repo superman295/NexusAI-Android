@@ -194,7 +194,7 @@ private fun Sheet(
     val title = when (mode) {
         QuickAskMode.FOLLOW_UP -> tr("Follow up", "이어서 묻기")
         QuickAskMode.REMEMBER -> tr("Remember this", "기억해 줘")
-        else -> tr("Ask ${WidgetText.appName}", "${WidgetText.appName}에게 물어보기")
+        else -> tr("Ask ${WidgetText.appName}", "${WidgetText.appName}에게 물어보기", "Perguntar ao ${WidgetText.appName}")
     }
     val hint = when (mode) {
         QuickAskMode.FOLLOW_UP -> tr("Ask about the last result", "방금 결과에 이어서 물어보세요")

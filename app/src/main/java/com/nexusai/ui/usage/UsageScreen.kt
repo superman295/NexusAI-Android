@@ -97,7 +97,7 @@ object UsageText {
         val input = days.sumOf { it.inputTokens }
         val output = days.sumOf { it.outputTokens }
         if (input == 0 && output == 0) return null
-        return tr("%,d tokens in, %,d out".format(input, output), "입력 %,d · 출력 %,d 토큰".format(input, output))
+        return tr("%,d tokens in, %,d out".format(input, output), "입력 %,d · 출력 %,d 토큰".format(input, output), "%,d tokens de entrada, %,d de saída".format(input, output))
     }
 }
 
@@ -200,7 +200,7 @@ private fun RequestsCard(days: List<DayUsage>) {
     CardColumn(tr("Last 7 days", "최근 7일")) {
         Row(verticalAlignment = Alignment.Bottom) {
             Text(tr("Requests, last 7 days", "최근 7일 요청"), Modifier.weight(1f), fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = c.textSub)
-            Text(tr("Total $total", "합계 $total"), style = MonoStyle, fontSize = 13.sp, color = c.textSub)
+            Text(tr("Total $total", "합계 $total", "Total $total"), style = MonoStyle, fontSize = 13.sp, color = c.textSub)
         }
         if (days.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

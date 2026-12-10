@@ -116,7 +116,7 @@ fun rememberCardActionRunner(onPrompt: (String) -> Unit): (CardAction) -> Unit {
         val canAskAgain = activity != null && asked.permissions.any { activity.shouldShowRequestPermissionRationale(it) }
         when (PermissionFlow.after(result, canAskAgain)) {
             PermissionFlow.Outcome.GRANTED -> prompt(CardActions.permissionGranted(asked.label).text)
-            PermissionFlow.Outcome.DENIED -> Toast.makeText(context, tr("${asked.label} permission wasn't allowed", "${asked.label} 권한을 허용하지 않았어요"), Toast.LENGTH_SHORT).show()
+            PermissionFlow.Outcome.DENIED -> Toast.makeText(context, tr("${asked.label} permission wasn't allowed", "${asked.label} 권한을 허용하지 않았어요", "A permissão de ${asked.label} não foi concedida"), Toast.LENGTH_SHORT).show()
             PermissionFlow.Outcome.OPEN_SETTINGS -> openPermissionSettings(context, asked)
         }
     }
@@ -128,7 +128,7 @@ fun rememberCardActionRunner(onPrompt: (String) -> Unit): (CardAction) -> Unit {
         if (NexusAINotificationListener.enabled(context)) {
             prompt(CardActions.permissionGranted(label).text)
         } else {
-            Toast.makeText(context, tr("$label permission wasn't turned on", "$label 권한을 켜지 않았어요"), Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, tr("$label permission wasn't turned on", "$label 권한을 켜지 않았어요", "A permissão de $label não foi ativada"), Toast.LENGTH_SHORT).show()
         }
     }
     return remember(context, launcher, settingsLauncher) {
@@ -156,7 +156,7 @@ fun rememberCardActionRunner(onPrompt: (String) -> Unit): (CardAction) -> Unit {
 
 /** When Android will not show the dialog: the notification or app-details settings page. */
 private fun openPermissionSettings(context: Context, request: CardAction.RequestPermission) {
-    Toast.makeText(context, tr("Allow ${request.label} permission in Settings", "설정에서 ${request.label} 권한을 허용해 주세요"), Toast.LENGTH_LONG).show()
+    Toast.makeText(context, tr("Allow ${request.label} permission in Settings", "설정에서 ${request.label} 권한을 허용해 주세요", "Permita a permissão de ${request.label} nas Configurações"), Toast.LENGTH_LONG).show()
     val settings = when (PermissionFlow.settingsPage(request)) {
         PermissionFlow.SettingsPage.NOTIFICATIONS ->
             Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
@@ -307,6 +307,6 @@ internal fun Pill(text: String, on: Boolean, onClick: () -> Unit, height: Dp = 3
 /** "280m · 4분" */
 internal fun distanceText(meters: Double?, walkMin: Int?): String? {
     val d = meters?.let { if (it < 1000) "${it.toInt()}m" else "%.1fkm".format(it / 1000) }
-    val w = walkMin?.let { tr("$it min", "${it}분") }
+    val w = walkMin?.let { tr("$it min", "${it}분", "$it min") }
     return listOfNotNull(d, w).joinToString(" · ").ifEmpty { null }
 }

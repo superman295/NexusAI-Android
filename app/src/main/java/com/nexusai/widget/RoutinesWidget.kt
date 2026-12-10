@@ -63,7 +63,7 @@ private fun Routines(rows: List<RoutineRow>) {
     val active = rows.count { it.enabled }
     WidgetRoot(padding = 12.dp) {
         Column(GlanceModifier.fillMaxWidth().padding(start = 4.dp, top = 4.dp, bottom = 4.dp)) {
-            WidgetLabel(tr("Routines", "루틴"), if (rows.isEmpty()) null else tr("$active on", "${active}개 켜짐"))
+            WidgetLabel(tr("Routines", "루틴"), if (rows.isEmpty()) null else tr("$active on", "${active}개 켜짐", "$active ativa(s)"))
         }
         if (rows.isEmpty()) {
             Column(GlanceModifier.fillMaxWidth().defaultWeight().padding(start = 4.dp)) {

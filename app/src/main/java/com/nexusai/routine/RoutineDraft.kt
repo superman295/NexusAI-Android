@@ -136,7 +136,7 @@ data class RoutineDraft(
 
         private fun defaultTitle(t: Trigger, a: RoutineAction): String = when (a) {
             is RoutineAction.Notify -> a.text
-            is RoutineAction.OpenApp -> tr("Open ${a.label ?: "app"}", "${a.label ?: "앱"} 열기")
+            is RoutineAction.OpenApp -> tr("Open ${a.label ?: "app"}", "${a.label ?: "앱"} 열기", "Abrir ${a.label ?: "app"}")
             is RoutineAction.Ask -> a.steps.firstOrNull()?.text ?: a.prompt
         }.ifBlank { RoutineText.whenText(t) }.take(Routine.MAX_TITLE)
     }
@@ -192,7 +192,7 @@ object RoutineTemplates {
             ),
         ),
         RoutineTemplate(
-            tr("Sort parcel messages", "택배 문자 오면 정리"), tr("When a '${parcelKeyword()}' notification arrives · courier, expected arrival, what to do", "'${parcelKeyword()}' 알림이 오면 · 택배사, 도착 예정, 할 일"),
+            tr("Sort parcel messages", "택배 문자 오면 정리"), tr("When a '${parcelKeyword()}' notification arrives · courier, expected arrival, what to do", "'${parcelKeyword()}' 알림이 오면 · 택배사, 도착 예정, 할 일", "Quando chegar uma notificação de '${parcelKeyword()}' · transportadora, previsão de chegada, o que fazer"),
             RoutineDraft(
                 title = tr("Parcel summary", "택배 정리"), trigger = TriggerKind.NOTIFICATION, notifKeyword = parcelKeyword(),
                 prompt = tr("Sort out this parcel notification: courier, expected arrival, and what I need to do.", "이 택배 알림을 정리해줘: 택배사, 도착 예정, 내가 할 일."),

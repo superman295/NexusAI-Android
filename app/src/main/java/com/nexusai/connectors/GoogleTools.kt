@@ -126,9 +126,9 @@ class GoogleTools(private val api: GoogleApi) {
         val preview = if (flat.length <= BODY_PREVIEW_CHARS) {
             flat
         } else {
-            flat.take(BODY_PREVIEW_CHARS) + tr("… (${flat.length - BODY_PREVIEW_CHARS} more characters)", "… (${flat.length - BODY_PREVIEW_CHARS}자 더 있음)")
+            flat.take(BODY_PREVIEW_CHARS) + tr("… (${flat.length - BODY_PREVIEW_CHARS} more characters)", "… (${flat.length - BODY_PREVIEW_CHARS}자 더 있음)", "… (mais ${flat.length - BODY_PREVIEW_CHARS} caracteres)")
         }
-        if (!gate.confirm(RiskCategory.SEND, tr("Send mail: $to · \"${subject.take(PREVIEW_CHARS)}\" — \"$preview\"", "메일 보내기: $to · \"${subject.take(PREVIEW_CHARS)}\" — \"$preview\""))) {
+        if (!gate.confirm(RiskCategory.SEND, tr("Send mail: $to · \"${subject.take(PREVIEW_CHARS)}\" — \"$preview\"", "메일 보내기: $to · \"${subject.take(PREVIEW_CHARS)}\" — \"$preview\"", "Enviar e-mail: $to · \"${subject.take(PREVIEW_CHARS)}\" — \"$preview\""))) {
             return ToolResult("CANCELLED by user", null, null, null)
         }
         val key = Triple(to, subject, body)

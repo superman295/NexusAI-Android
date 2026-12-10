@@ -89,7 +89,7 @@ internal fun LicensesPage(onBack: () -> Unit, modifier: Modifier) {
                 Text(tr("Couldn't load the list.", "목록을 불러오지 못했어요."), Modifier.padding(6.dp), fontSize = 14.sp, color = c.textSub)
                 return@Column
             }
-            SectionTitle(tr("Libraries · ${list.libraries.size}", "라이브러리 · ${list.libraries.size}개"))
+            SectionTitle(tr("Libraries · ${list.libraries.size}", "라이브러리 · ${list.libraries.size}개", "Bibliotecas · ${list.libraries.size}"))
             LicenseGroup {
                 list.libraries.forEachIndexed { i, lib -> LibraryRow(lib, first = i == 0, texts = list.texts) }
             }

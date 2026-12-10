@@ -55,11 +55,11 @@ object CardActions {
         return "%02d:%02d".format(total / 60, total % 60)
     }
 
-    fun routeReminder(card: RouteCard) = CardAction.Prompt(tr("Remind me to get ready to leave at ${prepareAt(card.departAt)}", "${prepareAt(card.departAt)}에 나갈 준비 알림 맞춰줘"))
+    fun routeReminder(card: RouteCard) = CardAction.Prompt(tr("Remind me to get ready to leave at ${prepareAt(card.departAt)}", "${prepareAt(card.departAt)}에 나갈 준비 알림 맞춰줘", "Lembre-me de me arrumar para sair às ${prepareAt(card.departAt)}"))
 
     fun shareArrival(card: RouteCard): CardAction.Prompt {
         val at = card.arriveAt.takeIf { isClock(it) }?.let { "($it)" }.orEmpty()
-        return CardAction.Prompt(tr("Write a text telling them my arrival time for this route$at", "이 경로의 도착 시간${at}을 알릴 문자 써줘"))
+        return CardAction.Prompt(tr("Write a text telling them my arrival time for this route$at", "이 경로의 도착 시간${at}을 알릴 문자 써줘", "Escreva uma mensagem informando meu horário de chegada nesta rota$at"))
     }
 
     fun saveEvent() = CardAction.Prompt(tr(SAVE_EVENT_EN, SAVE_EVENT_KO))
@@ -74,13 +74,13 @@ object CardActions {
 
     fun findFreeTime() = CardAction.Prompt(tr("Find a free time that does not overlap this event", "이 일정과 겹치지 않는 비는 시간 찾아줘"))
 
-    fun notifyConflict(index: Int) = CardAction.Prompt(tr("Write a message saying I can't attend conflicting event ${index + 1}", "겹치는 일정 ${index + 1}번에 불참한다고 알릴 메시지 써줘"))
+    fun notifyConflict(index: Int) = CardAction.Prompt(tr("Write a message saying I can't attend conflicting event ${index + 1}", "겹치는 일정 ${index + 1}번에 불참한다고 알릴 메시지 써줘", "Escreva uma mensagem dizendo que não posso participar do evento conflitante ${index + 1}"))
 
     /** Photos are named by their 1-based number in the card (the history lists them the same way). */
     fun makeAlbum(card: PhotosCard, selected: Set<String>): CardAction.Prompt {
         val n = numbers(card, selected)
         return CardAction.Prompt(
-            if (n == null) tr(ALBUM_ALL_EN, ALBUM_ALL_KO) else tr("Make an album from photos $n", "사진 ${n}번으로 앨범 만들어줘"),
+            if (n == null) tr(ALBUM_ALL_EN, ALBUM_ALL_KO) else tr("Make an album from photos $n", "사진 ${n}번으로 앨범 만들어줘", "Crie um álbum com as fotos $n"),
         )
     }
 
@@ -96,7 +96,7 @@ object CardActions {
         return if (numbers.isEmpty() || numbers.size == card.uris.size) null else numbers.joinToString(", ")
     }
 
-    fun draftTone(tone: String) = CardAction.Prompt(tr("Rewrite the draft: $tone", "초안을 $tone 고쳐줘"))
+    fun draftTone(tone: String) = CardAction.Prompt(tr("Rewrite the draft: $tone", "초안을 $tone 고쳐줘", "Reescreva o rascunho: $tone"))
 
     fun editDraft() = CardAction.Prompt(tr("I want to edit the draft", "초안 고칠래"))
 
@@ -126,10 +126,10 @@ object CardActions {
     fun parcelNotifyArrival() = CardAction.Prompt(tr("Tell me when this parcel arrives", "이 택배 도착하면 알려줘"))
 
     /** Sent after the user allowed a permission, so the task that needed it carries on. */
-    fun permissionGranted(label: String) = CardAction.Prompt(tr("I allowed the $label permission. Please continue what you were doing", "$label 권한을 허용했어요. 아까 하던 것 이어서 해줘"))
+    fun permissionGranted(label: String) = CardAction.Prompt(tr("I allowed the $label permission. Please continue what you were doing", "$label 권한을 허용했어요. 아까 하던 것 이어서 해줘", "Concedi a permissão $label. Continue o que você estava fazendo"))
 
     fun openResult(index: Int, item: ResultItem): CardAction =
-        item.url?.let { CardAction.OpenUrl(it) } ?: CardAction.Prompt(tr("Tell me more about search result ${index + 1}", "검색 결과 ${index + 1}번 더 알려줘"))
+        item.url?.let { CardAction.OpenUrl(it) } ?: CardAction.Prompt(tr("Tell me more about search result ${index + 1}", "검색 결과 ${index + 1}번 더 알려줘", "Conte-me mais sobre o resultado de busca ${index + 1}"))
 
     private const val MAX_LABEL = 20
     const val ALBUM_ALL_EN = "Make an album from all these photos"

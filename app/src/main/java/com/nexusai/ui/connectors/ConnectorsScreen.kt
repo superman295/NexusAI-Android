@@ -441,7 +441,7 @@ private fun PhoneTile(s: PhoneSource, modifier: Modifier, onClick: () -> Unit) {
             .clip(shape)
             .background(c.surface)
             .border(1.dp, c.line, shape)
-            .clickable(role = Role.Button, onClickLabel = tr("${s.title} permissions", "${s.title} 권한 설정"), onClick = onClick)
+            .clickable(role = Role.Button, onClickLabel = tr("${s.title} permissions", "${s.title} 권한 설정", "Permissões de ${s.title}"), onClick = onClick)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -616,11 +616,11 @@ private fun ServerDialog(
                 Text(listOfNotNull(status, auth).joinToString(" · "), fontSize = 13.5.sp, color = c.text)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(tr("Enabled", "사용"), Modifier.weight(1f), fontSize = 15.sp, color = c.text)
-                    PuSwitch(server.enabled, onEnabled, tr("Enable ${server.name}", "${server.name} 사용"))
+                    PuSwitch(server.enabled, onEnabled, tr("Enable ${server.name}", "${server.name} 사용", "Ativar ${server.name}"))
                 }
                 PuButton(tr("Sign in with browser", "브라우저로 로그인"), onLogin, Modifier.fillMaxWidth(), loading = busy)
                 Text(tr("For servers that can't sign in, paste an access token to connect.", "로그인이 안 되는 서버는 발급받은 토큰을 붙여 넣어 연결해요."), fontSize = 12.5.sp, lineHeight = 18.sp, color = c.textSub)
-                Field(token, { token = it.trim() }, tr("Bearer token", "Bearer 토큰"), tr("${server.name} token", "${server.name} 토큰"), secret = true)
+                Field(token, { token = it.trim() }, tr("Bearer token", "Bearer 토큰"), tr("${server.name} token", "${server.name} 토큰", "Token de ${server.name}"), secret = true)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PuButton(tr("Connect with token", "토큰으로 연결"), { onToken(token) }, Modifier.weight(1f), kind = ButtonKind.OUTLINE, enabled = token.isNotEmpty() && !busy)
                     PuButton(tr("Check again", "다시 확인"), onTest, Modifier.weight(1f), kind = ButtonKind.OUTLINE, enabled = !busy)

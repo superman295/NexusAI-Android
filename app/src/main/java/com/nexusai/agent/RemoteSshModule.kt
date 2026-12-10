@@ -43,9 +43,12 @@ internal class RemoteSshModule(
                 "ssh_worker_install" -> workerInstall(args)
                 "ssh_worker_start" -> workerSimple(args, RemoteSshSupport.workerStartCommand(), "worker_start", destructive = false)
                 "ssh_worker_status" -> workerSimple(args, RemoteSshSupport.workerStatusCommand(), "worker_status", destructive = false)
+                "ssh_worker_jobs" -> workerSimple(args, RemoteSshSupport.workerJobsCommand(), "worker_jobs", destructive = false)
                 "ssh_worker_stop" -> workerSimple(args, RemoteSshSupport.workerStopCommand(), "worker_stop", destructive = true)
                 "ssh_worker_submit" -> workerSubmit(args)
                 "ssh_worker_result" -> workerResult(args)
+                "ssh_worker_output" -> workerOutput(args)
+                "ssh_worker_cancel" -> workerCancel(args)
                 else -> fail("unknown tool $name")
             }
         } catch (e: IllegalArgumentException) {
@@ -213,6 +216,23 @@ internal class RemoteSshModule(
         return ok(result.formatForAgent())
     }
 
+    private suspend fun workerOutput(args: JsonObject): ToolResult {
+        val server = requireServer(args)
+        val jobId = args.requireStr("job_id")
+        val result = executeRemote(server, RemoteSshSupport.workerOutputCommand(jobId, args.int("max_bytes") ?: 12_000), timeoutSec = 30)
+        audit?.record("SSH", "worker_output", "${server.id} $jobId exit=${result.exitCode}")
+        return ok(result.formatForAgent())
+    }
+
+    private suspend fun workerCancel(args: JsonObject): ToolResult {
+        val server = requireServer(args)
+        val jobId = args.requireStr("job_id")
+        if (!gate.confirm(RiskCategory.DELETE, "Cancel remote worker job $jobId on ${server.name}? This can interrupt incomplete work. The worker sends SIGTERM to the job process group and SIGKILL after a grace period if it does not exit; descendants outside that group may survive.")) return declined()
+        val result = executeRemote(server, RemoteSshSupport.workerCancelCommand(jobId), timeoutSec = 30)
+        audit?.record("SSH", "worker_cancel", "${server.id} $jobId exit=${result.exitCode}")
+        return ok(result.formatForAgent() + "\nCancellation is a request processed by the updated file-queue worker: queued jobs are removed before execution; running jobs receive SIGTERM in their process group, with SIGKILL only after a grace period. Reinstall/restart older workers before relying on cancellation.")
+    }
+
     private suspend fun executeRemote(server: RemoteServerProfile, remoteCommand: String, workingDir: String = "", timeoutSec: Int) =
         executeTermux(
             RemoteSshSupport.sshCommand(server, remoteCommand, workingDir),
@@ -251,6 +271,7 @@ internal class RemoteSshModule(
                 "working_dir" to prop("string", "Optional remote working directory."),
                 "timeout_sec" to prop("integer", "Local execution timeout in seconds."),
                 "job_id" to prop("string", "Worker job id."),
+                "max_bytes" to prop("integer", "Maximum bytes per live output tail, clamped to 1000-20000."),
                 "local_path" to prop("string", "Path visible to Termux on the phone, e.g. shared storage or Termux home."),
                 "remote_path" to prop("string", "Path on the remote computer."),
             ),
@@ -303,10 +324,13 @@ internal class RemoteSshModule(
             ToolSpec("ssh_download", "Download a remote file to a path visible to Termux using authenticated SCP after user confirmation.", serverProps(listOf("server_id", "local_path", "remote_path"))),
             ToolSpec("ssh_worker_install", "Install the small persistent file-queue Python worker under ~/.opua-worker on the remote computer. It opens no network listener.", serverProps(listOf("server_id"))),
             ToolSpec("ssh_worker_start", "Start the remote persistent worker with nohup.", serverProps(listOf("server_id"))),
-            ToolSpec("ssh_worker_status", "Read remote worker process, queue counts, result counts, and recent log.", serverProps(listOf("server_id"))),
-            ToolSpec("ssh_worker_stop", "Stop the remote worker after confirmation.", serverProps(listOf("server_id"))),
-            ToolSpec("ssh_worker_submit", "Submit a shell command/script to the persistent remote worker queue and return a worker_job_id.", serverProps(listOf("server_id", "command"))),
-            ToolSpec("ssh_worker_result", "Read a queued/running/completed remote worker job result as JSON.", serverProps(listOf("server_id", "job_id"))),
+            ToolSpec("ssh_worker_status", "Read remote worker process, queue/running counts, result counts, and recent log.", serverProps(listOf("server_id"))),
+            ToolSpec("ssh_worker_jobs", "List queued, running/orphaned and cancellation-requested remote worker jobs, including PID verification state when metadata exists, without inventing states.", serverProps(listOf("server_id"))),
+            ToolSpec("ssh_worker_stop", "Stop the remote worker process after confirmation. This does not promise cleanup of a job already running; use ssh_worker_cancel first when the job itself must stop.", serverProps(listOf("server_id"))),
+            ToolSpec("ssh_worker_submit", "Submit a shell command/script to the persistent remote worker queue and return a worker_job_id. Captured output is bounded; jobs that flood output are terminated instead of filling disk.", serverProps(listOf("server_id", "command"))),
+            ToolSpec("ssh_worker_result", "Read a queued/running/completed/failed/cancelled/interrupted remote worker job result as JSON.", serverProps(listOf("server_id", "job_id"))),
+            ToolSpec("ssh_worker_output", "Read a bounded raw stdout/stderr tail for a worker job while it is still running; final JSON from ssh_worker_result remains authoritative.", serverProps(listOf("server_id", "job_id"))),
+            ToolSpec("ssh_worker_cancel", "Request cancellation of a queued/running remote worker job after confirmation; best-effort process-group cleanup, not a guarantee for descendants outside the group.", serverProps(listOf("server_id", "job_id"))),
         )
     }
 }

@@ -165,7 +165,7 @@ class AttachmentStore(context: Context) {
                         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
                         bitmap.eraseColor(Color.WHITE)
                         page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                        pages += save(bitmap, tr("$name p.${i + 1}", "$name ${i + 1}쪽"))
+                        pages += save(bitmap, tr("$name p.${i + 1}", "$name ${i + 1}쪽", "$name p.${i + 1}"))
                     }
                 }
             }
@@ -176,7 +176,7 @@ class AttachmentStore(context: Context) {
             throw e
         }
         if (pages.isEmpty()) return Result.Refused(tr("This PDF is empty", "빈 PDF예요"))
-        return Result.Added(pages, if (total > PDF_PAGES) tr("Attached only the first $PDF_PAGES pages of the PDF", "PDF는 앞 ${PDF_PAGES}쪽만 붙였어요") else null)
+        return Result.Added(pages, if (total > PDF_PAGES) tr("Attached only the first $PDF_PAGES pages of the PDF", "PDF는 앞 ${PDF_PAGES}쪽만 붙였어요", "Anexadas apenas as primeiras $PDF_PAGES páginas do PDF") else null)
     }
 
     private fun text(uri: Uri, name: String): Result {
@@ -196,7 +196,7 @@ class AttachmentStore(context: Context) {
         val text = TextDecoding.decode(buffer.copyOf(minOf(read, limit))) ?: return Result.Refused(UNREADABLE)
         if (text.isBlank()) return Result.Refused(tr("This file is empty", "빈 파일이에요"))
         val cut = more || text.length > Attachment.MAX_TEXT_CHARS
-        return Result.Added(listOf(Attachment.text(if (cut) tr("$name (first 20,000 characters)", "$name (앞 20,000자)") else name, text)))
+        return Result.Added(listOf(Attachment.text(if (cut) tr("$name (first 20,000 characters)", "$name (앞 20,000자)", "$name (primeiros 20.000 caracteres)") else name, text)))
     }
 
     private fun decode(source: ImageDecoder.Source): Attachment {

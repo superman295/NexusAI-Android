@@ -186,7 +186,7 @@ class AgentLoop(
         } catch (e: Fail) {
             AgentEvent.Failed(e.message, e.code)
         } catch (e: Exception) {
-            AgentEvent.Failed(tr("Error: ${e.message}", "오류: ${e.message}"))
+            AgentEvent.Failed(tr("Error: ${e.message}", "오류: ${e.message}", "Erro: ${e.message}"))
         } finally {
             steering.close()
         }
@@ -500,7 +500,7 @@ class AgentLoop(
         val doneWhen = (args["done_when"] as? JsonPrimitive)?.content
         val steps = ((args["max_steps"] as? JsonPrimitive)?.content?.toIntOrNull() ?: Helper.DEFAULT_STEPS)
             .coerceIn(1, Helper.MAX_STEPS)
-        emit(AgentEvent.Acting(tr("Quick helper: ${task.take(60)}", "빠른 도우미: ${task.take(60)}")))
+        emit(AgentEvent.Acting(tr("Quick helper: ${task.take(60)}", "빠른 도우미: ${task.take(60)}", "Ajuda rápida: ${task.take(60)}")))
         return helper.run(
             task, doneWhen, steps,
             onAction = { c, screen -> emit(AgentEvent.Acting("⚡ " + describe(c, screen))) },

@@ -10,6 +10,7 @@ class FallbackModelClient(
     private val primary: ModelClient,
     private val fallbacks: List<ModelClient>,
     private val providerNames: List<String> = emptyList(),
+    private val onFallback: suspend (fromProvider: String, toProvider: String, reason: String) -> Unit = { _, _, _ -> },
 ) : ModelClient {
     override suspend fun next(
         instructions: String,
@@ -38,7 +39,11 @@ class FallbackModelClient(
                 last = e
                 if (emitted.get() || e.afterOutput) break
                 if (clients.getOrNull(index + 1) != null) {
-                    ModelRoutingCenter.recordFallback(label(index), label(index + 1), e.message ?: e.javaClass.simpleName)
+                    val from = label(index)
+                    val to = label(index + 1)
+                    val reason = e.message ?: e.javaClass.simpleName
+                    ModelRoutingCenter.recordFallback(from, to, reason)
+                    runCatching { onFallback(from, to, reason) }
                 }
             }
         }

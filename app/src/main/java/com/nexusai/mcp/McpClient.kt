@@ -304,7 +304,7 @@ class McpClient(
             401 -> tr("The MCP server needs authentication", "MCP 서버 인증이 필요해요")
             403 -> tr("The MCP server denied access", "MCP 서버가 접근을 거부했어요")
             404 -> tr("Couldn't find the MCP server address or session", "MCP 서버 주소나 세션을 찾을 수 없어요")
-            else -> tr("MCP server error (HTTP ${r.code})", "MCP 서버 오류 (HTTP ${r.code})")
+            else -> tr("MCP server error (HTTP ${r.code})", "MCP 서버 오류 (HTTP ${r.code})", "Erro do servidor MCP (HTTP ${r.code})")
         }
         return McpException(message, r.code, metadata)
     }
@@ -361,7 +361,7 @@ class McpClient(
     private fun unwrap(reply: JsonObject): JsonObject {
         (reply["error"] as? JsonObject)?.let { err ->
             val msg = err.str("message")?.take(300) ?: tr("Unknown error", "알 수 없는 오류")
-            throw McpException(tr("MCP error: $msg", "MCP 오류: $msg"))
+            throw McpException(tr("MCP error: $msg", "MCP 오류: $msg", "Erro MCP: $msg"))
         }
         return reply["result"] as? JsonObject ?: JsonObject(emptyMap())
     }

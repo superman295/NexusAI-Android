@@ -1,6 +1,8 @@
 package com.nexusai.files
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -41,6 +43,54 @@ class AdvancedFileToolsTest {
         )
         assertTrue(multi.contains("applied 2 edit(s)"))
         assertTrue(File(root, "src/Other.kt").readText().contains("val x = 2"))
+    }
+
+    @Test
+    fun rejectedMultiEditDoesNotRewriteNonUtf8Files() {
+        val root = temp.newFolder("encoding_workspace")
+        val tools = AdvancedFileTools(root)
+        val target = File(root, "data.txt")
+        val originalBytes = byteArrayOf(0x61, 0xC3.toByte(), 0x28, 0x62)
+        target.writeBytes(originalBytes)
+
+        assertThrows(FileToolException::class.java) {
+            tools.multiEdit(listOf(FileEditOp("data.txt", "missing", "replacement")))
+        }
+        assertArrayEquals(originalBytes, target.readBytes())
+    }
+
+    @Test
+    fun exactEditsRejectMalformedUtf8WithoutCorruptingBytes() {
+        val root = temp.newFolder("legacy_encoding_workspace")
+        val tools = AdvancedFileTools(root)
+        val target = File(root, "legacy.txt")
+        val originalBytes = byteArrayOf(0x61, 0xC3.toByte(), 0x28, 0x09, 0x62)
+        target.writeBytes(originalBytes)
+
+        val error = assertThrows(FileToolException::class.java) {
+            tools.editFile("legacy.txt", "\t", "    ")
+        }
+        assertTrue(error.message!!.contains("not valid UTF-8"))
+        assertArrayEquals(originalBytes, target.readBytes())
+        assertTrue(tools.diffFiles("legacy.txt", "legacy.txt").contains("no differences"))
+    }
+
+    @Test
+    fun multiEditRejectsExcessiveExpansionBeforeAllocatingResult() {
+        val root = temp.newFolder("expansion_workspace")
+        val tools = AdvancedFileTools(root)
+        val target = File(root, "repeat.txt").apply { writeText("a".repeat(100)) }
+        val largeReplacement = "x".repeat(300_000)
+
+        val error = assertThrows(FileToolException::class.java) {
+            tools.multiEdit(listOf(FileEditOp("repeat.txt", "a", largeReplacement, replaceAll = true)))
+        }
+        assertTrue(error.message!!.contains("would expand text"))
+        assertEquals("a".repeat(100), target.readText())
+
+        assertThrows(FileToolException::class.java) {
+            tools.multiEdit(listOf(FileEditOp("repeat.txt", "", "x")))
+        }
     }
 
     @Test

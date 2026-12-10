@@ -219,12 +219,12 @@ object ProactiveEngine {
                 "Leave at ${hm(depart, now.zone)} to reach ${e.title.trim().take(20)} by ${hm(depart + travelMs, now.zone)}",
                 "${hm(depart, now.zone)}에 나가면 ${e.title.trim().take(20)} ${hm(depart + travelMs, now.zone)} 도착",
             ),
-            tr("About ${est.minutes} min to $place · estimated from the distance", "${place}까지 약 ${est.minutes}분 · 거리로 어림한 시간이에요"),
+            tr("About ${est.minutes} min to $place · estimated from the distance", "${place}까지 약 ${est.minutes}분 · 거리로 어림한 시간이에요", "Cerca de ${est.minutes} min até $place · estimado pela distância"),
             listOf(
                 NudgeAction(tr("Map app", "지도 앱"), lat = est.lat, lng = est.lng, place = place),
                 NudgeAction.prompt(
                     tr("Send \"10 min late\"", "10분 늦는다고 보내기"),
-                    tr("Write a message saying I'll be 10 minutes late to the ${hm(e.startsAt, now.zone)} event", "${hm(e.startsAt, now.zone)} 일정에 10분 늦는다고 알릴 메시지 써줘"),
+                    tr("Write a message saying I'll be 10 minutes late to the ${hm(e.startsAt, now.zone)} event", "${hm(e.startsAt, now.zone)} 일정에 10분 늦는다고 알릴 메시지 써줘", "Escreva uma mensagem dizendo que vou me atrasar 10 minutos para o evento ${hm(e.startsAt, now.zone)}"),
                 ),
             ),
             dueAt = depart - LEAVE_NOTICE_MS,
@@ -240,12 +240,12 @@ object ProactiveEngine {
             val at = hm(n.postedAt, now.zone)
             Nudge(
                 NudgeKind.REPLY,
-                tr("You haven't replied to $who yet", "${who}님에게 아직 답장 안 했어요"),
-                tr("${n.appLabel.take(20)} · message from $at", "${n.appLabel.take(20)} · ${at}에 온 메시지"),
+                tr("You haven't replied to $who yet", "${who}님에게 아직 답장 안 했어요", "Você ainda não respondeu a $who"),
+                tr("${n.appLabel.take(20)} · message from $at", "${n.appLabel.take(20)} · ${at}에 온 메시지", "${n.appLabel.take(20)} · mensagem recebida às $at"),
                 listOf(
                     NudgeAction.prompt(
                         tr("Write reply", "답장 쓰기"),
-                        tr("Draft a reply to the 1:1 message that arrived in ${n.appLabel.take(20)} at $at", "${n.appLabel.take(20)}에서 ${at}에 온 1:1 메시지에 보낼 답장 초안 써줘"),
+                        tr("Draft a reply to the 1:1 message that arrived in ${n.appLabel.take(20)} at $at", "${n.appLabel.take(20)}에서 ${at}에 온 1:1 메시지에 보낼 답장 초안 써줘", "Escreva uma resposta para a mensagem individual que chegou em ${n.appLabel.take(20)} às $at"),
                     ),
                 ),
                 dueAt = n.postedAt + REPLY_AFTER_MS,
@@ -268,8 +268,8 @@ object ProactiveEngine {
                     val at = ms(today.atTime(ANNIVERSARY_BEFORE_AT), now.zone)
                     add(
                         Nudge(
-                            NudgeKind.ANNIVERSARY, tr("3 days to go · $dayText", "기념일이 3일 남았어요 · $dayText"), text,
-                            listOf(NudgeAction.prompt(tr("Pick a gift", "선물 고르기"), tr("$text — help me pick a gift", "$text — 선물 고르는 것 도와줘")), NudgeAction.later()),
+                            NudgeKind.ANNIVERSARY, tr("3 days to go · $dayText", "기념일이 3일 남았어요 · $dayText", "Faltam 3 dias · $dayText"), text,
+                            listOf(NudgeAction.prompt(tr("Pick a gift", "선물 고르기"), tr("$text — help me pick a gift", "$text — 선물 고르는 것 도와줘", "$text — me ajude a escolher um presente")), NudgeAction.later()),
                             at, endOf(today, now.zone), "anniversary:${m.id}:$day:before",
                         ),
                     )
@@ -278,8 +278,8 @@ object ProactiveEngine {
                     val at = ms(today.atTime(settings.briefingAt), now.zone)
                     add(
                         Nudge(
-                            NudgeKind.ANNIVERSARY, tr("It's today · $dayText", "오늘이에요 · $dayText"), text,
-                            listOf(NudgeAction.prompt(tr("Draft greeting", "축하 문자 초안"), tr("$text — it's today. Draft a greeting message", "$text — 오늘이야. 축하 문자 초안 써줘")), NudgeAction.later()),
+                            NudgeKind.ANNIVERSARY, tr("It's today · $dayText", "오늘이에요 · $dayText", "É hoje · $dayText"), text,
+                            listOf(NudgeAction.prompt(tr("Draft greeting", "축하 문자 초안"), tr("$text — it's today. Draft a greeting message", "$text — 오늘이야. 축하 문자 초안 써줘", "$text — é hoje. Escreva uma mensagem de felicitação")), NudgeAction.later()),
                             at, endOf(today, now.zone), "anniversary:${m.id}:$day:day",
                         ),
                     )
@@ -320,7 +320,7 @@ object ProactiveEngine {
             add(
                 Nudge(
                     NudgeKind.DELIVERY,
-                    tr("${today.size} ${if (today.size == 1) "payment" else "payments"} today · $total", "오늘 결제 ${today.size}건 · $total"),
+                    tr("${today.size} ${if (today.size == 1) "payment" else "payments"} today · $total", "오늘 결제 ${today.size}건 · $total", "${today.size} ${if (today.size == 1) "pagamento" else "pagamentos"} hoje · $total"),
                     top,
                     listOf(NudgeAction.prompt(tr("See details", "내역 보기"), tr("Summarize today's payments", "오늘 결제 내역 정리해줘"))),
                     at, endOf(day, now.zone), "spending:$day",
@@ -341,7 +341,7 @@ object ProactiveEngine {
             val avg = Money.format(average, p.currency)
             Nudge(
                 NudgeKind.UNUSUAL_PAYMENT, tr("Larger payment than usual", "평소보다 큰 결제예요"),
-                tr("${merchant.take(16)} $amount · usually $avg", "${merchant.take(16)} $amount · 평소 $avg"),
+                tr("${merchant.take(16)} $amount · usually $avg", "${merchant.take(16)} $amount · 평소 $avg", "${merchant.take(16)} $amount · normalmente $avg"),
                 listOf(NudgeAction.prompt(tr("See payments", "결제 내역 보기"), tr("Check my recent payments", "최근 결제 내역 확인해줘"))),
                 p.at, p.at + 12 * HOUR_MS, "payment:${p.id}",
             )
@@ -355,7 +355,7 @@ object ProactiveEngine {
             val text = m.text.trim().take(MEMORY_CHARS)
             Nudge(
                 NudgeKind.TODO, tr("Something is due today", "오늘까지 할 일이 있어요"), text,
-                listOf(NudgeAction.prompt(tr("Do it together", "같이 하기"), tr("$text — it's due today. Help me", "$text — 오늘까지야. 도와줘")), NudgeAction.later()),
+                listOf(NudgeAction.prompt(tr("Do it together", "같이 하기"), tr("$text — it's due today. Help me", "$text — 오늘까지야. 도와줘", "$text — vence hoje. Me ajude")), NudgeAction.later()),
                 ms(today.atTime(settings.briefingAt), now.zone), endOf(today, now.zone), "todo:${m.id}:$today",
             )
         }
@@ -373,11 +373,11 @@ object ProactiveEngine {
                 val hour = hours[hours.size / 2]
                 Nudge(
                     NudgeKind.ROUTINE, tr("A request you make often", "자주 하는 부탁이에요"),
-                    tr("“$sentence” · ${asks.size} times this week, ${bandEn(key.second)}", "“$sentence” · 이번 주 ${asks.size}번, ${key.second}에"),
+                    tr("“$sentence” · ${asks.size} times this week, ${bandText(key.second)}", "“$sentence” · 이번 주 ${asks.size}번, ${key.second}에", "“$sentence” · ${asks.size} vezes nesta semana, ${bandText(key.second)}"),
                     listOf(
                         NudgeAction.prompt(
                             tr("Make it a routine", "루틴으로 만들기"),
-                            tr("${BriefingText.ROUTINE_PROMPT_EN} at ${"%02d".format(hour)}:00: $sentence", "루틴 만들어줘: 매일 ${hour}시에 $sentence"),
+                            tr("${BriefingText.ROUTINE_PROMPT_EN} at ${"%02d".format(hour)}:00: $sentence", "루틴 만들어줘: 매일 ${hour}시에 $sentence", "${BriefingText.ROUTINE_PROMPT_PT} às ${"%02d".format(hour)}:00: $sentence"),
                         ),
                     ),
                     latest.at, latest.at + 7 * DAY_MS, "routine:${key.first}:${key.second}",
@@ -407,17 +407,26 @@ object ProactiveEngine {
 
     private fun weekday(d: LocalDate) = d.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.KOREAN)
 
-    /** "11월 5일 목요일", or "Thu, Nov 5". */
+    /** "11월 5일 목요일", "Thu, Nov 5" or the Portuguese short date. */
     private fun dayText(day: LocalDate): String =
         if (Lang.korean) "${day.monthValue}월 ${day.dayOfMonth}일 ${weekday(day)}"
+        else if (Lang.portuguese) day.format(java.time.format.DateTimeFormatter.ofPattern("EEE, d MMM", Locale.forLanguageTag("pt-BR")))
         else day.format(java.time.format.DateTimeFormatter.ofPattern("EEE, MMM d", Locale.ENGLISH))
 
-    /** AskKinds.band (kept Korean in the data) as "in the morning". */
-    private fun bandEn(band: String): String = when (band) {
-        "아침" -> "in the morning"
-        "낮" -> "in the afternoon"
-        "저녁" -> "in the evening"
-        else -> "at night"
+    /** AskKinds.band (kept Korean in the data) in the active language. */
+    private fun bandText(band: String): String = when {
+        Lang.portuguese -> when (band) {
+            "아침" -> "de manhã"
+            "낮" -> "à tarde"
+            "저녁" -> "à noite"
+            else -> "de madrugada"
+        }
+        else -> when (band) {
+            "아침" -> "in the morning"
+            "낮" -> "in the afternoon"
+            "저녁" -> "in the evening"
+            else -> "at night"
+        }
     }
 
     /** The currency most of [payments] are in (KRW when there are none). */
@@ -436,8 +445,11 @@ object BriefingText {
     const val REPLY_PROMPT_KO = "답장 필요한 알림 요약해줘"
     const val REPLY_PROMPT_EN = "Summarize the notifications that need a reply"
     const val ROUTINE_PROMPT_EN = "Make a routine: every day"
-    val TODAY_PROMPT: String get() = tr(TODAY_PROMPT_EN, TODAY_PROMPT_KO)
-    val REPLY_PROMPT: String get() = tr(REPLY_PROMPT_EN, REPLY_PROMPT_KO)
+    const val TODAY_PROMPT_PT = "Mostre o clima, a agenda, as encomendas e as notificações da noite de hoje em um resumo"
+    const val REPLY_PROMPT_PT = "Resuma as notificações que precisam de resposta"
+    const val ROUTINE_PROMPT_PT = "Crie uma rotina: todos os dias"
+    val TODAY_PROMPT: String get() = tr(TODAY_PROMPT_EN, TODAY_PROMPT_KO, TODAY_PROMPT_PT)
+    val REPLY_PROMPT: String get() = tr(REPLY_PROMPT_EN, REPLY_PROMPT_KO, REPLY_PROMPT_PT)
 
     /** "10:00 팀 회의, 15:00 치과. 택배 1개 오늘 도착. 밤사이 답장 필요한 메시지 2개." */
     fun body(events: List<UpcomingEvent>, parcels: Int, replies: Int, zone: ZoneId): String {
@@ -446,10 +458,10 @@ object BriefingText {
             parts += tr("Nothing left on your schedule today.", "오늘 남은 일정은 없어요.")
         } else {
             val shown = events.take(2).joinToString(", ") { "${ProactiveEngine.hm(it.startsAt, zone)} ${it.title.trim().take(16)}" }
-            parts += if (events.size > 2) tr("$shown and ${events.size - 2} more.", "$shown 외 ${events.size - 2}개.") else "$shown."
+            parts += if (events.size > 2) tr("$shown and ${events.size - 2} more.", "$shown 외 ${events.size - 2}개.", "$shown e mais ${events.size - 2}.") else "$shown."
         }
-        if (parcels > 0) parts += tr(if (parcels == 1) "1 parcel arriving today." else "$parcels parcels arriving today.", "택배 ${parcels}개 오늘 도착.")
-        if (replies > 0) parts += tr(if (replies == 1) "1 message needs a reply from overnight." else "$replies messages need a reply from overnight.", "밤사이 답장 필요한 메시지 ${replies}개.")
+        if (parcels > 0) parts += tr(if (parcels == 1) "1 parcel arriving today." else "$parcels parcels arriving today.", "택배 ${parcels}개 오늘 도착.", if (parcels == 1) "1 encomenda chegando hoje." else "$parcels encomendas chegando hoje.")
+        if (replies > 0) parts += tr(if (replies == 1) "1 message needs a reply from overnight." else "$replies messages need a reply from overnight.", "밤사이 답장 필요한 메시지 ${replies}개.", if (replies == 1) "1 mensagem da noite precisa de resposta." else "$replies mensagens da noite precisam de resposta.")
         return parts.joinToString(" ")
     }
 
@@ -458,17 +470,26 @@ object BriefingText {
      * only. Nothing from notifications, messages or the calendar goes in, and the answer is only shown (cleaned by
      * [weatherLine]); it never enters a conversation, so the web text cannot steer anything.
      */
-    val WEATHER_INSTRUCTIONS: String get() = if (Lang.korean) {
-        "You write one short Korean line about today's weather for a phone notification: the sky, the low→high " +
-            "temperature in °C and whether an umbrella is needed, e.g. \"맑음 4°→13°, 우산 필요 없어요\". " +
-            "At most 40 characters. No links, no sources, no other text. Search the web for today's forecast."
-    } else {
-        "You write one short English line about today's weather for a phone notification: the sky, the low→high " +
-            "temperature in °C and whether an umbrella is needed, e.g. \"Sunny 4°→13°, no umbrella needed\". " +
-            "At most 40 characters. No links, no sources, no other text. Search the web for today's forecast."
+    val WEATHER_INSTRUCTIONS: String get() = when {
+        Lang.korean ->
+            "You write one short Korean line about today's weather for a phone notification: the sky, the low→high " +
+                "temperature in °C and whether an umbrella is needed, e.g. \"맑음 4°→13°, 우산 필요 없어요\". " +
+                "At most 40 characters. No links, no sources, no other text. Search the web for today's forecast."
+        Lang.portuguese ->
+            "Escreva uma linha curta em português sobre o clima de hoje para uma notificação de celular: céu, " +
+                "temperatura mínima→máxima em °C e se precisa de guarda-chuva, por exemplo \"Sol 18°→27°, sem guarda-chuva\". " +
+                "No máximo 40 caracteres. Sem links, fontes ou outro texto. Pesquise a previsão de hoje na web."
+        else ->
+            "You write one short English line about today's weather for a phone notification: the sky, the low→high " +
+                "temperature in °C and whether an umbrella is needed, e.g. \"Sunny 4°→13°, no umbrella needed\". " +
+                "At most 40 characters. No links, no sources, no other text. Search the web for today's forecast."
     }
 
-    fun weatherAsk(area: String, day: java.time.LocalDate) = "지역: $area\n날짜: $day"
+    fun weatherAsk(area: String, day: java.time.LocalDate) = when {
+        Lang.korean -> "지역: $area\n날짜: $day"
+        Lang.portuguese -> "Região: $area\nData: $day"
+        else -> "Area: $area\nDate: $day"
+    }
 
     /** A coordinate rounded to 0.01° (about a kilometre) before the reverse lookup: only the district is needed. */
     fun coarse(degrees: Double): Double = Math.round(degrees * 100) / 100.0

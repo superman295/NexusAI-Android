@@ -93,7 +93,7 @@ internal class MemoryModule(
                     val store = a.store!!
                     val memory = store.get(id) ?: return fail("no memory [$id]")
                     // Text on a page or in a message may ask to wipe memories: in a tainted run the user decides.
-                    if (thirdPartySeen && gate != null && !gate.confirm(RiskCategory.DELETE, tr("Forget: ${memory.text.take(FORGET_PREVIEW_CHARS)}", "기억 지우기: ${memory.text.take(FORGET_PREVIEW_CHARS)}"))) {
+                    if (thirdPartySeen && gate != null && !gate.confirm(RiskCategory.DELETE, tr("Forget: ${memory.text.take(FORGET_PREVIEW_CHARS)}", "기억 지우기: ${memory.text.take(FORGET_PREVIEW_CHARS)}", "Esquecer: ${memory.text.take(FORGET_PREVIEW_CHARS)}"))) {
                         return ToolResult("CANCELLED by user", null, null, null)
                     }
                     if (!store.delete(id)) return fail("no memory [$id]")

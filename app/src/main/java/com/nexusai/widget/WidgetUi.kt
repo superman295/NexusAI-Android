@@ -197,8 +197,8 @@ object WidgetText {
         val d = (now - at).coerceAtLeast(0L)
         return when {
             d < MINUTE -> tr("Just now", "방금")
-            d < 60 * MINUTE -> tr("${d / MINUTE} min ago", "${d / MINUTE}분 전")
-            d < 24 * 60 * MINUTE -> tr("${d / (60 * MINUTE)} h ago", "${d / (60 * MINUTE)}시간 전")
+            d < 60 * MINUTE -> tr("${d / MINUTE} min ago", "${d / MINUTE}분 전", "há ${d / MINUTE} min")
+            d < 24 * 60 * MINUTE -> tr("${d / (60 * MINUTE)} h ago", "${d / (60 * MINUTE)}시간 전", "há ${d / (60 * MINUTE)} h")
             else -> Instant.ofEpochMilli(at).atZone(zone).let { "%d/%d %02d:%02d".format(it.monthValue, it.dayOfMonth, it.hour, it.minute) }
         }
     }

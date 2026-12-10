@@ -21,6 +21,22 @@ class SecurityTest {
         assertTrue(clean.contains("[REDACTED]"))
     }
 
+    @Test fun processCommandRedactorStripsSeparateSensitiveArguments() {
+        val clean = SecretRedactor.redactProcessCommand("python worker.py --token supersecretvalue123 --mode fast --password=hunter2pass")
+        assertTrue(clean.contains("--token [REDACTED]"))
+        assertTrue(clean.contains("--password=[REDACTED]"))
+        assertFalse(clean.contains("supersecretvalue123"))
+        assertFalse(clean.contains("hunter2pass"))
+        assertTrue(clean.contains("--mode fast"))
+        val header = SecretRedactor.redactProcessCommand("curl -H Authorization: Bearer bearersecretvalue123 https://example.test")
+        assertTrue(header.contains("Authorization: Bearer [REDACTED]"))
+        assertFalse(header.contains("bearersecretvalue123"))
+        val schemeAsOptionValue = SecretRedactor.redactProcessCommand("agent --auth Bearer shortlivedsecret456 --verbose")
+        assertTrue(schemeAsOptionValue.contains("--auth Bearer [REDACTED]"))
+        assertFalse(schemeAsOptionValue.contains("shortlivedsecret456"))
+        assertTrue(schemeAsOptionValue.contains("--verbose"))
+    }
+
     @Test fun promptInjectionGuardFlagsMaliciousPayload() {
         val benign = "Build succeeded with 0 warnings."
         assertFalse(PromptInjectionGuard.isSuspicious(benign))

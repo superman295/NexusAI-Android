@@ -247,7 +247,7 @@ private fun Suggestion(t: RoutineTemplate, onMake: () -> Unit, onDismiss: () -> 
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(tr("How about this", "이런 건 어때요"), fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = c.accentText)
-        Text(tr("${t.title} — ${t.description}. Make it a routine?", "${t.title} — ${t.description}. 루틴으로 만들어 둘까요?"), fontSize = 14.5.sp, lineHeight = 22.sp, color = c.text)
+        Text(tr("${t.title} — ${t.description}. Make it a routine?", "${t.title} — ${t.description}. 루틴으로 만들어 둘까요?", "${t.title} — ${t.description}. Transformar em rotina?"), fontSize = 14.5.sp, lineHeight = 22.sp, color = c.text)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             CardButton(tr("Make it a routine", "루틴으로 만들기"), onMake, primary = true, height = 40.dp)
             CardButton(tr("No thanks", "괜찮아요"), onDismiss, height = 40.dp)
@@ -287,7 +287,7 @@ private fun RoutineRow(
             PuSwitch(
                 r.enabled && !unsupported,
                 onToggle,
-                tr("${r.title} routine ${if (r.enabled) "on" else "off"}", "${r.title} 루틴 ${if (r.enabled) "켜짐" else "꺼짐"}"),
+                tr("${r.title} routine ${if (r.enabled) "on" else "off"}", "${r.title} 루틴 ${if (r.enabled) "켜짐" else "꺼짐"}", "Rotina ${r.title} ${if (r.enabled) "ativada" else "desativada"}"),
                 Modifier.padding(top = 2.dp),
                 width = 48.dp,
                 height = 28.dp,
@@ -302,7 +302,7 @@ private fun RoutineRow(
             Box(Modifier.fillMaxWidth().padding(top = 10.dp).height(1.dp).background(c.lineSoft))
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    last?.let { tr("Last run ${whenRan(it)}", "마지막 실행 ${whenRan(it)}") + (r.lastResult?.let { res -> " · $res" } ?: "") } ?: tr("Hasn't run yet", "아직 실행 안 됨"),
+                    last?.let { tr("Last run ${whenRan(it)}", "마지막 실행 ${whenRan(it)}", "Última execução ${whenRan(it)}") + (r.lastResult?.let { res -> " · $res" } ?: "") } ?: tr("Hasn't run yet", "아직 실행 안 됨"),
                     Modifier.weight(1f),
                     fontSize = 12.5.sp,
                     color = c.textSub,
@@ -362,9 +362,9 @@ private fun whenRan(at: Long): String {
     val today = Instant.now().atZone(zone).toLocalDate()
     val clock = RoutineText.clock(t.hour, t.minute)
     return when (t.toLocalDate()) {
-        today -> tr("Today $clock", "오늘 $clock")
-        today.minusDays(1) -> tr("Yesterday $clock", "어제 $clock")
-        else -> tr("${t.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)} ${t.dayOfMonth} $clock", "${t.monthValue}월 ${t.dayOfMonth}일 $clock")
+        today -> tr("Today $clock", "오늘 $clock", "Hoje às $clock")
+        today.minusDays(1) -> tr("Yesterday $clock", "어제 $clock", "Ontem $clock")
+        else -> tr("${t.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)} ${t.dayOfMonth} $clock", "${t.monthValue}월 ${t.dayOfMonth}일 $clock", "${t.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)} ${t.dayOfMonth} $clock")
     }
 }
 

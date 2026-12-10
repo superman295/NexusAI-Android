@@ -178,7 +178,7 @@ class McpOAuth(
             val request = Request.Builder().url(endpoint).post(body.toString().toRequestBody(JSON_TYPE)).header("Accept", "application/json").build()
             try {
                 http.newCall(request).execute().use { r ->
-                    if (!r.isSuccessful) throw AuthException(tr("App registration failed (HTTP ${r.code})", "앱 등록에 실패했어요 (HTTP ${r.code})"), r.code)
+                    if (!r.isSuccessful) throw AuthException(tr("App registration failed (HTTP ${r.code})", "앱 등록에 실패했어요 (HTTP ${r.code})", "Falha ao registrar o app (HTTP ${r.code})"), r.code)
                     json.parseToJsonElement(r.readCapped(METADATA_MAX_BYTES)).jsonObject
                 }
             } catch (e: IOException) {

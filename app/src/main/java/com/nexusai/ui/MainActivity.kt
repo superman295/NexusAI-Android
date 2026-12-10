@@ -750,7 +750,7 @@ private fun AppRoot(
                     onBack = { screen = routinesFrom },
                     // The sentence goes to a new chat, where make_routine shows the preview card to save.
                     onMakeFromSentence = { text ->
-                        val started = vm.startTyped(tr("Make a routine: $text", "루틴 만들어줘: $text"))
+                        val started = vm.startTyped(tr("Make a routine: $text", "루틴 만들어줘: $text", "Crie uma rotina: $text"))
                         if (started) {
                             screen = Screen.CHAT
                         } else {

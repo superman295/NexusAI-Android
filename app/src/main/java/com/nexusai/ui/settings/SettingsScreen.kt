@@ -247,7 +247,7 @@ fun SettingsScreen(
                 // An OpenAI-compatible server has no default to follow: until one is picked there is nothing to show.
                 val modelValue = when {
                     model.isBlank() -> tr("Choose", "골라 주세요")
-                    modelAuto && account.mode != AuthMode.COMPATIBLE -> tr("Auto · ", "자동 · ") + modelDisplayName(model)
+                    modelAuto && account.mode != AuthMode.COMPATIBLE -> tr("Auto · ", "자동 · ", "Automático · ") + modelDisplayName(model)
                     else -> modelDisplayName(model)
                 }
                 ValueRow(tr("Default model", "기본 모델"), modelValue, onClick = onOpenModelSheet, first = true)
@@ -266,7 +266,7 @@ fun SettingsScreen(
             Group {
                 SubRow(
                     tr("Manage memory", "메모리 관리"),
-                    if (memory.enabled) tr("${memory.count} things remembered", "기억하고 있는 것 ${memory.count}개") else tr("Off · ${memory.count} things remembered", "꺼짐 · 기억하고 있는 것 ${memory.count}개"),
+                    if (memory.enabled) tr("${memory.count} things remembered", "기억하고 있는 것 ${memory.count}개", "${memory.count} lembranças salvas") else tr("Off · ${memory.count} things remembered", "꺼짐 · 기억하고 있는 것 ${memory.count}개", "Desativado · ${memory.count} lembranças salvas"),
                     onClick = onOpenMemory,
                     first = true,
                 )
@@ -286,7 +286,7 @@ fun SettingsScreen(
                 val missing = permissions.count { !it.granted }
                 ValueRow(
                     tr("Phone permissions", "폰 권한"),
-                    if (missing == 0) tr("All allowed", "모두 허용") else tr("$missing needed", "${missing}개 필요"),
+                    if (missing == 0) tr("All allowed", "모두 허용") else tr("$missing needed", "${missing}개 필요", "$missing pendente(s)"),
                     onClick = { permissionsOpen = true },
                     sub = tr("Accessibility, files, notifications, location", "접근성, 파일, 알림, 위치"),
                     dot = if (missing == 0) c.success else c.accentText,
@@ -345,7 +345,8 @@ fun SettingsScreen(
                             exporting = true
                             scope.launch {
                                 val message = try {
-                                    tr("Saved to Downloads · ${onExport()}", "다운로드 폴더에 저장했어요 · ${onExport()}")
+                                    val exported = onExport()
+                                    tr("Saved to Downloads · $exported", "다운로드 폴더에 저장했어요 · $exported", "Salvo em Downloads · $exported")
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (e: Exception) {
@@ -472,10 +473,10 @@ fun SettingsScreen(
             onDismissRequest = { shorten = null },
             containerColor = c.surface,
             shape = RoundedCornerShape(22.dp),
-            title = { Text(tr("Delete $count chats?", "대화 ${count}개를 지울까요?"), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = c.text) },
+            title = { Text(tr("Delete $count chats?", "대화 ${count}개를 지울까요?", "Excluir $count conversas?"), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = c.text) },
             text = {
                 Text(
-                    tr("Shortening the retention to ‘${label(RETENTION_LABELS, days)}’ deletes $count older chats right away. This can't be undone.", "보관 기간을 ‘${label(RETENTION_LABELS, days)}’로 줄이면 그보다 오래된 대화 ${count}개가 바로 지워져요. 되돌릴 수 없어요."),
+                    tr("Shortening the retention to ‘${label(RETENTION_LABELS, days)}’ deletes $count older chats right away. This can't be undone.", "보관 기간을 ‘${label(RETENTION_LABELS, days)}’로 줄이면 그보다 오래된 대화 ${count}개가 바로 지워져요. 되돌릴 수 없어요.", "Reduzir a retenção para ‘${label(RETENTION_LABELS, days)}’ exclui imediatamente $count conversas mais antigas. Isso não pode ser desfeito."),
                     fontSize = 14.sp, lineHeight = 20.sp, color = c.textSub,
                 )
             },
@@ -528,7 +529,7 @@ data class MemorySettings(
 fun styleSummary(p: Personalization): String =
     listOfNotNull(
         p.callName.trim().takeIf { it.isNotEmpty() }?.let { "‘$it’" },
-        if (p.polite) tr("Formal", "존댓말") else tr("Casual", "반말"),
+        if (p.polite) tr("Formal", "존댓말") else tr("Casual", "반말", "Informal"),
         p.length.label,
     ).joinToString(" · ")
 
@@ -593,7 +594,7 @@ private fun StyleDialog(initial: Personalization, onSave: (Personalization) -> U
                 Text(tr("Name to call you", "부를 이름"), fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = c.textSub)
                 DialogField(name, { name = it.take(30) }, tr("e.g. Alex", "예: 지민님"), 48.dp, singleLine = true, label = tr("Name to call you", "부를 이름"))
                 Text(tr("Tone", "말투"), fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = c.textSub)
-                Segmented(listOf(true to tr("Formal", "존댓말"), false to tr("Casual", "반말")), polite, { polite = it })
+                Segmented(listOf(true to tr("Formal", "존댓말"), false to tr("Casual", "반말", "Informal")), polite, { polite = it })
                 Text(tr("Answer length", "답 길이"), fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = c.textSub)
                 Segmented(AnswerLength.entries.map { it to it.label }, length, { length = it })
             }
@@ -981,9 +982,13 @@ private fun CompatibleServerFields(settings: SettingsStore, account: AccountInfo
     var keyText by rememberSaveable { mutableStateOf("") }
     var saved by remember { mutableStateOf(false) }
     var urlError by remember { mutableStateOf<String?>(null) }
+    var testing by remember { mutableStateOf(false) }
+    var testResult by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
     LaunchedEffect(Unit) {
         urlText = settings.compatibleBaseUrl.first()
         keyText = settings.providerKey(AuthMode.COMPATIBLE).first()
+        saved = true
     }
     val preset = com.nexusai.app.CompatibleEndpoints.PRESETS.firstOrNull { it.baseUrl == urlText.trim() }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1010,19 +1015,33 @@ private fun CompatibleServerFields(settings: SettingsStore, account: AccountInfo
                         urlText = p.baseUrl
                         saved = false
                         urlError = null
+                        testResult = null
                     }
                     .padding(horizontal = 12.dp, vertical = 7.dp),
                 fontSize = 13.5.sp, color = if (on) c.accentText else c.text2,
             )
         }
     }
-    CompatibleField(urlText, { urlText = it; saved = false; urlError = null }, "https://…/v1", secret = false)
+    CompatibleField(urlText, { urlText = it; saved = false; urlError = null; testResult = null }, "https://…/v1", secret = false)
     CompatibleField(
-        keyText, { keyText = it; saved = false },
+        keyText, { keyText = it; saved = false; testResult = null },
         if (preset?.needsKey == false) tr("API key (leave empty for a local server)", "API 키 (로컬 서버는 비워 두세요)") else tr("API key", "API 키"),
         secret = true,
     )
     urlError?.let { Text(it, fontSize = 12.5.sp, color = c.danger) }
+    com.nexusai.app.UniversalModelGateway.detectCompatibleProvider(urlText.trim())?.let { gateway ->
+        Text(gateway.setupSummary, fontSize = 12.5.sp, lineHeight = 17.sp, color = c.textSub)
+        if (gateway.keyPageUrl.isNotBlank()) {
+            Text(
+                tr("Open the official key page", "공식 키 페이지 열기", "Abrir a página oficial da chave"),
+                Modifier.clickable(role = Role.Button) {
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(gateway.keyPageUrl))) }
+                },
+                fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.accentText,
+            )
+        }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     PuButton(if (saved) tr("Saved", "저장됨") else tr("Save", "저장"), {
         when (val parsed = com.nexusai.app.CompatibleEndpoints.parse(urlText)) {
             is com.nexusai.app.CompatibleEndpoints.Parsed.Ok -> scope.launch {
@@ -1039,7 +1058,30 @@ private fun CompatibleServerFields(settings: SettingsStore, account: AccountInfo
             com.nexusai.app.CompatibleEndpoints.Parsed.Invalid -> urlError =
                 tr("Enter the server address, e.g. https://openrouter.ai/api/v1", "서버 주소를 넣어 주세요. 예: https://openrouter.ai/api/v1")
         }
-    }, Modifier.fillMaxWidth(), height = 44.dp, radius = 12.dp, fontSize = 14)
+    }, Modifier.weight(1f), height = 44.dp, radius = 12.dp, fontSize = 14)
+        PuButton(if (testing) tr("Testing…", "테스트 중…", "Testando…") else tr("Validate key", "키 확인", "Validar chave"), {
+            testing = true
+            testResult = null
+            scope.launch {
+                testResult = try {
+                    val parsed = com.nexusai.app.CompatibleEndpoints.parse(urlText)
+                    val base = (parsed as? com.nexusai.app.CompatibleEndpoints.Parsed.Ok)?.baseUrl ?: error("invalid endpoint")
+                    if (!saved) {
+                        tr("Save the endpoint and key before validating, so a saved key is never sent to an unsaved server", "저장되지 않은 서버로 저장된 키가 가지 않게 먼저 주소와 키를 저장해 주세요", "Salve o endpoint e a chave antes de validar, para que uma chave salva nunca seja enviada a um servidor ainda não salvo")
+                    } else if (keyText.isBlank() && com.nexusai.app.CompatibleEndpoints.PRESETS.firstOrNull { it.baseUrl == base }?.needsKey != false) {
+                        tr("Paste the API key first", "먼저 API 키를 넣어 주세요", "Cole a chave da API primeiro")
+                    } else {
+                        val models = com.nexusai.app.ModelProviders.listModels(com.nexusai.app.AuthMode.COMPATIBLE, keyText, com.nexusai.app.AppGraph.http, base)
+                        tr("Key valid; ${models.size} model(s) discovered", "키 확인됨; 모델 ${models.size}개 발견", "Chave válida; ${models.size} modelo(s) descobertos")
+                    }
+                } catch (e: Exception) {
+                    (e.message ?: e.javaClass.simpleName).replace(Regex("(?i)bearer\\s+\\S+"), "Bearer [redacted]").take(240)
+                }
+                testing = false
+            }
+        }, Modifier.weight(1f), kind = ButtonKind.OUTLINE, height = 44.dp, radius = 12.dp, enabled = !testing && urlText.isNotBlank(), fontSize = 14)
+    }
+    testResult?.let { Text(it, fontSize = 12.5.sp, lineHeight = 17.sp, color = if (it.contains("valid", true) || it.contains("válida", true) || it.contains("확인됨")) c.textSub else c.danger) }
     if (account.compatibleBaseUrl.isNotBlank() && !account.hasModel) {
         Text(
             tr("Next, choose a model from the model menu on the chat screen.", "이제 대화 화면의 모델 메뉴에서 모델을 골라 주세요."),
@@ -1314,7 +1356,7 @@ private fun PermissionRow(p: PermissionStatus, first: Boolean, onOpen: () -> Uni
             Column(Modifier.weight(1f)) {
                 Text(p.title, fontSize = 15.sp, color = c.text)
                 Text(
-                    if (p.granted) tr("Allowed · ${p.purpose}", "허용됨 · ${p.purpose}") else p.purpose,
+                    if (p.granted) tr("Allowed · ${p.purpose}", "허용됨 · ${p.purpose}", "Permitido · ${p.purpose}") else p.purpose,
                     fontSize = 12.5.sp,
                     lineHeight = 17.sp,
                     color = c.textSub,

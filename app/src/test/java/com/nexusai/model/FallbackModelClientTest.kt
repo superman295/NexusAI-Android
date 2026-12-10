@@ -36,4 +36,21 @@ class FallbackModelClientTest {
             }
         }
     }
+
+    @Test
+    fun fallbackCallbackReceivesProviderTransitionEvidence() = runTest {
+        val failing = object : ModelClient {
+            override suspend fun next(instructions: String, input: List<InputItem>, tools: List<ToolSpec>, onTextDelta: (String) -> Unit): ModelTurn {
+                throw ModelException(429, "rate limited")
+            }
+        }
+        val transitions = mutableListOf<Triple<String, String, String>>()
+        val turn = FallbackModelClient(
+            failing,
+            listOf(ok("fallback answer")),
+            listOf("GEMINI/gemini", "CLAUDE/claude"),
+        ) { from, to, reason -> transitions += Triple(from, to, reason) }.next("", emptyList(), emptyList())
+        assertEquals("fallback answer", turn.text)
+        assertEquals(listOf(Triple("GEMINI/gemini", "CLAUDE/claude", "rate limited")), transitions)
+    }
 }

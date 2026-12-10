@@ -113,7 +113,7 @@ fun DraftCardView(card: DraftCard, onAction: (CardAction) -> Unit, modifier: Mod
         else -> tr("Text", "문자")
     }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        CardBox(label = tr("$channel draft", "$channel 초안")) {
+        CardBox(label = tr("$channel draft", "$channel 초안", "Rascunho de $channel")) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -123,7 +123,7 @@ fun DraftCardView(card: DraftCard, onAction: (CardAction) -> Unit, modifier: Mod
                         fontWeight = FontWeight.Bold,
                         color = c.textSub,
                     )
-                    Text(tr("${card.body.codePointCount(0, card.body.length)} chars", "${card.body.codePointCount(0, card.body.length)}자"), fontSize = 12.sp, color = c.textSub)
+                    Text(tr("${card.body.codePointCount(0, card.body.length)} chars", "${card.body.codePointCount(0, card.body.length)}자", "${card.body.codePointCount(0, card.body.length)} caracteres"), fontSize = 12.sp, color = c.textSub)
                 }
                 card.subject?.takeIf { it.isNotBlank() }?.let {
                     Text(it, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.text)

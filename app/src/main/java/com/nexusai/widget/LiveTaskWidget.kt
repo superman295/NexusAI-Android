@@ -100,7 +100,7 @@ private fun Live(view: LiveView) {
                 Column(GlanceModifier.defaultWeight()) {
                     Text(view.title, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium), maxLines = if (compact) 1 else 2)
                     VSpace(if (compact) 2.dp else 4.dp)
-                    val count = tr("Step ${view.steps}", "${view.steps}단계")
+                    val count = tr("Step ${view.steps}", "${view.steps}단계", "Etapa ${view.steps}")
                     if (view.needsYou) {
                         Text(
                             tr("Needs your OK", "확인이 필요해요") + " · " + count,

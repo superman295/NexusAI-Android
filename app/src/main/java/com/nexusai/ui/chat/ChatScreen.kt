@@ -227,7 +227,7 @@ fun ChatScreen(
                         onDigest = onOpenDigest,
                         // The event by its time only (its title may come from someone else's invitation).
                         onEvent = { item ->
-                            if (!vm.startCardPrompt(tr("Show my ${item.time} event today as a card", "오늘 ${item.time} 일정 카드로 보여줘"))) {
+                            if (!vm.startCardPrompt(tr("Show my ${item.time} event today as a card", "오늘 ${item.time} 일정 카드로 보여줘", "Mostrar meu evento das ${item.time} de hoje como cartão"))) {
                                 Toast.makeText(context, tr("You can do that when the current task finishes", "지금 작업이 끝나면 할 수 있어요"), Toast.LENGTH_SHORT).show()
                             }
                         },
@@ -342,7 +342,7 @@ private fun TopBar(
                     .height(34.dp)
                     .clip(RoundedCornerShape(17.dp))
                     .clickable(role = Role.Button, onClick = onModelChip)
-                    .semantics { contentDescription = tr("Model: ${modelDisplayName(model)}${if (fast) ", fast mode" else ""}. Change", "모델: ${modelDisplayName(model)}${if (fast) ", 빠른 모드" else ""}. 바꾸기") }
+                    .semantics { contentDescription = tr("Model: ${modelDisplayName(model)}${if (fast) ", fast mode" else ""}. Change", "모델: ${modelDisplayName(model)}${if (fast) ", 빠른 모드" else ""}. 바꾸기", "Modelo: ${modelDisplayName(model)}${if (fast) ", modo rápido" else ""}. Alterar") }
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),

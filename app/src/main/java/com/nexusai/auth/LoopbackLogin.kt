@@ -65,7 +65,7 @@ object OAuthTokenEndpoint {
         val request = Request.Builder().url(url).post(FormBody.Builder().add("token", token).build()).build()
         try {
             http.newBuilder().callTimeout(10, java.util.concurrent.TimeUnit.SECONDS).build().newCall(request).execute().use { r ->
-                if (!r.isSuccessful) throw AuthException(tr("Couldn't revoke the token (HTTP ${r.code})", "토큰을 취소하지 못했어요 (HTTP ${r.code})"), r.code)
+                if (!r.isSuccessful) throw AuthException(tr("Couldn't revoke the token (HTTP ${r.code})", "토큰을 취소하지 못했어요 (HTTP ${r.code})", "Não foi possível revogar o token (HTTP ${r.code})"), r.code)
             }
         } catch (e: IOException) {
             throw AuthDiagnostics.networkException("OAuth token revocation", url, e)

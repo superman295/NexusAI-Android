@@ -491,7 +491,7 @@ class PlanLogin(
         if (returning) {
             LoopbackServer(0).also { it.open() }
         } else {
-            throw AuthException(tr("The first sign-in needs port $port, and another app may be using it. Close that app and try again", "첫 로그인에는 포트 $port 이(가) 필요한데 다른 앱이 쓰고 있는 것 같아요. 그 앱을 닫고 다시 시도해 주세요"))
+            throw AuthException(tr("The first sign-in needs port $port, and another app may be using it. Close that app and try again", "첫 로그인에는 포트 $port 이(가) 필요한데 다른 앱이 쓰고 있는 것 같아요. 그 앱을 닫고 다시 시도해 주세요", "O primeiro login precisa da porta $port, e outro app pode estar usando essa porta. Feche o app e tente de novo"))
         }
     }
 

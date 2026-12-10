@@ -13,7 +13,7 @@ data class ModelCapabilityProfile(
 )
 
 object ModelCapabilityAdapter {
-    private fun baseProfile(mode: AuthMode, model: String): ModelCapabilityProfile {
+    private fun baseProfile(mode: AuthMode, model: String, endpointBaseUrl: String = ""): ModelCapabilityProfile {
         val id = model.lowercase()
         return when (mode) {
             AuthMode.CHATGPT, AuthMode.API_KEY -> ModelCapabilityProfile(
@@ -33,15 +33,15 @@ object ModelCapabilityAdapter {
             AuthMode.GEMINI -> ModelCapabilityProfile(true, true, true, false, 1_000_000, 128, "Gemini OpenAI-compatible endpoint profile")
             AuthMode.VERTEX -> ModelCapabilityProfile(true, true, id.contains("thinking") || id.contains("pro"), false, 1_000_000, 128, "Vertex AI OpenAI-compatible endpoint profile")
             AuthMode.COMPATIBLE -> {
-                val localish = id.contains("ollama") || id.contains("llama") || id.contains("qwen") || id.contains("local")
+                val gateway = UniversalModelGateway.capabilities(mode, model, endpointBaseUrl)
                 ModelCapabilityProfile(
-                    supportsTools = true,
-                    supportsStreaming = true,
-                    supportsReasoning = id.contains("r1") || id.contains("reason") || id.contains("qwq"),
+                    supportsTools = gateway.tools != CapabilityState.NO,
+                    supportsStreaming = gateway.streaming != CapabilityState.NO,
+                    supportsReasoning = gateway.reasoning == CapabilityState.YES,
                     supportsWebSearch = false,
-                    contextTokens = if (localish) 32_768 else 128_000,
-                    maxTools = 128,
-                    notes = "Conservative OpenAI-compatible/local profile; exact server capabilities may be lower",
+                    contextTokens = gateway.contextTokens,
+                    maxTools = gateway.maxTools,
+                    notes = "Gateway ${gateway.providerId}: tools=${gateway.tools}, multimodal=${gateway.multimodal}; ${gateway.confidence}",
                 )
             }
         }
@@ -49,7 +49,7 @@ object ModelCapabilityAdapter {
 
     fun profile(mode: AuthMode, model: String, endpointBaseUrl: String = ""): ModelCapabilityProfile {
         val reasoning = ReasoningIntelligence.capability(mode, model, endpointBaseUrl)
-        val base = baseProfile(mode, model)
+        val base = baseProfile(mode, model, endpointBaseUrl)
         return base.copy(supportsReasoning = reasoning.configurable, reasoningCapability = reasoning)
     }
 

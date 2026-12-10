@@ -71,7 +71,7 @@ internal class FileModule(private val files: FileTools?, private val gate: UserG
         fun trashSummary(paths: List<String>): String {
             val shown = paths.take(MAX_SHOWN).joinToString(", ") { clip(it) }
             val extra = paths.size - MAX_SHOWN
-            val more = if (extra > 0) tr(" (+$extra more)", "(외 ${extra}개)") else ""
+            val more = if (extra > 0) tr(" (+$extra more)", "(외 ${extra}개)", " (+$extra a mais)") else ""
             return tr(TRASH_EN, TRASH_KO) + shown + more
         }
 

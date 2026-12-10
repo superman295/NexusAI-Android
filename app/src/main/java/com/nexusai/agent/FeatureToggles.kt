@@ -11,7 +11,7 @@ object FeatureToggles {
     )
 
     val groups = listOf(
-        Group("device", "Phone control", "Controle do celular", listOf(), setOf("tap", "long_press", "type_text", "scroll", "swipe", "pinch", "rotate", "two_finger_swipe", "press_key", "open_app", "open_route", "open_uri", "batch", "get_screen", "screenshot", "wait", "list_apps", "flashlight", "set_volume", "set_wallpaper", "media_control", "battery_status", "device_status")),
+        Group("device", "Phone control", "Controle do celular", listOf(), setOf("tap", "long_press", "type_text", "scroll", "swipe", "pinch", "rotate", "two_finger_swipe", "press_key", "open_app", "open_route", "open_uri", "batch", "get_screen", "screenshot", "wait", "list_apps", "flashlight", "set_volume", "set_wallpaper", "media_control", "battery_status", "device_status", "nexus_doctor_fix")),
         Group("communication", "Calls, SMS and notifications", "Chamadas, SMS e notificações", listOf(), setOf("call", "send_sms", "sms_search", "find_contact", "notifications_recent", "dismiss_notifications")),
         Group("productivity", "Calendar, alarms and routines", "Calendário, alarmes e rotinas", listOf(), setOf("calendar_add", "calendar_list", "remind_at", "make_routine", "set_alarm", "set_timer", "next_alarm")),
         Group("media_location", "Photos and location", "Fotos e localização", listOf("photos_"), setOf("geocode", "get_location")),
@@ -21,7 +21,7 @@ object FeatureToggles {
         Group("social", "Social media", "Redes sociais", listOf("social_")),
         Group("mcp", "MCP connectors", "Conectores MCP", listOf("mcp__", "mcp_catalog_")),
         Group("github", "GitHub", "GitHub", listOf("github_")),
-        Group("projects", "Projects and IDE", "Projetos e IDE", listOf("project_", "coding_", "code_index_", "workspace_")),
+        Group("projects", "Projects and IDE", "Projetos e IDE", listOf("project_", "coding_", "code_index_", "workspace_", "nexus_code_", "file_lock_")),
         Group("files", "Advanced files", "Arquivos avançados", listOf("read_", "write_", "edit_", "grep_", "find_symbols", "diff_", "apply_patch", "validate_syntax", "analyze_project", "backup_", "restore_", "zip_", "unzip_", "list_dir", "search_files", "file_info", "mkdir", "move_file", "move_files", "copy_file", "rename_file", "trash_files")),
         Group("documents", "Documents", "Documentos", listOf("document_")),
         Group("browser", "Browser automation", "Automação de navegador", listOf("browser_")),
@@ -33,6 +33,7 @@ object FeatureToggles {
         Group("minecraft", "Minecraft and LeviLauncher", "Minecraft e LeviLauncher", listOf("minecraft_", "bedrock_", "levilauncher_")),
         Group("background", "Background autonomous tasks", "Tarefas autônomas em segundo plano", listOf("bg_")),
         Group("workflows", "Workflow Builder", "Workflow Builder", listOf("workflow_")),
+        Group("agents", "Multi-agent collaboration", "Colaboração multiagente", listOf("subagent_", "devin_cloud_")),
         Group("benchmark", "Benchmarks", "Benchmarks", listOf("model_benchmark"), setOf("reasoning_benchmark")),
     )
 

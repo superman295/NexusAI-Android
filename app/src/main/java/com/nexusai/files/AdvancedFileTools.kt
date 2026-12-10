@@ -7,6 +7,8 @@ import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.time.Instant
@@ -143,16 +145,17 @@ class AdvancedFileTools(
         if (oldText.isEmpty()) throw FileToolException("oldText must not be empty")
         if (oldText == newText) throw FileToolException("oldText and newText are identical")
         val f = resolveExistingFile(path)
-        val original = readBoundedText(f)
+        val original = readBoundedText(f, requireUtf8 = true)
         val occurrences = countOccurrences(original, oldText)
         if (occurrences == 0) throw FileToolException("oldText not found in ${display(f)}")
         if (!replaceAll && occurrences > 1) {
             throw FileToolException("oldText appears $occurrences times in ${display(f)}; provide more context or set replaceAll=true")
         }
+        val replacedCount = if (replaceAll) occurrences else 1
+        requireEditResultWithinLimit(original.length, oldText.length, newText.length, replacedCount, display(f))
         val updated = if (replaceAll) original.replace(oldText, newText) else original.replaceFirst(oldText, newText)
         val backupId = if (createBackup) backupSingle(f, "edit") else null
         f.writeText(updated, StandardCharsets.UTF_8)
-        val replacedCount = if (replaceAll) occurrences else 1
         return "edited ${display(f)}: replaced $replacedCount occurrence(s)" + (backupId?.let { " (backup: $it)" } ?: "")
     }
 
@@ -161,11 +164,13 @@ class AdvancedFileTools(
         if (ops.isEmpty()) throw FileToolException("edits list is empty")
         val snapshots = LinkedHashMap<File, String>()
         val targetFiles = ops.map { resolveExistingFile(it.path) }.distinct()
-        for (f in targetFiles) snapshots[f] = readBoundedText(f)
+        for (f in targetFiles) snapshots[f] = readBoundedText(f, requireUtf8 = true)
         val working = LinkedHashMap(snapshots)
         val summary = ArrayList<String>()
+        var writesStarted = false
         try {
             for ((idx, op) in ops.withIndex()) {
+                if (op.oldText.isEmpty()) throw FileToolException("edit #${idx + 1}: oldText must not be empty")
                 val f = resolveExistingFile(op.path)
                 val current = working[f]!!
                 val count = countOccurrences(current, op.oldText)
@@ -173,16 +178,21 @@ class AdvancedFileTools(
                 if (!op.replaceAll && count > 1) {
                     throw FileToolException("edit #${idx + 1}: oldText matched $count times in ${display(f)}")
                 }
+                val replacementCount = if (op.replaceAll) count else 1
+                requireEditResultWithinLimit(current.length, op.oldText.length, op.newText.length, replacementCount, display(f))
                 working[f] = if (op.replaceAll) current.replace(op.oldText, op.newText) else current.replaceFirst(op.oldText, op.newText)
-                summary += "${display(f)} (${if (op.replaceAll) count else 1}x)"
+                summary += "${display(f)} (${replacementCount}x)"
             }
             val backupId = if (createBackup) backupResolved(targetFiles, "multi-edit") else null
+            writesStarted = true
             for ((f, text) in working) f.writeText(text, StandardCharsets.UTF_8)
             return "applied ${ops.size} edit(s) across ${targetFiles.size} file(s): ${summary.joinToString(", ")}" +
                 (backupId?.let { " (backup: $it)" } ?: "")
         } catch (e: Exception) {
-            for ((f, text) in snapshots) {
-                runCatching { f.writeText(text, StandardCharsets.UTF_8) }
+            if (writesStarted) {
+                for ((f, text) in snapshots) {
+                    runCatching { f.writeText(text, StandardCharsets.UTF_8) }
+                }
             }
             throw if (e is FileToolException) e else FileToolException("multi-edit failed: ${e.message}")
         }
@@ -271,7 +281,7 @@ class AdvancedFileTools(
     /** Applies a unified diff patch (`@@ -a,b +c,d @@` hunks) to [path] with backup. */
     fun applyPatch(path: String, unifiedPatch: String, createBackup: Boolean = true): String {
         val f = resolveExistingFile(path)
-        val originalLines = readBoundedText(f).lines().toMutableList()
+        val originalLines = readBoundedText(f, requireUtf8 = true).lines().toMutableList()
         val patchLines = unifiedPatch.lines()
         val hunks = parseHunks(patchLines)
         if (hunks.isEmpty()) throw FileToolException("no valid unified diff hunks found")
@@ -539,12 +549,21 @@ class AdvancedFileTools(
     }
 
 
-    /** Reads a text file only when it is small enough for exact in-memory edits; large files must use paged reads. */
-    private fun readBoundedText(f: File): String {
+    /** Reads bounded text. Mutation paths use strict UTF-8 so they never rewrite malformed bytes lossy; read-only inspection keeps the historical replacement-character decoding. */
+    private fun readBoundedText(f: File, requireUtf8: Boolean = false): String {
         if (f.length() > MAX_EDIT_FILE_BYTES) {
             throw FileToolException("file is too large for exact in-memory editing (${f.length()} bytes); use paged reads and smaller targeted operations")
         }
-        return f.readText(StandardCharsets.UTF_8)
+        val bytes = f.readBytes()
+        if (!requireUtf8) return String(bytes, StandardCharsets.UTF_8)
+        val decoder = StandardCharsets.UTF_8.newDecoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT)
+        return try {
+            decoder.decode(ByteBuffer.wrap(bytes)).toString()
+        } catch (e: Exception) {
+            throw FileToolException("file is not valid UTF-8 for exact in-memory editing: ${display(f)}; convert it explicitly before editing")
+        }
     }
 
     private fun insideRoots(f: File): Boolean {
@@ -578,6 +597,14 @@ class AdvancedFileTools(
             if (found < 0) return count
             count++
             idx = found + sub.length
+        }
+    }
+
+    /** Rejects edit plans whose expanded in-memory result would exceed the exact-edit text budget before allocating it. */
+    private fun requireEditResultWithinLimit(currentLength: Int, oldLength: Int, newLength: Int, replacements: Int, label: String) {
+        val resultLength = currentLength.toLong() - replacements.toLong() * oldLength + replacements.toLong() * newLength
+        if (resultLength > MAX_EDIT_RESULT_CHARS) {
+            throw FileToolException("edit in $label would expand text to $resultLength characters (limit $MAX_EDIT_RESULT_CHARS); use smaller targeted edits")
         }
     }
 
@@ -758,6 +785,7 @@ class AdvancedFileTools(
     companion object {
         private const val MAX_GREP_FILE_BYTES = 2 * 1024 * 1024L
         private const val MAX_EDIT_FILE_BYTES = 2 * 1024 * 1024L
+        private const val MAX_EDIT_RESULT_CHARS = 2 * 1024 * 1024L
         private val IGNORED_DIRS = setOf(".git", ".gradle", "build", "node_modules", "__pycache__", ".venv", "venv", ".idea", "dist", ".NexusAITrash", ".NexusAIBackups")
         private val CODE_EXTENSIONS = setOf("kt", "kts", "java", "py", "js", "mjs", "cjs", "ts", "tsx", "jsx", "c", "h", "cpp", "hpp", "cc", "rs", "go", "sh")
         private val SYMBOL_REGEX = Regex(

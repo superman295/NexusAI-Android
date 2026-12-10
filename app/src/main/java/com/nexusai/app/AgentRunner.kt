@@ -393,8 +393,8 @@ class AgentRunner(
         if (finishing || job?.isActive != true) return false
         val queue = steering ?: return false
         if (!queue.post(text)) return false
-        steps?.let { publishStep(it, tr("Me: $text", "나: $text")) }
-        session?.addLine(tr("Me: $text", "나: $text"))
+        steps?.let { publishStep(it, tr("Me: $text", "나: $text", "Eu: $text")) }
+        session?.addLine(tr("Me: $text", "나: $text", "Eu: $text"))
         return true
     }
 
@@ -456,7 +456,7 @@ class AgentRunner(
         suspend fun engage(): Boolean {
             if (overlay.active) return true
             val id = st.conversation ?: return false
-            if (!overlay.engage(id, tr("Start: $text", "시작: $text"))) return false
+            if (!overlay.engage(id, tr("Start: $text", "시작: $text", "Início: $text"))) return false
             // A routine never turns the screen on by itself (it may fire at 3 a.m.); it only keeps a lit one on.
             awake.hold(wakeUp = source != Source.ROUTINE)
             st.watcher = scope.launch {
@@ -629,36 +629,113 @@ class AgentRunner(
                 val capabilities = ModelCapabilityAdapter.profile(mode, modelName, if (mode == AuthMode.COMPATIBLE) settings.compatibleBaseUrl.first() else "")
                 return com.nexusai.model.TokenBudgetManager.wrap(key, settings.effectiveRateLimits(mode, modelName), client, capabilities.contextTokens, reservedOutputFor(effort))
             }
-            val primaryModel = budgeted(backend.mode, options.model, backend.client(options, http))
-            val model = if (!settings.modelFallback.first()) {
-                primaryModel
-            } else {
-                val fallbackPairs = com.nexusai.app.AuthMode.entries.filter { it != backend.mode }.mapNotNull { mode ->
-                    runCatching {
-                        val fallbackModel = settings.modelFor(mode).first()
-                        val fallbackEndpoint = if (mode == AuthMode.COMPATIBLE) settings.compatibleBaseUrl.first() else ""
-                        val fallbackCapability = ReasoningIntelligence.capability(mode, fallbackModel, fallbackEndpoint)
-                        val fallbackConfigured = settings.reasoningEffortFor(mode, fallbackModel).first()
-                        val fallbackReasoning = ReasoningIntelligence.resolve(fallbackConfigured, text, modePolicy.effort, operationLevel, fallbackCapability)
-                        settings.backendFor(mode, planAuth)?.client(
-                            options.copy(
-                                model = fallbackModel,
-                                fast = effectiveFast && ModelProviders.supportsFast(mode),
-                                effort = fallbackReasoning.providerValue.orEmpty(),
-                                webSearch = effectiveWebSearch && ModelProviders.supportsWebSearch(mode),
-                                promptCacheKey = null,
-                            ),
-                            http,
-                        )?.let { budgeted(mode, fallbackModel, it, fallbackReasoning.providerValue) }
-                            ?.let { (mode.name + "/" + fallbackModel) to it }
-                    }.getOrNull()
-                }
-                com.nexusai.model.FallbackModelClient(
-                    primaryModel,
-                    fallbackPairs.map { it.second },
-                    listOf(backend.mode.name + "/" + options.model) + fallbackPairs.map { it.first },
+            suspend fun buildConfiguredModel(): com.nexusai.model.DynamicModelClient.Resolved {
+                val currentBackend = settings.chosenBackend(planAuth)
+                    ?: throw com.nexusai.model.ModelException(null, "No configured model provider is currently available", retryable = false)
+                val currentModel = if (source == Source.ROUTINE) {
+                    settings.routineModel.first().ifBlank { settings.modelFor(currentBackend.mode).first() }
+                } else {
+                    settings.modelFor(currentBackend.mode).first()
+                }.ifBlank { options.model }
+                val currentEndpoint = if (currentBackend.mode == AuthMode.COMPATIBLE) settings.compatibleBaseUrl.first() else ""
+                val currentCapability = ReasoningIntelligence.capability(currentBackend.mode, currentModel, currentEndpoint)
+                val currentConfigured = runCatching { settings.reasoningEffortFor(currentBackend.mode, currentModel).first() }.getOrNull()
+                val currentReasoning = currentConfigured?.let { ReasoningIntelligence.resolve(it, text, modePolicy.effort, operationLevel, currentCapability) } ?: reasoningSelection
+                val currentOptions = options.copy(
+                    model = currentModel,
+                    fast = effectiveFast && ModelProviders.supportsFast(currentBackend.mode),
+                    effort = currentReasoning.providerValue.orEmpty(),
+                    webSearch = effectiveWebSearch && ModelProviders.supportsWebSearch(currentBackend.mode),
                 )
+                val primary = budgeted(currentBackend.mode, currentModel, currentBackend.client(currentOptions, http), currentReasoning.providerValue)
+                val label = currentBackend.mode.name + "/" + currentModel
+                val client = if (!settings.modelFallback.first()) {
+                    primary
+                } else {
+                    val fallbackPairs = com.nexusai.app.AuthMode.entries.filter { it != currentBackend.mode }.mapNotNull { mode ->
+                        runCatching {
+                            val fallbackModel = settings.modelFor(mode).first()
+                            val fallbackEndpoint = if (mode == AuthMode.COMPATIBLE) settings.compatibleBaseUrl.first() else ""
+                            val fallbackCapability = ReasoningIntelligence.capability(mode, fallbackModel, fallbackEndpoint)
+                            val fallbackConfigured = settings.reasoningEffortFor(mode, fallbackModel).first()
+                            val fallbackReasoning = ReasoningIntelligence.resolve(fallbackConfigured, text, modePolicy.effort, operationLevel, fallbackCapability)
+                            settings.backendFor(mode, planAuth)?.client(
+                                currentOptions.copy(
+                                    model = fallbackModel,
+                                    fast = effectiveFast && ModelProviders.supportsFast(mode),
+                                    effort = fallbackReasoning.providerValue.orEmpty(),
+                                    webSearch = effectiveWebSearch && ModelProviders.supportsWebSearch(mode),
+                                    promptCacheKey = null,
+                                ),
+                                http,
+                            )?.let { budgeted(mode, fallbackModel, it, fallbackReasoning.providerValue) }
+                                ?.let { (mode.name + "/" + fallbackModel) to it }
+                        }.getOrNull()
+                    }
+                    com.nexusai.model.FallbackModelClient(
+                        primary,
+                        fallbackPairs.map { it.second },
+                        listOf(label) + fallbackPairs.map { it.first },
+                    ) { fromProvider, toProvider, reason ->
+                        runCatching { AppGraph.agenticCenter.recordModelTransition(fromProvider, toProvider, reason.take(180)) }
+                    }
+                }
+                fun fingerprint(value: String): String {
+                    if (value.isBlank()) return "none"
+                    val digest = java.security.MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
+                    return digest.joinToString("") { "%02x".format(it) }.take(16)
+                }
+                val activeKeyFingerprint = fingerprint(settings.providerKey(currentBackend.mode).first())
+                val fallbackParts = mutableListOf<String>()
+                for (mode in com.nexusai.app.AuthMode.entries) {
+                    val endpointPart = if (mode == AuthMode.COMPATIBLE) settings.compatibleBaseUrl.first() else ""
+                    val modelPart = runCatching { settings.modelFor(mode).first() }.getOrDefault("")
+                    fallbackParts += mode.name + ":" + modelPart + ":" + endpointPart + ":" + fingerprint(settings.providerKey(mode).first())
+                }
+                val fallbackConfig = fallbackParts.joinToString("|")
+                val cacheKey = listOf(
+                    currentBackend.mode.name,
+                    currentModel,
+                    currentEndpoint,
+                    currentReasoning.providerValue.orEmpty(),
+                    effectiveFast.toString(),
+                    effectiveWebSearch.toString(),
+                    settings.modelFallback.first().toString(),
+                    activeKeyFingerprint,
+                    fallbackConfig,
+                ).joinToString("/")
+                return com.nexusai.model.DynamicModelClient.Resolved(client, label, cacheKey)
             }
+            val model = com.nexusai.model.DynamicModelClient(
+                ::buildConfiguredModel,
+                onSwitch = { fromProvider, toProvider ->
+                    runCatching { AppGraph.agenticCenter.recordModelTransition(fromProvider, toProvider, "user/provider configuration changed during task") }
+                },
+                continuityState = { _, _ ->
+                    runCatching { AppGraph.agenticCenter.handoff("conversation:$id") }.getOrElse { "" }
+                },
+            )
+            suspend fun subagentModelFor(modeName: String): Pair<com.nexusai.model.ModelClient, String>? {
+                val mode = com.nexusai.app.AuthMode.entries.firstOrNull { it.name.equals(modeName, ignoreCase = true) } ?: return null
+                val backendForMode = settings.backendFor(mode, planAuth) ?: return null
+                val modelName = runCatching { settings.modelFor(mode).first() }.getOrNull() ?: return null
+                val endpoint = if (mode == AuthMode.COMPATIBLE) settings.compatibleBaseUrl.first() else ""
+                val capability = ReasoningIntelligence.capability(mode, modelName, endpoint)
+                val configured = runCatching { settings.reasoningEffortFor(mode, modelName).first() }.getOrNull()
+                val resolved = configured?.let { ReasoningIntelligence.resolve(it, text, modePolicy.effort, operationLevel, capability) }
+                val client = backendForMode.client(
+                    options.copy(
+                        model = modelName,
+                        fast = effectiveFast && ModelProviders.supportsFast(mode),
+                        effort = resolved?.providerValue.orEmpty(),
+                        webSearch = effectiveWebSearch && ModelProviders.supportsWebSearch(mode),
+                        promptCacheKey = null,
+                    ),
+                    http,
+                ) ?: return null
+                return budgeted(mode, modelName, client, resolved?.providerValue) to "$mode/$modelName"
+            }
+
             // Single-model harness: no helper/delegate model; every decision and execution stays in the selected model.
             val helperModel: com.nexusai.model.ModelClient? = null
             // photos_look's sub-call: same sign-in and usage, but no hosted web search (an image must not start one).
@@ -720,6 +797,7 @@ class AgentRunner(
                             com.nexusai.agent.AdvancedFileModule(AppGraph.advancedFiles),
                             com.nexusai.agent.ScopedMemoryModule(AppGraph.scopedMemory, deps.gate),
                             com.nexusai.agent.SelfAwarenessModule(AppGraph.selfAwareness, deps.confirming),
+                            com.nexusai.agent.DoctorModule(AppGraph.doctor, deps.confirming, com.nexusai.doctor.AndroidDoctorFixer(deps.context)),
                             com.nexusai.agent.CodeIndexModule(AppGraph.advancedFiles, AppGraph.codeIndex, deps.confirming, AppGraph.audit),
                         )
                         val subagentReadOnlyTools = setOf(
@@ -729,7 +807,10 @@ class AgentRunner(
                             "nexus_self_inspect", "nexus_self_diagnose",
                             "code_index_search", "code_index_stats",
                         )
-                        val subagentSpecs = subagentSourceModules.flatMap { it.specs }.filter { it.name in subagentReadOnlyTools }.distinctBy { it.name }
+                        val subagentSpecs = subagentSourceModules.flatMap { it.specs }
+                            .filter { it.name in subagentReadOnlyTools }
+                            .filterNot { com.nexusai.agent.FeatureToggles.isDisabled(it.name, disabledFeatures) }
+                            .distinctBy { it.name }
                         val subagentToolContext = object : com.nexusai.agent.ToolContext {
                             override val screen = null
                             override suspend fun settled(head: String, afterTool: String?, launched: String?) =
@@ -737,14 +818,34 @@ class AgentRunner(
                         }
                         val subagentTooling = com.nexusai.app.SubagentTooling(subagentSpecs) { name, args ->
                             val module = subagentSourceModules.firstOrNull { it.handles(name) }
-                            if (module == null) "ERROR: tool not available" else module.run(name, args, subagentToolContext).output
+                            if (module == null || com.nexusai.agent.FeatureToggles.isDisabled(name, disabledFeatures)) "ERROR: tool not available" else module.run(name, args, subagentToolContext).output
                         }
                         com.nexusai.agent.ToolRegistry.modules(deps) + listOf(
                             com.nexusai.agent.TermuxModule(AppGraph.termuxBridge, deps.confirming),
                             com.nexusai.agent.OfficialCliModule(AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
                             com.nexusai.agent.AdvancedFileModule(AppGraph.advancedFiles),
+                            com.nexusai.agent.FileLockModule(AppGraph.semanticFileLocks, deps.confirming),
                             com.nexusai.agent.CodingModule(AppGraph.projects, AppGraph.codingEngine, AppGraph.termuxBridge),
+                            com.nexusai.agent.NexusCodeModule(
+                                AppGraph.projects,
+                                AppGraph.advancedFiles,
+                                AppGraph.codeIndex,
+                                AppGraph.codingEngine,
+                                deps.confirming,
+                                { cmd, wd, timeout ->
+                                    AppGraph.termuxBridge.execute(com.nexusai.termux.TermuxCommandRequest(cmd, workingDir = wd.absolutePath, timeoutMs = timeout))
+                                },
+                                AppGraph.semanticFileLocks,
+                                { group -> group in disabledFeatures },
+                            ),
                             com.nexusai.agent.GitHubModule(AppGraph.github, java.io.File(context.filesDir, "advanced/artifacts"), deps.confirming),
+                            com.nexusai.agent.DevinCloudModule(
+                                AppGraph.devinCloud,
+                                readSecret = { key -> AppGraph.settings.readSecret(key) },
+                                writeSecret = { key, value -> AppGraph.settings.writeSecret(key, value) },
+                                gate = deps.confirming,
+                                audit = AppGraph.audit,
+                            ),
                             com.nexusai.agent.RemoteSshModule(AppGraph.remoteServers, AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
                             com.nexusai.agent.DocumentModule(AppGraph.advancedFiles, deps.confirming, AppGraph.audit),
                             com.nexusai.agent.AndroidDiagnosticsModule(AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
@@ -814,9 +915,21 @@ class AgentRunner(
                             com.nexusai.agent.AgentSkillModule(AppGraph.agentSkills, AppGraph.advancedFiles, AppGraph.termuxBridge, deps.confirming, AppGraph.audit),
                             com.nexusai.agent.ScopedMemoryModule(AppGraph.scopedMemory, deps.gate),
                             com.nexusai.agent.SelfAwarenessModule(AppGraph.selfAwareness, deps.confirming),
-                            com.nexusai.agent.AgenticCognitionModule(AppGraph.agenticCenter),
-                            com.nexusai.agent.SubagentModule(AppGraph.subagents, model, deps.confirming, subagentTooling),
+                            com.nexusai.agent.AgenticCognitionModule(AppGraph.agenticCenter, "conversation:$id"),
+                            com.nexusai.agent.SubagentModule(
+                                AppGraph.subagents,
+                                model,
+                                deps.confirming,
+                                subagentTooling,
+                                modelFactory = { modeName -> subagentModelFor(modeName) },
+                                writeExecutor = SubagentWriteExecutor(AppGraph.advancedFiles, AppGraph.semanticFileLocks, AppGraph.audit),
+                                isFeatureGroupDisabled = { group -> group in disabledFeatures },
+                                writeGate = deps.gate,
+                            ),
                             com.nexusai.agent.ReasoningControlModule(settings, deps.confirming, AppGraph.audit),
+                            com.nexusai.agent.ModelGatewayModule(settings, http, deps.confirming, AppGraph.audit),
+                            com.nexusai.agent.DoctorModule(AppGraph.doctor, deps.confirming, com.nexusai.doctor.AndroidDoctorFixer(deps.context)),
+                            com.nexusai.agent.RuntimeModule(AppGraph.runtimeCenter, deps.confirming) { group -> group in disabledFeatures },
                             com.nexusai.agent.SelfEvolutionModule(AppGraph.selfEvolution, deps.confirming),
                             com.nexusai.agent.AutonomyControlModule(AppGraph.autonomy, deps.confirming),
                             com.nexusai.agent.SmartSetupAndStudioModule(AppGraph.smartSetup, AppGraph.socialConnectors, AppGraph.creativeStudio, deps.gate),
@@ -827,6 +940,8 @@ class AgentRunner(
                     },
                     maxOfferedTools = configuredToolLimit,
                     disabledFeatureGroups = disabledFeatures,
+                    runOwner = "conversation:" + id,
+                    semanticFileLocks = AppGraph.semanticFileLocks,
                 ).also {
                     // A suggestion's prompt came from screen text, so the run is third-party from its first step;
                     // so is a run with MCP tools, whose descriptions the server wrote (and may change any time).
@@ -1231,7 +1346,7 @@ class AgentRunner(
         mainHandler.post { Toast.makeText(context, message, Toast.LENGTH_SHORT).show() }
     }
 
-    private fun routineTitle(routine: RoutineRun?): String? = routine?.let { tr("Routine · ${it.title}", "루틴 · ${it.title}") }
+    private fun routineTitle(routine: RoutineRun?): String? = routine?.let { tr("Routine · ${it.title}", "루틴 · ${it.title}", "Rotina · ${it.title}") }
 
     /** make_routine: place names from memories or a geocode; Play services decides whether places work at all. */
     private fun routineAccess(): RoutineAccess {
