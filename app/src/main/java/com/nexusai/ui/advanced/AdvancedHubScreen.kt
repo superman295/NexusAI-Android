@@ -145,7 +145,7 @@ private enum class HubSection(val en: String, val pt: String, val tabs: List<Hub
 private fun tabPurpose(tab: HubTab): String = when (tab) {
     HubTab.STATUS -> hubTr("Choose how the AI works. Check the model, reasoning effort, permissions and recent activity.", "Ajuste como a IA trabalha. Veja o modelo, o esforço de raciocínio, as permissões e a atividade recente.")
     HubTab.DOCTOR -> hubTr("Run a unified health check across internet, models, GitHub, Termux, MCP, Android permissions, storage and background execution.", "Execute uma verificação unificada de internet, modelos, GitHub, Termux, MCP, permissões Android, armazenamento e segundo plano.")
-    HubTab.WORKSPACE -> hubTr("See projects, checkpoints, workflows and running jobs together, then send a project back to chat with context.", "Veja projetos, checkpoints, workflows e jobs em execução juntos e retome um projeto no chat com contexto.")
+    HubTab.WORKSPACE -> hubTr("See project progress, recovery points, automations and running tasks together, then continue a project in chat with context.", "Veja o andamento dos projetos, pontos de recuperação, automações e tarefas em execução; depois continue um projeto no chat com o contexto salvo.")
     HubTab.SECURITY -> hubTr("Review blocked/allowed actions, encrypted credential protections and audit history.", "Revise ações permitidas/bloqueadas, proteção de credenciais e histórico de auditoria.")
     HubTab.SETUP -> hubTr("Check what the model, Termux, GitHub, MCP and local API still need.", "Confira o que falta configurar no modelo, Termux, GitHub, MCP e API local.")
     HubTab.CONNECTORS -> hubTr("Connect Gmail, Drive or an MCP server to use its tools in chat.", "Conecte Gmail, Drive ou um servidor MCP para usar as ferramentas dele no chat.")
@@ -155,13 +155,13 @@ private fun tabPurpose(tab: HubTab): String = when (tab) {
     HubTab.API -> hubTr("Control local API and webhook access for authorized external automation.", "Controle a API local e webhooks para automações externas autorizadas.")
     HubTab.SOCIAL -> hubTr("Configure official social API credentials, inspect supported capabilities and test reads without pretending unsupported networks exist.", "Configure credenciais oficiais de redes sociais, veja capacidades suportadas e teste leituras sem fingir suporte a redes indisponíveis.")
     HubTab.TERMUX -> hubTr("Run terminal commands, inspect logs and manage long processes.", "Execute comandos de terminal, veja logs e gerencie processos longos.")
-    HubTab.REMOTE -> hubTr("Configure SSH workers that can continue compatible shell jobs remotely.", "Configure workers SSH que podem continuar jobs shell compatíveis remotamente.")
+    HubTab.REMOTE -> hubTr("Configure SSH servers that can continue compatible terminal work remotely.", "Configure servidores SSH que podem continuar trabalhos de terminal compatíveis remotamente.")
     HubTab.ROUTINES -> hubTr("Run recurring tasks at a scheduled time or when an event occurs.", "Programe ações recorrentes por horário ou evento e acompanhe as próximas execuções.")
     HubTab.WORKFLOWS -> hubTr("Build multi-step durable automations with schedules, events, evidence and manual control.", "Monte automações duráveis de várias etapas com agendas, eventos, evidências e controle manual.")
     HubTab.BACKGROUND -> hubTr("Queue, pause, resume and cancel durable background tasks.", "Enfileire, pause, retome e cancele tarefas duráveis em segundo plano.")
     HubTab.PERSISTENT -> hubTr("Create supervised long-term objectives awakened by schedules and events.", "Crie objetivos supervisionados de longo prazo despertados por agendas e eventos.")
     HubTab.STUDIO -> hubTr("Edit timelines, mix sound and export a verified MP4.", "Edite cenas, misture trilhas e exporte um MP4 verificado.")
-    HubTab.PROJECTS -> hubTr("Open project workspaces, plans, checkpoints and validation flows.", "Abra workspaces de projetos, planos, checkpoints e validação.")
+    HubTab.PROJECTS -> hubTr("Open projects, plans, recovery points and validation flows.", "Abra projetos, planos, pontos de recuperação e validação.")
     HubTab.IDE -> hubTr("Edit code, inspect symbols, validate syntax and audit project security.", "Edite código, inspecione símbolos, valide sintaxe e audite segurança do projeto.")
     HubTab.GITHUB -> hubTr("Connect repositories, branches, commits, pull requests and Actions.", "Conecte repositórios, branches, commits, pull requests e Actions.")
     HubTab.CLOUD -> hubTr("Configure official Devin Cloud agents, validate credentials and monitor real external sessions without inventing a cloud computer.", "Configure agentes oficiais do Devin Cloud, valide credenciais e monitore sessões externas reais sem inventar um computador na nuvem.")
@@ -185,7 +185,7 @@ private fun scopeLabel(scope: MemoryScope): String = when (scope) {
 private fun HubTab.searchTerms(): String = when (this) {
     HubTab.STATUS -> "modelo provedor api key raciocínio esforço tokens consumo acessibilidade modo nível autonomia subagentes"
     HubTab.DOCTOR -> "doctor diagnóstico saúde erro 401 internet github termux mcp permissões armazenamento bateria segundo plano recuperação"
-    HubTab.WORKSPACE -> "workspace painel operacional projeto checkpoint workflow jobs tarefas contexto retomar resumo"
+    HubTab.WORKSPACE -> "workspace painel operacional acompanhamento projeto checkpoint ponto recuperação workflow automação jobs tarefas contexto retomar resumo"
     HubTab.SETUP -> "assistente setup conta configuração permissões diagnóstico instalação"
     HubTab.CONNECTORS -> "google gmail e-mail email drive notion mcp ferramenta externa conta oauth conector"
     HubTab.VOICE -> "jarvis nova atlas tts microfone voz speech reconhecimento ativação live"
@@ -351,7 +351,7 @@ private fun HubDirectory(query: String, onQuery: (String) -> Unit, onOpen: (HubT
                 )
                 QuickActionCard(
                     hubTr("Create an automation", "Criar uma automação"),
-                    hubTr("Build durable workflows with schedules, events, checkpoints and recovery.", "Monte workflows duráveis com agendas, eventos, checkpoints e recuperação."),
+                    hubTr("Create automations with steps, schedules, events and recovery points.", "Crie automações em etapas com horários, eventos e pontos de recuperação."),
                 ) { onOpen(HubTab.WORKFLOWS) }
                 }
             }
@@ -361,7 +361,7 @@ private fun HubDirectory(query: String, onQuery: (String) -> Unit, onOpen: (HubT
             item {
                 QuickActionCard(
                     hubTr("Show every tool and advanced area", "Ver todas as ferramentas e áreas avançadas"),
-                    hubTr("Open the complete technical directory only when you need a specific integration, runtime, API or advanced control.", "Abra o diretório técnico completo somente quando precisar de uma integração, runtime, API ou controle avançado específico."),
+                    hubTr("Open the complete technical directory only when you need a specific integration, execution environment, API or advanced control.", "Abra o diretório técnico completo somente quando precisar de uma integração, ambiente de execução, API ou controle avançado específico."),
                 ) { showAllAreas = true }
             }
         }
@@ -626,7 +626,7 @@ private fun StatusTab() {
                             )
                         }
                     }
-                    Text(hubTr("Autonomy changes the step budget and checkpoint/recovery instructions; confirmations, risk gates and safety restrictions stay active.", "A autonomia altera o limite de etapas e instruções de checkpoint/recuperação; confirmações, proteções de risco e restrições de segurança continuam ativas."), style = MaterialTheme.typography.bodySmall)
+                    Text(hubTr("Autonomy changes the step budget and recovery-point instructions; confirmations, risk gates and safety restrictions stay active.", "A autonomia altera o limite de etapas e as instruções de pontos de recuperação; confirmações, proteções de risco e restrições de segurança continuam ativas."), style = MaterialTheme.typography.bodySmall)
                     HorizontalDivider()
                     Text(hubTr("Tool schema budget", "Limite de ferramentas enviadas"), style = MaterialTheme.typography.labelLarge)
                     Text(hubTr("Provider/model", "Provedor/modelo") + ": $currentProvider / $currentModel", style = MaterialTheme.typography.bodySmall)
@@ -868,31 +868,37 @@ private fun WorkspaceTab(onRunPromptInChat: (String) -> Unit) {
         item {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text(hubTr("Operational workspace", "Workspace operacional"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Text(hubTr("This panel joins project context, durable checkpoints, workflows, remote-capable background jobs and supervised subagent reports. It is a control surface, not a separate isolated feature.", "Este painel reúne contexto de projetos, checkpoints duráveis, workflows, jobs em segundo plano com suporte remoto e relatórios de subagentes supervisionados. É uma superfície de controle integrada, não uma função isolada."), style = MaterialTheme.typography.bodySmall)
-                    Text("projects=${projects.size} · activeJobs=${activeJobs.size} · workflows=${workflows.count { it.enabled }}/${workflows.size} · subagents=${subagents.count { it.status == com.nexusai.app.SubagentStatus.RUNNING || it.status == com.nexusai.app.SubagentStatus.QUEUED }}", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall)
+                    Text(hubTr("Project progress", "Acompanhamento dos projetos"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(hubTr("See what is in progress, continue a project in chat or save a recovery point to resume later.", "Veja o que está em andamento, continue um projeto no chat ou salve um ponto de recuperação para retomar depois."), style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        hubTr("Projects", "Projetos") + ": ${projects.size} · " +
+                            hubTr("tasks in progress", "tarefas em andamento") + ": ${activeJobs.size} · " +
+                            hubTr("active automations", "automações ativas") + ": ${workflows.count { it.enabled }} de ${workflows.size} · " +
+                            hubTr("agents working", "agentes trabalhando") + ": ${subagents.count { it.status == com.nexusai.app.SubagentStatus.RUNNING || it.status == com.nexusai.app.SubagentStatus.QUEUED }}",
+                        style = MaterialTheme.typography.labelSmall,
+                    )
                     runs.firstOrNull()?.let { run ->
-                        Text(hubTr("Latest workflow run: ", "Última execução de workflow: ") + "${run.workflowId} · ${run.status} · ${run.stepResults.size} steps", style = MaterialTheme.typography.bodySmall)
+                        Text(hubTr("Latest automation: ", "Automação mais recente: ") + "${run.workflowId} · ${HubStatusLabels.generic(run.status)} · ${run.stepResults.size} " + hubTr("steps", "etapas"), style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
         }
         if (projects.isEmpty()) {
-            item { Text(hubTr("No project workspaces yet. Create one in Projects or ask the agent in chat.", "Nenhum workspace de projeto ainda. Crie em Projetos ou peça ao agente no chat."), style = MaterialTheme.typography.bodyMedium) }
+            item { Text(hubTr("No projects are being tracked yet. Create one in Projects or ask the agent in chat.", "Nenhum projeto em acompanhamento ainda. Crie um em Projetos ou peça ao agente no chat."), style = MaterialTheme.typography.bodyMedium) }
         }
         items(projects.take(12), key = { it.id }) { project ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(project.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    Text("${project.type} · ${project.localDir}", style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
+                    Text("${HubStatusLabels.projectType(project.type)} · ${project.localDir}", style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
                     val openTasks = project.tasks.filter { it.status != "completed" }
-                    Text(hubTr("Open tasks", "Tarefas abertas") + ": ${openTasks.size} · " + hubTr("checkpoints", "checkpoints") + ": ${project.checkpoints.size} · " + hubTr("modifications", "modificações") + ": ${project.modifications.size}", style = MaterialTheme.typography.bodySmall)
+                    Text(hubTr("Open tasks", "Tarefas abertas") + ": ${openTasks.size} · " + hubTr("recovery points", "pontos de recuperação") + ": ${project.checkpoints.size} · " + hubTr("changes", "alterações") + ": ${project.modifications.size}", style = MaterialTheme.typography.bodySmall)
                     project.checkpoints.lastOrNull()?.let { cp ->
-                        Text(hubTr("Latest checkpoint: ", "Checkpoint mais recente: ") + cp.label + " — " + cp.summary.take(180), style = MaterialTheme.typography.bodySmall)
+                        Text(hubTr("Latest recovery point: ", "Ponto de recuperação mais recente: ") + cp.label + " — " + cp.summary.take(180), style = MaterialTheme.typography.bodySmall)
                     }
                     val related = background.filter { it.projectId == project.id && it.status != com.nexusai.background.BackgroundTaskStatus.COMPLETED }
                     if (related.isNotEmpty()) {
-                        Text(hubTr("Background jobs", "Jobs em segundo plano") + ": " + related.joinToString(", ") { "${it.id}:${it.status}" }, style = MaterialTheme.typography.labelSmall)
+                        Text(hubTr("Background tasks", "Tarefas em segundo plano") + ": " + related.joinToString(", ") { "${it.id}:${HubStatusLabels.background(it.status)}" }, style = MaterialTheme.typography.labelSmall)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = {
@@ -900,9 +906,9 @@ private fun WorkspaceTab(onRunPromptInChat: (String) -> Unit) {
                         }) { Text(hubTr("Resume in chat", "Retomar no chat"), style = MaterialTheme.typography.labelSmall) }
                         OutlinedButton(onClick = {
                             scope.launch {
-                                AppGraph.projects.addCheckpoint(project.id, hubTr("Manual workspace review", "Revisão manual do workspace"), hubTr("User opened the integrated workspace and requested a durable context checkpoint.", "Usuário abriu o workspace integrado e solicitou um checkpoint durável de contexto."))
+                                AppGraph.projects.addCheckpoint(project.id, hubTr("Manual project review", "Revisão manual do projeto"), hubTr("User opened project progress and requested a recovery point to continue later.", "Você abriu o acompanhamento do projeto e solicitou um ponto de recuperação para continuar depois."))
                             }
-                        }) { Text(hubTr("Checkpoint", "Checkpoint"), style = MaterialTheme.typography.labelSmall) }
+                        }) { Text(hubTr("Save recovery point", "Salvar ponto de recuperação"), style = MaterialTheme.typography.labelSmall) }
                     }
                 }
             }
@@ -1096,7 +1102,7 @@ private fun ProjectsTab() {
                     Text("${p.name} (${p.type})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Text(p.localDir, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
                     if (p.githubRepo.isNotBlank()) Text(hubTr("GitHub: ${p.githubRepo}", "GitHub: ${p.githubRepo}"), style = MaterialTheme.typography.bodySmall)
-                    Text(hubTr("Languages: ${p.languages.joinToString().ifEmpty { "-" }} | Checkpoints: ${p.checkpoints.size}", "Linguagens: ${p.languages.joinToString().ifEmpty { "-" }} | Checkpoints: ${p.checkpoints.size}"), style = MaterialTheme.typography.bodySmall)
+                    Text(hubTr("Languages: ${p.languages.joinToString().ifEmpty { "-" }} | Recovery points: ${p.checkpoints.size}", "Linguagens: ${p.languages.joinToString().ifEmpty { "-" }} | Pontos de recuperação: ${p.checkpoints.size}"), style = MaterialTheme.typography.bodySmall)
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         androidx.compose.foundation.layout.FlowRow(
                             modifier = Modifier.fillMaxWidth(),
@@ -1171,12 +1177,12 @@ private fun ProjectsTab() {
     pendingProjectDeletion?.let { pending ->
         AlertDialog(
             onDismissRequest = { pendingProjectDeletion = null },
-            title = { Text(hubTr("Remove project workspace?", "Remover workspace do projeto?")) },
+            title = { Text(hubTr("Remove project from NEXUS?", "Remover projeto do NEXUS?")) },
             text = {
                 Text(
                     hubTr(
-                        "This removes the project registration, checkpoints and NEXUS workspace history. Files in the directory are not deleted.",
-                        "Isto remove o registro do projeto, checkpoints e histórico do workspace no NEXUS. Os arquivos do diretório não são apagados.",
+                        "This removes the project registration, recovery points and NEXUS history. Files in the directory are not deleted.",
+                        "Isto remove o registro do projeto, pontos de recuperação e histórico mantidos pelo NEXUS. Os arquivos do diretório não são apagados.",
                     ) + "\n\n" + hubTr("Project", "Projeto") + ": " + pending.name +
                         "\n" + hubTr("Directory", "Diretório") + ": " + pending.localDir,
                 )
@@ -1189,9 +1195,9 @@ private fun ProjectsTab() {
                         AppGraph.projects.delete(confirmed.id)
                         projectOutputs.remove(confirmed.id)
                         AppGraph.audit.record("TOOL", "project_remove", "${confirmed.name} at ${confirmed.localDir}")
-                        status = hubTr("Project workspace removed; files were kept.", "Workspace do projeto removido; os arquivos foram mantidos.")
+                        status = hubTr("Project removed from NEXUS; files were kept.", "Projeto removido do NEXUS; os arquivos foram mantidos.")
                     }
-                }) { Text(hubTr("Remove workspace", "Remover workspace")) }
+                }) { Text(hubTr("Remove project", "Remover projeto")) }
             },
             dismissButton = {
                 TextButton(onClick = { pendingProjectDeletion = null }) { Text(hubTr("Cancel", "Cancelar")) }
