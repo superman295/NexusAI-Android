@@ -405,3 +405,12 @@ Final 3.0.0 validation: 1,347 unit tests passed (0 failures/errors, 1 skipped); 
 - Aplicadas correções principais B2-B6, B9-B12: confirmações/injeção/auditoria foram auditadas como já presentes; cancelamento e `Throwable` corrigidos; painel local passou a usar cookie HttpOnly; limites do servidor confirmados; ProGuard corrigido mantendo a regra ampla do osmdroid porque o encolhimento estreito tornou o R8 impraticável; wake word protegido; CI já exigido agora cobre os dois flavors.
 - B1 implementado com flavors `full`/`lite`; `full` preserva OCR offline e `lite` reduz dependência embutida usando Play Services.
 - B7 (divisão de arquivos muito grandes) e a remoção total de todos os `!!` ficam como refatoração estrutural posterior: não são correções funcionais seguras para aplicar em massa sem risco de regressão.
+
+## 2026-12-10 — Auditoria Craft Anything para Reverse Engineering Studio
+
+- Auditoria real do Craft Anything concluída no commit `c4412fce8bdec458df093e0e1fcd2a2090105159` e documentada em `docs/CRAFT_ANYTHING_AUDIT.md`.
+- Provas obtidas: CLI Linux executada; descoberta dinâmica com 336 comandos/capacidades; MCP stdio progressivo validado; APK NEXUS alpha25 analisado com evidências `.cany`.
+- Compatibilidade Android comprovada parcialmente: binário `aarch64-linux-android` compilado com NDK 27.2.12479018 e linker `/system/bin/linker64`; binário `x86_64-linux-android` executado no Termux do emulador.
+- No emulador/Termux, o Craft analisou o APK alpha25 e uma biblioteca ARM64 `.so` com exit 0 e evidências persistidas. Isto não é ainda integração NEXUS nem validação física ARM64.
+- Decisão técnica: iniciar por bridge CLI controlada e binário Android/NDK pinado; MCP progressivo completo exige adapter porque o NEXUS atual é HTTP/SSE-only, cacheia tools e limita 40 ferramentas por servidor.
+- Próximos passos: implementar prova de integração NEXUS→Craft, armazenamento de casos/evidências, anexos binários/APK, distribuição verificada do CLI Android e testes reais.
