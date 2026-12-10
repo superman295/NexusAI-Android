@@ -59,6 +59,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.nexusai.app.AppGraph
 import com.nexusai.app.OperationMode
+import com.nexusai.app.ProjectDirectActions
 import com.nexusai.app.AgentOperationLevel
 import com.nexusai.i18n.Lang
 import com.nexusai.i18n.tr
@@ -271,7 +272,7 @@ fun AdvancedHubScreen(
                         HubTab.SETUP -> SetupTab(::openTab, onOpenSettings)
                         HubTab.AGENTS -> AgentsTab(onRunPromptInChat)
                         HubTab.WORKSPACE -> WorkspaceTab(onRunPromptInChat)
-                        HubTab.PROJECTS -> ProjectsTab(onRunPromptInChat)
+                        HubTab.PROJECTS -> ProjectsTab()
                         HubTab.STUDIO -> com.nexusai.ui.studio.StudioScreen(onRunPromptInChat)
                         HubTab.IDE -> IdeTab()
                         HubTab.TERMUX -> TermuxTab()
@@ -961,14 +962,51 @@ private fun AgentsTab(onRunPromptInChat: (String) -> Unit) {
     }
 }
 
+private data class PendingProjectVerification(
+    val projectId: String,
+    val projectName: String,
+    val projectDir: String,
+    val kind: String,
+    val command: String,
+)
+
 @Composable
-private fun ProjectsTab(onRunPromptInChat: (String) -> Unit) {
+private fun ProjectsTab() {
     val scope = rememberCoroutineScope()
     val projects by AppGraph.projects.projects.collectAsState()
     var name by remember { mutableStateOf("") }
     var dir by remember { mutableStateOf(File(Environment.getExternalStorageDirectory(), "NexusAIProjects").absolutePath) }
     var repo by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
+    val projectOutputs = remember { mutableStateMapOf<String, String>() }
+    var runningProjectAction by remember { mutableStateOf<String?>(null) }
+    var pendingProjectVerification by remember { mutableStateOf<PendingProjectVerification?>(null) }
+
+    fun runProjectAction(projectId: String, action: String, block: suspend () -> String) {
+        if (runningProjectAction != null) return
+        runningProjectAction = "$projectId:$action"
+        projectOutputs[projectId] = hubTr("Running...", "Executando...")
+        scope.launch {
+            val result = runCatching { block() }.getOrElse { e ->
+                hubTr("Error: ${e.message}", "Erro: ${e.message}")
+            }
+            projectOutputs[projectId] = result
+            AppGraph.audit.record("TOOL", "project_direct_$action", "project=$projectId")
+            runningProjectAction = null
+        }
+    }
+
+    fun requestVerification(project: com.nexusai.projects.ProjectRecord, kind: String) {
+        val command = if (kind == "build") project.buildConfig.buildCommand else project.buildConfig.testCommand
+        if (command.isBlank()) {
+            projectOutputs[project.id] = hubTr(
+                "No $kind command is configured for this project.",
+                "Nenhum comando de ${if (kind == "build") "compilação" else "teste"} está configurado para este projeto.",
+            )
+            return
+        }
+        pendingProjectVerification = PendingProjectVerification(project.id, project.name, project.localDir, kind, command)
+    }
 
     LaunchedEffect(Unit) { AppGraph.projects.load() }
 
@@ -1014,27 +1052,75 @@ private fun ProjectsTab(onRunPromptInChat: (String) -> Unit) {
                     if (p.githubRepo.isNotBlank()) Text(hubTr("GitHub: ${p.githubRepo}", "GitHub: ${p.githubRepo}"), style = MaterialTheme.typography.bodySmall)
                     Text(hubTr("Languages: ${p.languages.joinToString().ifEmpty { "-" }} | Checkpoints: ${p.checkpoints.size}", "Linguagens: ${p.languages.joinToString().ifEmpty { "-" }} | Checkpoints: ${p.checkpoints.size}"), style = MaterialTheme.typography.bodySmall)
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = {
-                                onRunPromptInChat(hubTr("Use nexus_code_open for project_id ${p.id}, inspect the indexed evidence, then summarize structure, dependencies and the safest next coding step in Portuguese.", "Use nexus_code_open para project_id ${p.id}, inspecione as evidências indexadas e resuma estrutura, dependências e a próxima etapa de código mais segura em português."))
-                            }) { Text(hubTr("NEXUS Code", "NEXUS Code")) }
-                            OutlinedButton(onClick = {
-                                onRunPromptInChat(hubTr("Use nexus_code_status and nexus_code_diff for project_id ${p.id}; report the real plan, changes and missing validation in Portuguese.", "Use nexus_code_status e nexus_code_diff para project_id ${p.id}; relate plano real, mudanças e validação que falta em português."))
-                            }) { Text(hubTr("Status + diff", "Status + diff")) }
-                            OutlinedButton(onClick = {
-                                onRunPromptInChat(hubTr("Use nexus_code_verify kind=test for project_id ${p.id}; if no test command exists, diagnose honestly and do not invent success. Report evidence in Portuguese.", "Use nexus_code_verify kind=test para project_id ${p.id}; se não houver comando de teste, diagnostique com honestidade e não invente sucesso. Relate evidências em português."))
-                            }) { Text(hubTr("Test", "Testar")) }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = {
-                                onRunPromptInChat(hubTr("Use nexus_code_verify kind=build for project_id ${p.id}; record the real exit code and fix only evidence-backed failures.", "Use nexus_code_verify kind=build para project_id ${p.id}; registre o código de saída real e corrija somente falhas comprovadas por evidências."))
-                            }) { Text(hubTr("Build", "Compilar")) }
+                        androidx.compose.foundation.layout.FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            OutlinedButton(
+                                enabled = runningProjectAction == null,
+                                onClick = {
+                                    runProjectAction(p.id, "open") { ProjectDirectActions.open(p.id) }
+                                },
+                            ) { Text(hubTr("Analyze now", "Analisar agora")) }
+                            OutlinedButton(
+                                enabled = runningProjectAction == null,
+                                onClick = {
+                                    runProjectAction(p.id, "status_diff") { ProjectDirectActions.statusAndDiff(p.id) }
+                                },
+                            ) { Text(hubTr("Status + diff", "Status + diff")) }
+                            OutlinedButton(
+                                enabled = runningProjectAction == null,
+                                onClick = { requestVerification(p, "test") },
+                            ) { Text(hubTr("Test", "Testar")) }
+                            OutlinedButton(
+                                enabled = runningProjectAction == null,
+                                onClick = { requestVerification(p, "build") },
+                            ) { Text(hubTr("Build", "Compilar")) }
                             TextButton(onClick = { scope.launch { AppGraph.projects.delete(p.id) } }) { Text(hubTr("Remove", "Remover")) }
+                        }
+                        projectOutputs[p.id]?.takeIf { it.isNotBlank() }?.let { output ->
+                            Text(output.take(5000), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
                         }
                     }
                 }
             }
         }
+    }
+
+    pendingProjectVerification?.let { pending ->
+        val kindLabel = if (pending.kind == "build") {
+            hubTr("build", "compilação")
+        } else {
+            hubTr("test", "teste")
+        }
+        AlertDialog(
+            onDismissRequest = { pendingProjectVerification = null },
+            title = { Text(hubTr("Confirm project $kindLabel", "Confirmar $kindLabel do projeto")) },
+            text = {
+                Text(
+                    hubTr(
+                        "This runs the real command in the project directory through Termux. Review it before continuing.",
+                        "Isto executa o comando real no diretório do projeto pelo Termux. Revise antes de continuar.",
+                    ) +
+                        "\n\n" + hubTr("Project", "Projeto") + ": " + pending.projectName +
+                        "\n" + hubTr("Directory", "Diretório") + ": " + pending.projectDir +
+                        "\n" + hubTr("Command", "Comando") + ": " + pending.command,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val confirmed = pending
+                    pendingProjectVerification = null
+                    runProjectAction(confirmed.projectId, "verify_${confirmed.kind}") {
+                        ProjectDirectActions.preconfirmedVerify(confirmed.projectId, confirmed.kind, confirmed.command)
+                    }
+                }) { Text(hubTr("Run verified command", "Executar comando revisado")) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingProjectVerification = null }) { Text(hubTr("Cancel", "Cancelar")) }
+            },
+        )
     }
 }
 

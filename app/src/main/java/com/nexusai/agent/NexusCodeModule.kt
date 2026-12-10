@@ -219,6 +219,10 @@ internal class NexusCodeModule(
             else -> return fail("kind must be build, test or custom")
         }.trim()
         if (command.isBlank()) return fail("no ${if (shell) "shell" else kind} command configured for project ${p.id}")
+        val expectedCommand = args.str("expected_command").orEmpty()
+        if (expectedCommand.isNotBlank() && expectedCommand != command) {
+            return fail("configured command changed after confirmation; review the current command before running it")
+        }
         if (isFeatureGroupDisabled("termux")) return fail("Termux execution is disabled in the chat feature panel; enable Termux and SSH before running project commands.")
         val timeout = (args.int("timeout_ms") ?: 600_000).toLong().coerceIn(1_000, 600_000)
         val rootCanon = root.canonicalFile
@@ -297,20 +301,21 @@ internal class NexusCodeModule(
         val operation = args.requireStr("operation").lowercase()
         val timeout = (args.int("timeout_ms") ?: 30_000).toLong().coerceIn(1_000, 120_000)
         val rootCanon = root.canonicalFile
+        val git = projectGit(rootCanon)
 
         fun validRefName(value: String): Boolean {
             if (value.length > 120 || !Regex("[A-Za-z0-9][A-Za-z0-9._/-]*").matches(value)) return false
             return !value.contains("..") && !value.contains("@{") && !value.endsWith("/") && !value.endsWith(".lock")
         }
 
-        val baseCheck = "git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo 'not a git repository' >&2; exit 128; }; "
+        val baseCheck = "$git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo 'not a git repository' >&2; exit 128; }; "
         val action = when (operation) {
             "branch" -> {
                 val branch = args.requireStr("branch")
                 if (!validRefName(branch)) return fail("invalid or unsafe branch name")
                 val from = args.str("from").orEmpty()
                 if (from.isNotBlank() && !(validRefName(from) || Regex("[0-9a-fA-F]{7,40}").matches(from))) return fail("invalid or unsafe source ref")
-                val cmd = baseCheck + "git switch -c " + RemoteServerStore.shellQuote(branch) +
+                val cmd = baseCheck + "$git switch -c " + RemoteServerStore.shellQuote(branch) +
                     if (from.isBlank()) "" else " " + RemoteServerStore.shellQuote(from)
                 GitAction(RiskCategory.CHANGE, "Create Git branch", cmd, from.isNotBlank(), emptyList())
             }
@@ -319,15 +324,15 @@ internal class NexusCodeModule(
                 val (relative, _) = pair
                 val message = args.requireStr("message")
                 val pathArgs = relative.joinToString(" ") { RemoteServerStore.shellQuote(it) }
-                val cmd = baseCheck + "git add -- $pathArgs && git commit -m " + RemoteServerStore.shellQuote(message) +
-                    " -- $pathArgs && printf 'commit=' && git rev-parse --short HEAD"
+                val cmd = baseCheck + "$git add -- $pathArgs && $git commit -m " + RemoteServerStore.shellQuote(message) +
+                    " -- $pathArgs && printf 'commit=' && $git rev-parse --short HEAD"
                 GitAction(RiskCategory.CHANGE, "Commit explicit project files", cmd, false, emptyList())
             }
             "restore" -> {
                 val pair = resolveProjectRelativePaths(rootCanon, args.str("paths").orEmpty()) ?: return fail("restore requires explicit repository-relative paths inside the project")
                 val (relative, absolute) = pair
                 val pathArgs = relative.joinToString(" ") { RemoteServerStore.shellQuote(it) }
-                val cmd = baseCheck + "git restore --worktree --staged -- $pathArgs"
+                val cmd = baseCheck + "$git restore --worktree --staged -- $pathArgs"
                 GitAction(RiskCategory.DELETE, "Discard uncommitted changes in explicit project files", cmd, true, absolute)
             }
             else -> return fail("operation must be branch, commit or restore")
@@ -379,23 +384,28 @@ internal class NexusCodeModule(
         if (isFeatureGroupDisabled("termux")) {
             return TermuxCommandResult("git", "git", p.localDir, -1, "", "Termux execution is disabled in the chat feature panel; enable Termux and SSH before reading project diffs through the coding terminal.", transport = "feature-disabled")
         }
+        val rootCanon = root.canonicalFile
+        val git = projectGit(rootCanon)
         val pathSpec = if (path.isBlank()) "" else " -- " + RemoteServerStore.shellQuote(path)
-        val command = "if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then " +
-            "printf '%s\n' '## git status'; git status --short; " +
+        val command = "if $git rev-parse --is-inside-work-tree >/dev/null 2>&1; then " +
+            "printf '%s\n' '## git status'; $git status --short; " +
             "tmp=${'$'}(mktemp) || exit 1; " +
-            "if git rev-parse --verify HEAD >/dev/null 2>&1; then " +
-            "printf '%s\n' '## combined diff stat (HEAD to index+worktree)'; git diff --stat HEAD$pathSpec; " +
-            "printf '%s\n' '## combined diff (HEAD to index+worktree)'; git diff HEAD$pathSpec > \"${'$'}tmp\"; " +
+            "if $git rev-parse --verify HEAD >/dev/null 2>&1; then " +
+            "printf '%s\n' '## combined diff stat (HEAD to index+worktree)'; $git diff --stat HEAD$pathSpec; " +
+            "printf '%s\n' '## combined diff (HEAD to index+worktree)'; $git diff HEAD$pathSpec > \"${'$'}tmp\"; " +
             "else " +
-            "printf '%s\n' '## staged diff stat (no HEAD commit)'; git diff --cached --stat$pathSpec; " +
-            "printf '%s\n' '## staged diff (no HEAD commit)'; git diff --cached$pathSpec > \"${'$'}tmp\"; " +
+            "printf '%s\n' '## staged diff stat (no HEAD commit)'; $git diff --cached --stat$pathSpec; " +
+            "printf '%s\n' '## staged diff (no HEAD commit)'; $git diff --cached$pathSpec > \"${'$'}tmp\"; " +
             "fi; " +
             "bytes=${'$'}(wc -c < \"${'$'}tmp\"); head -c $maxChars \"${'$'}tmp\"; " +
             "if [ \"${'$'}bytes\" -gt $maxChars ]; then printf '\n[diff truncated: showing %s of %s bytes]\n' $maxChars \"${'$'}bytes\"; fi; " +
             "rm -f \"${'$'}tmp\"; " +
             "else printf '%s\n' 'not a git repository'; fi"
-        return commandRunner(projectShellCommand(command, root), root, 30_000)
+        return commandRunner(projectShellCommand(command, rootCanon), rootCanon, 30_000)
     }
+
+    private fun projectGit(root: File): String =
+        "git -c safe.directory=" + RemoteServerStore.shellQuote(root.absolutePath)
 
     private fun projectShellCommand(command: String, root: File): String =
         "cd ${RemoteServerStore.shellQuote(root.absolutePath)} && sh -c ${RemoteServerStore.shellQuote(command)}"

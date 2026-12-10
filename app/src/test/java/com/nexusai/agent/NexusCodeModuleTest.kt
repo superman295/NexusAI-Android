@@ -92,6 +92,19 @@ class NexusCodeModuleTest {
     }
 
     @Test
+    fun verificationRefusesCommandThatChangedAfterConfirmation() = runTest {
+        val h = harness()
+        val result = h.module.run("nexus_code_verify", buildJsonObject {
+            put("project_id", h.projectId)
+            put("kind", "test")
+            put("expected_command", "pytest -q --different")
+        }, context)
+        assertTrue(result.output.startsWith("ERROR"))
+        assertTrue(result.output.contains("changed after confirmation"))
+        assertTrue(h.commands.none { it.contains("pytest") })
+    }
+
+    @Test
     fun patchInvalidatesEarlierVerificationAndDestructiveShellUsesDeleteConfirmation() = runTest {
         val h = harness()
         h.engine.startPlan(h.projectId, "update output", listOf("patch file"))
@@ -141,6 +154,18 @@ class NexusCodeModuleTest {
         assertTrue(escaped.output.contains("inside the managed project"))
     }
 
+
+    @Test
+    fun projectGitCommandsUseScopedSafeDirectory() = runTest {
+        val h = harness()
+        h.module.run("nexus_code_diff", buildJsonObject {
+            put("project_id", h.projectId)
+            put("max_chars", 2_000)
+        }, context)
+        assertTrue(h.commands.joinToString("\n"), h.commands.any {
+            it.contains("git -c safe.directory=") && it.contains(h.projectDir.absolutePath)
+        })
+    }
 
     @Test
     fun gitDiffUsesFullBudgetAndIncludesStagedPlusUnstaged() = runTest {
