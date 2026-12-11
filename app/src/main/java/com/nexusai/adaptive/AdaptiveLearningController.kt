@@ -88,7 +88,7 @@ class AdaptiveLearningController(
             maxChars = budgetChars,
         )
         val expBlock = experiences.promptBlock(hits)
-        val harnessBlock = evolution.activeGuidance(maxChars = (maxChars - expBlock.length).coerceAtLeast(0))
+        val harnessBlock = evolution.activeGuidance(maxChars = (maxChars - expBlock.length).coerceAtLeast(0), learningMode = effectiveMode)
         val combined = listOf(harnessBlock, expBlock).filter { it.isNotBlank() }.joinToString("\n\n")
         combined to hits.map { it.id }
     }

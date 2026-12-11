@@ -190,6 +190,8 @@ object AppGraph {
         private set
     lateinit var adaptiveEvaluation: com.nexusai.adaptive.SelfEvaluationEngine
         private set
+    lateinit var adaptiveCommands: com.nexusai.adaptive.AdaptiveCommandInterpreter
+        private set
 
     /** NEXUS 5.0 Smart Environment Setup (ARM64 compatibility + authorized install + remote fallback). */
     lateinit var smartSetup: com.nexusai.setup.SmartEnvironmentSetup
@@ -310,6 +312,7 @@ object AppGraph {
         adaptiveEvolution = com.nexusai.adaptive.AdaptiveEvolutionEngine(adaptiveDb)
         adaptiveIntelligence = com.nexusai.adaptive.AdaptiveLearningController(adaptiveDb, adaptiveExperiences, adaptiveEvolution)
         adaptiveEvaluation = com.nexusai.adaptive.SelfEvaluationEngine(adaptiveDb)
+        adaptiveCommands = com.nexusai.adaptive.AdaptiveCommandInterpreter(adaptiveIntelligence, adaptiveExperiences, adaptiveEvolution)
         scope.launch {
             runCatching {
                 if (adaptiveIntelligence.settings().mode != com.nexusai.adaptive.LearningMode.DISABLED) adaptiveExperiences.consolidate()

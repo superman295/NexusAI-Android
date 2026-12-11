@@ -106,13 +106,13 @@ internal class AdaptiveIntelligenceModule(
         ),
         ToolSpec(
             "adaptive_evolution_decide",
-            "Approve, reject or suspend a proposed harness improvement. Approve requires explicit user confirmation because it may affect future behavior. Security policy/permissions/approval controls remain outside the editable surface.",
-            obj("id" to str("Evolution component id."), "action" to str("approve, reject or suspend."), required = listOf("id", "action")),
+            "Approve, reject, suspend, evaluate or test a proposed harness improvement. Approve/rollout expansion requires explicit user confirmation because they may affect future behavior. Security policy/permissions/approval controls remain outside the editable surface.",
+            obj("id" to str("Evolution component id."), "action" to str("approve, reject, suspend, evaluate, evaluation_pass, evaluation_fail, test, test_pass, test_fail or promote_rollout."), required = listOf("id", "action")),
         ),
         ToolSpec(
             "adaptive_evolution_activate",
             "Activate an approved adaptive harness version after user confirmation. This affects only unprivileged operational guidance, never fundamental security policy.",
-            obj("id" to str("Evolution component id."), required = listOf("id")),
+            obj("id" to str("Evolution component id."), "gradual" to prop("boolean", "Expose initially only in ADAPTIVE/DEEP modes before global rollout."), required = listOf("id")),
         ),
         ToolSpec(
             "adaptive_evolution_rollback",
@@ -338,13 +338,23 @@ internal class AdaptiveIntelligenceModule(
         if (action == "approve" && !gate.confirm(RiskCategory.CHANGE, "Aprovar a melhoria adaptativa $id para possível ativação? Ela continua sendo orientação operacional sem privilégios e não pode enfraquecer segurança.")) {
             return ToolResult("DECLINED by user", null, null, null)
         }
+        if (action == "promote_rollout" && !gate.confirm(RiskCategory.CHANGE, "Ampliar a melhoria adaptativa $id da exposição gradual para todos os modos de aprendizado?")) {
+            return ToolResult("DECLINED by user", null, null, null)
+        }
         val updated = when (action) {
             "approve" -> controller.evolution.approve(id)
             "reject" -> controller.evolution.reject(id)
             "suspend" -> controller.evolution.suspend(id)
+            "evaluate" -> controller.evolution.startEvaluation(id)
+            "evaluation_pass" -> controller.evolution.completeEvaluation(id, passed = true, notes = "Avaliação aprovada pela ferramenta adaptativa")
+            "evaluation_fail" -> controller.evolution.completeEvaluation(id, passed = false, notes = "Avaliação reprovada pela ferramenta adaptativa")
+            "test" -> controller.evolution.startTest(id)
+            "test_pass" -> controller.evolution.completeTest(id, passed = true, notes = "Teste controlado aprovado pela ferramenta adaptativa")
+            "test_fail" -> controller.evolution.completeTest(id, passed = false, notes = "Teste controlado reprovado pela ferramenta adaptativa")
+            "promote_rollout" -> controller.evolution.promoteGradualRollout(id)
             else -> return fail("unknown action")
         } ?: return fail("componente de evolução não encontrado")
-        return ok("melhoria $id: status=${updated.status} approval=${updated.approval} active=${updated.active}")
+        return ok("melhoria $id: status=${updated.status} approval=${updated.approval} active=${updated.active} rollout=${updated.metadata["rollout_scope"].orEmpty().ifBlank { "global" }}")
     }
 
     private suspend fun activateEvolution(args: JsonObject): ToolResult {
@@ -353,8 +363,9 @@ internal class AdaptiveIntelligenceModule(
         if (!gate.confirm(RiskCategory.CHANGE, "Ativar ${existing.componentType}/${existing.componentId} v${existing.version}? Isso afeta somente orientação operacional sem privilégios.")) {
             return ToolResult("DECLINED by user", null, null, null)
         }
-        val (updated, materialized) = activationController.activate(id)
-        return ok("ativada ${updated.componentType}/${updated.componentId} v${updated.version}; snapshot prévio registrado" + materialized)
+        val gradual = args.bool("gradual") == true
+        val (updated, materialized) = activationController.activate(id, gradual = gradual)
+        return ok("ativada ${updated.componentType}/${updated.componentId} v${updated.version}; exposição=${updated.metadata["rollout_scope"].orEmpty().ifBlank { "global" }}; snapshot prévio registrado" + materialized)
     }
 
     private suspend fun rollbackEvolution(args: JsonObject): ToolResult {

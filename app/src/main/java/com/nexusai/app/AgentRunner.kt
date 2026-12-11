@@ -429,7 +429,7 @@ class AgentRunner(
                         st.deviceUsed, st.stayInApp, st.outcome, st.runTitle, routine, st.serviceLost.get(), st.failureCode,
                         st.runExecutor?.usedToolNames?.toList().orEmpty(), st.runExecutor?.touchedFiles?.toList().orEmpty(),
                         st.inputTokens, st.outputTokens,
-                        text, st.adaptiveProvider, st.adaptiveModel, st.adaptiveStartedAtMs, st.adaptiveRunId, st.adaptiveExperienceIds,
+                        text, st.adaptiveProvider, st.adaptiveModel, st.adaptiveStartedAtMs, st.adaptiveRunId, st.adaptiveExperienceIds, st.skipAdaptiveCapture,
                     ),
                     runJob, voice,
                 )
@@ -501,6 +501,16 @@ class AgentRunner(
             if (source == Source.ASSIST && !engage()) {
                 st.reply = msg.noService
                 toast(msg.noService)
+                return
+            }
+
+            val adaptiveCommand = runCatching { AppGraph.adaptiveCommands.execute(text, id) }
+                .onFailure { Log.w(TAG, "adaptive command interpretation failed", it) }
+                .getOrNull()
+            if (adaptiveCommand?.handled == true) {
+                st.reply = adaptiveCommand.response
+                st.outcome = RunOutcome.FINISHED
+                st.skipAdaptiveCapture = true
                 return
             }
 
@@ -1209,6 +1219,7 @@ class AgentRunner(
         @Volatile var adaptiveModel: String = ""
         @Volatile var adaptiveStartedAtMs: Long = 0L
         @Volatile var adaptiveRunId: String = ""
+        @Volatile var skipAdaptiveCapture: Boolean = false
     }
 
     /** What a run leaves for [endRun]; kept out of run() itself, whose size already trips the verifier on device. */
@@ -1247,6 +1258,7 @@ class AgentRunner(
         val adaptiveStartedAtMs: Long = 0L,
         val adaptiveRunId: String = "",
         val adaptiveExperienceIds: List<String> = emptyList(),
+        val skipAdaptiveCapture: Boolean = false,
     )
 
     /** The end of a run: touches back, the reply stored, usage and tips recorded, and the user told. */
@@ -1268,7 +1280,7 @@ class AgentRunner(
         val usageLimit = !e.cancelled && e.failureCode == ModelException.PLAN_USAGE_LIMIT
         if (e.outcome == RunOutcome.FINISHED) liftPlanPause()
         var adaptiveLearnedNote = ""
-        if (e.taskText.isNotBlank()) {
+        if (e.taskText.isNotBlank() && !e.skipAdaptiveCapture) {
             runCatching {
                 val inCostRate = runCatching { settings.inputCostPerMillionUsd.first() }.getOrDefault(0.0)
                 val outCostRate = runCatching { settings.outputCostPerMillionUsd.first() }.getOrDefault(0.0)

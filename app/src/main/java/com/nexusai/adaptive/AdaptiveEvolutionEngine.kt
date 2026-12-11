@@ -137,7 +137,7 @@ class AdaptiveEvolutionEngine(
         return derived.size
     }
 
-    fun activate(id: String): EvolutionComponent {
+    fun activate(id: String, gradual: Boolean = false): EvolutionComponent {
         val component = get(id) ?: throw IllegalArgumentException("Componente de evolução não encontrado")
         if (component.requiresApproval && component.approval != ApprovalState.APPROVED) {
             throw SecurityException("Componente de evolução exige aprovação explícita antes da ativação")
@@ -148,17 +148,97 @@ class AdaptiveEvolutionEngine(
         validateContent(component.componentType, component.content)
         snapshot("antes de ativar ${component.componentType}/${component.componentId} v${component.version}")
         val ts = now()
+        val rollout = if (gradual) "adaptive_deep" else "global"
+        val metadata = component.metadata + mapOf(
+            "rollout_scope" to rollout,
+            "activation_started_at" to ts.toString(),
+        )
         db.transaction {
             db.execute(
                 "UPDATE adaptive_evolution SET active = 0, updated_at = ? WHERE component_type = ? AND component_id = ?",
                 listOf(ts, component.componentType.name, component.componentId),
             )
             db.execute(
-                "UPDATE adaptive_evolution SET active = 1, status = ?, updated_at = ? WHERE id = ?",
-                listOf(EvolutionStatus.ACTIVE.name, ts, id),
+                "UPDATE adaptive_evolution SET active = 1, status = ?, metadata_json = ?, updated_at = ? WHERE id = ?",
+                listOf(EvolutionStatus.ACTIVE.name, json.encodeToString(mapString, metadata), ts, id),
             )
         }
-        return get(id) ?: component.copy(active = true, status = EvolutionStatus.ACTIVE, updatedAtMs = ts)
+        return get(id) ?: component.copy(active = true, status = EvolutionStatus.ACTIVE, metadata = metadata, updatedAtMs = ts)
+    }
+
+    /** Move a proposed/approved component into the explicit evaluation stage without activating it. */
+    fun startEvaluation(id: String): EvolutionComponent? = transition(id) { component ->
+        require(!component.active && component.status in setOf(EvolutionStatus.PROPOSED, EvolutionStatus.APPROVED, EvolutionStatus.SUSPENDED)) {
+            "Somente uma melhoria proposta, aprovada ou suspensa pode entrar em avaliação"
+        }
+        component.copy(
+            status = EvolutionStatus.IN_EVALUATION,
+            metadata = component.metadata + ("evaluation_started_at" to now().toString()),
+            updatedAtMs = now(),
+        )
+    }
+
+    /** Records an evaluation verdict. A passed evaluation advances to controlled testing; a failed one is rejected. */
+    fun completeEvaluation(id: String, passed: Boolean, notes: String = ""): EvolutionComponent? = transition(id) { component ->
+        require(component.status == EvolutionStatus.IN_EVALUATION) { "A melhoria não está em avaliação" }
+        val cleanNotes = AdaptiveSafety.clean(notes, 800)
+        if (passed) {
+            component.copy(
+                status = EvolutionStatus.IN_TEST,
+                metadata = component.metadata + mapOf("evaluation_passed" to "true", "evaluation_notes" to cleanNotes),
+                updatedAtMs = now(),
+            )
+        } else {
+            component.copy(
+                status = EvolutionStatus.REJECTED,
+                approval = ApprovalState.REJECTED,
+                active = false,
+                metadata = component.metadata + mapOf("evaluation_passed" to "false", "evaluation_notes" to cleanNotes),
+                updatedAtMs = now(),
+            )
+        }
+    }
+
+    /** Starts a controlled test stage. Testing itself does not grant user approval or new permissions. */
+    fun startTest(id: String): EvolutionComponent? = transition(id) { component ->
+        require(!component.active && component.status in setOf(EvolutionStatus.PROPOSED, EvolutionStatus.IN_EVALUATION, EvolutionStatus.APPROVED, EvolutionStatus.SUSPENDED)) {
+            "Somente uma melhoria não ativa pode entrar em teste controlado"
+        }
+        component.copy(
+            status = EvolutionStatus.IN_TEST,
+            metadata = component.metadata + ("test_started_at" to now().toString()),
+            updatedAtMs = now(),
+        )
+    }
+
+    /** Records the controlled-test verdict. Approval remains a separate security decision when required. */
+    fun completeTest(id: String, passed: Boolean, notes: String = ""): EvolutionComponent? = transition(id) { component ->
+        require(component.status == EvolutionStatus.IN_TEST) { "A melhoria não está em teste controlado" }
+        val cleanNotes = AdaptiveSafety.clean(notes, 800)
+        if (passed) {
+            val lifecycleApproved = !component.requiresApproval || component.approval == ApprovalState.APPROVED
+            component.copy(
+                status = if (lifecycleApproved) EvolutionStatus.APPROVED else EvolutionStatus.IN_TEST,
+                metadata = component.metadata + mapOf("test_passed" to "true", "test_notes" to cleanNotes),
+                updatedAtMs = now(),
+            )
+        } else {
+            component.copy(
+                status = EvolutionStatus.SUSPENDED,
+                active = false,
+                metadata = component.metadata + mapOf("test_passed" to "false", "test_notes" to cleanNotes),
+                updatedAtMs = now(),
+            )
+        }
+    }
+
+    /** Promotes a gradually activated component from ADAPTIVE/DEEP exposure to all learning modes. */
+    fun promoteGradualRollout(id: String): EvolutionComponent? = transition(id) { component ->
+        require(component.active) { "Somente uma melhoria ativa pode ampliar exposição gradual" }
+        component.copy(
+            metadata = component.metadata + mapOf("rollout_scope" to "global", "rollout_promoted_at" to now().toString()),
+            updatedAtMs = now(),
+        )
     }
 
     fun rollback(componentType: EvolutionComponentType, componentId: String): EvolutionComponent {
@@ -201,7 +281,7 @@ class AdaptiveEvolutionEngine(
         listOf(limit.coerceIn(1, 200)),
     ) { Triple(it.string(0), it.string(1), it.long(2)) }
 
-    fun activeGuidance(maxChars: Int = 3_600): String {
+    fun activeGuidance(maxChars: Int = 3_600, learningMode: LearningMode? = null): String {
         val safeTypes = setOf(
             EvolutionComponentType.SYSTEM_PROMPT,
             EvolutionComponentType.GUARDRAIL,
@@ -211,7 +291,9 @@ class AdaptiveEvolutionEngine(
             EvolutionComponentType.SUBAGENT,
             EvolutionComponentType.PLUGIN,
         )
-        val active = list(500, includeInactive = false).filter { it.componentType in safeTypes && it.status == EvolutionStatus.ACTIVE }
+        val active = list(500, includeInactive = false).filter {
+            it.componentType in safeTypes && it.status == EvolutionStatus.ACTIVE && rolloutVisible(it, learningMode)
+        }
         if (active.isEmpty()) return ""
         val out = StringBuilder()
         out.append("# Harness operacional adaptativo (aprendido, sem privilégios)\n")
@@ -224,6 +306,41 @@ class AdaptiveEvolutionEngine(
             chars += section.length
         }
         return out.toString().take(maxChars)
+    }
+
+
+    private fun rolloutVisible(component: EvolutionComponent, learningMode: LearningMode?): Boolean {
+        if (learningMode == null) return true
+        return when (component.metadata["rollout_scope"].orEmpty()) {
+            "", "global" -> true
+            "adaptive_deep" -> learningMode == LearningMode.ADAPTIVE || learningMode == LearningMode.DEEP
+            "deep" -> learningMode == LearningMode.DEEP
+            else -> true
+        }
+    }
+
+    /** Compact, honest line-level comparison with the nearest previous version; no fabricated semantic verdict. */
+    fun diffWithParent(id: String): String? {
+        val current = get(id) ?: return null
+        val parent = db.query(
+            "SELECT $COLUMNS FROM adaptive_evolution WHERE component_type = ? AND component_id = ? AND version < ? ORDER BY version DESC LIMIT 1",
+            listOf(current.componentType.name, current.componentId, current.version),
+        ) { row(it) }.firstOrNull() ?: return null
+        val oldLines = parent.content.lines()
+        val newLines = current.content.lines()
+        val oldSet = oldLines.toSet()
+        val newSet = newLines.toSet()
+        val added = newLines.count { it !in oldSet && it.isNotBlank() }
+        val removed = oldLines.count { it !in newSet && it.isNotBlank() }
+        val common = oldLines.count { it in newSet && it.isNotBlank() }
+        val addedSamples = newLines.filter { it !in oldSet && it.isNotBlank() }.take(2).map { it.take(90) }
+        val removedSamples = oldLines.filter { it !in newSet && it.isNotBlank() }.take(2).map { it.take(90) }
+        return buildString {
+            append("v").append(parent.version).append(" → v").append(current.version)
+            append(": +").append(added).append(" linha(s), -").append(removed).append(" linha(s), ").append(common).append(" em comum")
+            if (addedSamples.isNotEmpty()) append("; adições: ").append(addedSamples.joinToString(" | "))
+            if (removedSamples.isNotEmpty()) append("; remoções: ").append(removedSamples.joinToString(" | "))
+        }.take(500)
     }
 
     private fun validateContent(type: EvolutionComponentType, content: String) {
@@ -246,8 +363,8 @@ class AdaptiveEvolutionEngine(
         val current = get(id) ?: return null
         val next = edit(current)
         db.execute(
-            "UPDATE adaptive_evolution SET status = ?, approval = ?, active = ?, updated_at = ? WHERE id = ?",
-            listOf(next.status.name, next.approval.name, next.active, next.updatedAtMs, id),
+            "UPDATE adaptive_evolution SET status = ?, approval = ?, active = ?, metadata_json = ?, updated_at = ? WHERE id = ?",
+            listOf(next.status.name, next.approval.name, next.active, json.encodeToString(mapString, next.metadata), next.updatedAtMs, id),
         )
         return get(id)
     }

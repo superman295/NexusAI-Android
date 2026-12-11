@@ -64,6 +64,8 @@ private data class EvolutionUiState(
     val evaluations: List<AdaptiveEvaluation>,
     val comparisons: List<ModeEfficiencyComparison>,
     val runs: List<AdaptiveRunRecord>,
+    val snapshots: List<Triple<String, String, Long>>,
+    val diffs: Map<String, String>,
 )
 
 private fun modeLabel(mode: LearningMode): String = when (mode) {
@@ -200,10 +202,11 @@ fun EvolutionCenterScreen() {
     var editEvidence by remember { mutableStateOf("") }
     val state by produceState<EvolutionUiState?>(initialValue = null, refresh) {
         value = withContext(Dispatchers.IO) {
+            val evolutionRows = AppGraph.adaptiveEvolution.list(120, includeInactive = true)
             EvolutionUiState(
                 settings = AppGraph.adaptiveIntelligence.settings(),
                 experiences = AppGraph.adaptiveExperiences.list(120, includeInactive = true),
-                evolution = AppGraph.adaptiveEvolution.list(120, includeInactive = true),
+                evolution = evolutionRows,
                 experiments = ExperimentationEngine(
                     AppGraph.adaptiveDb,
                     startProbe = { _, _, _, _, _, _ -> error("Experimentos são iniciados pelo chat com confirmação explícita") },
@@ -212,6 +215,8 @@ fun EvolutionCenterScreen() {
                 evaluations = AppGraph.adaptiveEvaluation.list(limit = 40),
                 comparisons = AppGraph.adaptiveEvaluation.compareModes(AppGraph.adaptiveIntelligence.recentRuns(200)),
                 runs = AppGraph.adaptiveIntelligence.recentRuns(80),
+                snapshots = AppGraph.adaptiveEvolution.listSnapshots(8),
+                diffs = evolutionRows.mapNotNull { row -> AppGraph.adaptiveEvolution.diffWithParent(row.id)?.let { row.id to it } }.toMap(),
             )
         }
     }
@@ -487,8 +492,14 @@ fun EvolutionCenterScreen() {
             items(s.evolution.take(40), key = { it.id }) { itemEvolution ->
                 Card {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        val rolloutLabel = when (itemEvolution.metadata["rollout_scope"].orEmpty()) {
+                            "adaptive_deep" -> "modos adaptativo/profundo"
+                            "deep" -> "modo evolução profunda"
+                            else -> "todos os modos"
+                        }
                         Text("${itemEvolution.name} v${itemEvolution.version}", fontWeight = FontWeight.Bold)
-                        Text("${componentTypeLabel(itemEvolution.componentType)}/${itemEvolution.componentId} • ${evolutionStatusLabel(itemEvolution.status)} • aprovação=${approvalLabel(itemEvolution.approval)} • risco=${riskLabel(itemEvolution.risk)} • ativa=${yesNo(itemEvolution.active)}")
+                        Text("${componentTypeLabel(itemEvolution.componentType)}/${itemEvolution.componentId} • ${evolutionStatusLabel(itemEvolution.status)} • aprovação=${approvalLabel(itemEvolution.approval)} • risco=${riskLabel(itemEvolution.risk)} • ativa=${yesNo(itemEvolution.active)} • exposição=$rolloutLabel")
+                        s.diffs[itemEvolution.id]?.let { Text("Comparação real com a versão anterior: $it", style = MaterialTheme.typography.bodySmall) }
                         Text(itemEvolution.content.take(700))
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             if (!itemEvolution.active && itemEvolution.approval.name != "REJECTED") {
@@ -496,12 +507,43 @@ fun EvolutionCenterScreen() {
                                     if (itemEvolution.approval.name != "APPROVED") AppGraph.adaptiveEvolution.approve(itemEvolution.id)
                                     EvolutionActivationController(AppGraph.adaptiveEvolution, AppGraph.agentSkills, AppGraph.selfEvolution).activate(itemEvolution.id)
                                 } }) { Text("Aprovar e ativar") }
+                                OutlinedButton(onClick = { io {
+                                    if (itemEvolution.approval.name != "APPROVED") AppGraph.adaptiveEvolution.approve(itemEvolution.id)
+                                    EvolutionActivationController(AppGraph.adaptiveEvolution, AppGraph.agentSkills, AppGraph.selfEvolution).activate(itemEvolution.id, gradual = true)
+                                } }) { Text("Ativação gradual") }
+                            }
+                            if (!itemEvolution.active && itemEvolution.status in setOf(EvolutionStatus.PROPOSED, EvolutionStatus.APPROVED, EvolutionStatus.SUSPENDED)) {
+                                OutlinedButton(onClick = { io { AppGraph.adaptiveEvolution.startEvaluation(itemEvolution.id) } }) { Text("Avaliar") }
+                                OutlinedButton(onClick = { io { AppGraph.adaptiveEvolution.startTest(itemEvolution.id) } }) { Text("Testar") }
+                            }
+                            if (itemEvolution.status == EvolutionStatus.IN_EVALUATION) {
+                                OutlinedButton(onClick = { io { AppGraph.adaptiveEvolution.completeEvaluation(itemEvolution.id, passed = true, notes = "Avaliação manual aprovada no Evolution Center") } }) { Text("Registrar avaliação aprovada") }
+                                OutlinedButton(onClick = { io { AppGraph.adaptiveEvolution.completeEvaluation(itemEvolution.id, passed = false, notes = "Avaliação manual reprovada no Evolution Center") } }) { Text("Registrar avaliação reprovada") }
+                            }
+                            if (itemEvolution.status == EvolutionStatus.IN_TEST) {
+                                OutlinedButton(onClick = { io { AppGraph.adaptiveEvolution.completeTest(itemEvolution.id, passed = true, notes = "Teste controlado aprovado no Evolution Center") } }) { Text("Registrar teste aprovado") }
+                                OutlinedButton(onClick = { io { AppGraph.adaptiveEvolution.completeTest(itemEvolution.id, passed = false, notes = "Teste controlado reprovado no Evolution Center") } }) { Text("Registrar teste reprovado") }
+                            }
+                            if (itemEvolution.active && itemEvolution.metadata["rollout_scope"] == "adaptive_deep") {
+                                OutlinedButton(onClick = { io { AppGraph.adaptiveEvolution.promoteGradualRollout(itemEvolution.id) } }) { Text("Ampliar exposição") }
                             }
                             OutlinedButton(onClick = { io { AppGraph.adaptiveEvolution.reject(itemEvolution.id) } }) { Text("Rejeitar") }
                             OutlinedButton(onClick = { io { AppGraph.adaptiveEvolution.suspend(itemEvolution.id) } }) { Text("Suspender") }
                         }
                         if (itemEvolution.active && itemEvolution.version > 1) {
                             OutlinedButton(onClick = { io { EvolutionActivationController(AppGraph.adaptiveEvolution, AppGraph.agentSkills, AppGraph.selfEvolution).rollback(itemEvolution.componentType, itemEvolution.componentId) } }) { Text("Reverter regressão") }
+                        }
+                    }
+                }
+            }
+        }
+        if (s.snapshots.isNotEmpty()) {
+            item {
+                Card {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Histórico de snapshots", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        s.snapshots.take(5).forEach { snap ->
+                            Text("• ${snap.second} — ${java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.forLanguageTag("pt-BR")).format(java.util.Date(snap.third))}", style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }

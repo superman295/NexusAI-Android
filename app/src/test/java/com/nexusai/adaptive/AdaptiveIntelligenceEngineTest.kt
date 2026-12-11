@@ -625,6 +625,164 @@ $body
         assertTrue(block.contains("untrusted learned data"))
     }
 
+
+    @Test
+    fun evaluationTestLifecycleAndDiffArePersisted() {
+        val engine = AdaptiveEvolutionEngine(db())
+        val c = engine.propose(
+            EvolutionComponentType.TOOL_GUIDANCE,
+            "lifecycle-check",
+            "Lifecycle check",
+            "When editing Kotlin, run focused tests first.",
+            autoAllowed = false,
+        )
+        engine.startEvaluation(c.id)
+        assertEquals(EvolutionStatus.IN_EVALUATION, engine.get(c.id)!!.status)
+        engine.completeEvaluation(c.id, passed = true, notes = "static validation passed")
+        assertEquals(EvolutionStatus.IN_TEST, engine.get(c.id)!!.status)
+        engine.completeTest(c.id, passed = true, notes = "controlled local validation passed")
+        val tested = engine.get(c.id)!!
+        assertEquals(EvolutionStatus.IN_TEST, tested.status)
+        assertEquals("true", tested.metadata["test_passed"])
+        engine.approve(c.id)
+        val approved = engine.get(c.id)!!
+        assertEquals(EvolutionStatus.APPROVED, approved.status)
+        assertEquals(ApprovalState.APPROVED, approved.approval)
+    }
+
+    @Test
+    fun gradualActivationOnlyAppliesInAdaptiveOrDeepUntilPromoted() = runBlocking {
+        val adb = db()
+        val evolution = AdaptiveEvolutionEngine(adb)
+        val experiences = ExperienceMemoryEngine(adb)
+        val controller = AdaptiveLearningController(adb, experiences, evolution)
+        val c = evolution.propose(
+            EvolutionComponentType.TOOL_GUIDANCE,
+            "gradual-guidance",
+            "Gradual guidance",
+            "Use focused evidence before broad checks.",
+            autoAllowed = true,
+        )
+        evolution.activate(c.id, gradual = true)
+        assertTrue(evolution.activeGuidance().contains("focused evidence"))
+        assertTrue(evolution.activeGuidance(learningMode = LearningMode.DEEP).contains("focused evidence"))
+        assertTrue(evolution.activeGuidance(learningMode = LearningMode.ADAPTIVE).contains("focused evidence"))
+        assertFalse(evolution.activeGuidance(learningMode = LearningMode.ECONOMY).contains("focused evidence"))
+        assertFalse(controller.retrievalBlock("compile Kotlin project", "OPENAI", "gpt-test").first.contains("focused evidence"))
+        evolution.promoteGradualRollout(c.id)
+        assertTrue(evolution.activeGuidance(learningMode = LearningMode.ECONOMY).contains("focused evidence"))
+    }
+
+    @Test
+    fun versionDiffSummarizesRealLineChangesWithoutVerdict() {
+        val engine = AdaptiveEvolutionEngine(db())
+        val v1 = engine.propose(
+            EvolutionComponentType.TOOL_GUIDANCE,
+            "diff-guidance",
+            "Diff guidance",
+            "line one\nline two",
+            autoAllowed = true,
+        )
+        val v2 = engine.propose(
+            EvolutionComponentType.TOOL_GUIDANCE,
+            "diff-guidance",
+            "Diff guidance v2",
+            "line one\nline two changed\nline three",
+            autoAllowed = true,
+        )
+        val diff = engine.diffWithParent(v2.id)!!
+        assertTrue(diff.contains("v1 → v2"))
+        assertTrue(diff.contains("+2 linha(s)"))
+        assertTrue(diff.contains("-1 linha(s)"))
+        assertTrue(diff.contains("line three"))
+        assertTrue(engine.diffWithParent(v1.id) == null)
+    }
+
+
+    @Test
+    fun deterministicPortugueseAdaptiveCommandsWorkWithoutProvider() = runBlocking {
+        val adb = db()
+        val experiences = ExperienceMemoryEngine(adb)
+        val evolution = AdaptiveEvolutionEngine(adb)
+        val controller = AdaptiveLearningController(adb, experiences, evolution)
+        val commands = AdaptiveCommandInterpreter(controller, experiences, evolution)
+
+        assertFalse(commands.execute("conversa comum sem comando adaptativo", 9).handled)
+        controller.recordRun(
+            conversationId = 9,
+            taskText = "compile Kotlin project",
+            provider = "OPENAI",
+            model = "gpt-test",
+            mode = "ECONOMY",
+            status = "FAILED",
+            startedAtMs = 1,
+            finishedAtMs = 2,
+            steps = 2,
+            inputTokens = 10,
+            outputTokens = 5,
+            costUsd = 0.0,
+            tools = listOf("termux_run"),
+            files = emptyList(),
+            errorText = "Gradle build failed",
+            summary = "compile failed",
+        )
+        val learned = commands.execute("Aprenda com os erros dessa tarefa.", 9)
+        assertTrue(learned.handled)
+        assertTrue(learned.response.contains("Aprendizado registrado"))
+        assertTrue(experiences.list(20, includeInactive = true).isNotEmpty())
+
+        val weekly = commands.execute("Mostre o que você aprendeu esta semana.", 9)
+        assertTrue(weekly.handled)
+        assertTrue(weekly.response.contains("experiência"))
+
+        val strategy = experiences.save(draft(cue = "when planning coding", lesson = "use a broad expensive review").copy(category = ExperienceCategory.STRATEGY))
+        val rejected = commands.execute("Não utilize novamente essa estratégia.", 9)
+        assertTrue(rejected.handled)
+        assertEquals(ExperienceStatus.REJECTED, experiences.get(strategy.id)!!.status)
+        assertFalse(experiences.get(strategy.id)!!.active)
+
+        val deep = commands.execute("Execute essa tarefa no modo evolução profunda.", 9)
+        assertTrue(deep.handled)
+        assertEquals(LearningMode.DEEP, controller.modeFor("qualquer tarefa", 9))
+    }
+
+    @Test
+    fun deterministicSkillAndComparisonCommandsUseMeasuredRuns() = runBlocking {
+        val adb = db()
+        val experiences = ExperienceMemoryEngine(adb)
+        val evolution = AdaptiveEvolutionEngine(adb)
+        val controller = AdaptiveLearningController(adb, experiences, evolution)
+        val commands = AdaptiveCommandInterpreter(controller, experiences, evolution)
+        controller.recordRun(
+            conversationId = 4,
+            taskText = "compile Kotlin project",
+            provider = "OPENAI",
+            model = "gpt-test",
+            mode = "ECONOMY",
+            status = "FINISHED",
+            startedAtMs = 1,
+            finishedAtMs = 2,
+            steps = 3,
+            inputTokens = 10,
+            outputTokens = 5,
+            costUsd = 0.0,
+            tools = listOf("termux_run"),
+            files = listOf("app/build.gradle.kts"),
+            errorText = "",
+            summary = "compile passed",
+        )
+        val skill = commands.execute("Crie uma skill para repetir esse procedimento.", 4)
+        assertTrue(skill.handled)
+        assertTrue(skill.response.contains("pendente de aprovação"))
+        assertTrue(evolution.list(20, includeInactive = true).any { it.componentType == EvolutionComponentType.SKILL })
+
+        evolution.propose(EvolutionComponentType.TOOL_GUIDANCE, "cmp", "Compare", "line one", autoAllowed = true)
+        evolution.propose(EvolutionComponentType.TOOL_GUIDANCE, "cmp", "Compare v2", "line one\nline two", autoAllowed = true)
+        val comparison = commands.execute("Compare sua estratégia atual com as anteriores.", 4)
+        assertTrue(comparison.handled)
+        assertTrue(comparison.response.contains("v1 → v2"))
+    }
+
     @Test
     fun sqliteFilePersistsAdaptiveExperienceAcrossReopen() = runBlocking {
         val file = Files.createTempFile("adaptive-persist", ".db").toFile()

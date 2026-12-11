@@ -9,7 +9,7 @@ class EvolutionActivationController(
     private val skillStore: AgentSkillStore?,
     private val selfEvolution: SelfEvolutionEngine?,
 ) {
-    suspend fun activate(id: String): Pair<EvolutionComponent, String> {
+    suspend fun activate(id: String, gradual: Boolean = false): Pair<EvolutionComponent, String> {
         val existing = evolution.get(id) ?: throw IllegalArgumentException("Componente de evolução não encontrado")
         if (existing.requiresApproval && existing.approval != ApprovalState.APPROVED) {
             throw SecurityException("Componente de evolução exige aprovação explícita antes da materialização/ativação")
@@ -46,7 +46,7 @@ class EvolutionActivationController(
             if (!passed) throw IllegalStateException("validação do script falhou; a versão adaptativa não foi ativada. Evidência: " + output.take(700))
             materialized += "; script validado e materializado como extensão dinâmica " + existing.componentId
         }
-        return evolution.activate(id) to materialized
+        return evolution.activate(id, gradual = gradual) to materialized
     }
 
     suspend fun rollback(componentType: EvolutionComponentType, componentId: String): Pair<EvolutionComponent, String> {
