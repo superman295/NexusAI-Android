@@ -1,5 +1,67 @@
 # Changelog — NEXUS AI
 
+## [6.0.0-alpha30] - 2026-12-10
+
+### Added
+- Pipeline real de reconstrução Craft Anything no NEXUS: `craft_rebuild_backends`, `craft_rebuild_configure`, `craft_rebuild_start` e `craft_rebuild_status` expõem Study → Build → Check → Refine → Ready sem prometer reconstrução perfeita.
+- Reverse Engineering Studio ganhou cartão de pipeline com inspeção de backends, cópia explícita/confirmada da chave ativa, início em processo background gerenciado e leitura do manifest persistido `craft.json`.
+- Target/request são gravados em arquivos controlados do caso em vez de embutidos no texto durável do comando; processos rebuild usam timeout de 10 minutos e contam backend/stack no id estável para permitir nova tentativa com stack diferente.
+- Configuração segura de backend Craft por ambiente autenticado do bridge, sem colocar chave em shell/log; fallback RUN_COMMAND é recusado para essa operação.
+- O prefixo Craft agora inclui o `bin` do Termux no PATH quando disponível, permitindo checks Python reais em processos iniciados pela bridge.
+
+### Validation
+- Validação controlada live no emulador: pipeline NEXUS/UI iniciado pelo usuário terminou `exit_code=0`, manifest `ready`, stack Python e checks `build`+`app-screenshot` aprovados; pipeline Deep manual com alvo `.so` executou Study real e terminou `ready` upstream com ressalva explícita de mecânica não medida; caso de falha controlada executou Refine real após `SyntaxError` e depois passou nos checks.
+- A validação usa backend determinístico controlado `MockLocal`; ela prova orquestração, persistência, checks e integração, não prova qualidade/capacidade de um modelo real nem reconstrução fiel de software arbitrário.
+- Continua sendo prerelease: validação física ARM64, provedor real configurado e decisão espontânea de modelo em conversa permanecem pendentes; não é a versão final completa.
+
+## [6.0.0-alpha29] - 2026-12-10
+
+### Added
+- Servidor Termux 1.3.0 com registro durável de processos em segundo plano: metadados, stdout/stderr limitados em arquivos, status de saída e reconciliação por marcador/PID após reinício do bridge.
+- Recuperação honesta de processos Craft após reinício do servidor, incluindo cancelamento recuperado por grupo de processos, timeout, distinção de conclusão desconhecida e limite de journal.
+- Fila durável para comandos controlados `nexus-re-cases` quando há mais de três processos background ativos; comandos não controlados ou com texto semelhante a segredo são recusados em vez de persistidos.
+- Reverse Engineering Studio distingue processos em fila, recuperados, com timeout, conclusão desconhecida ou parados por limite de saída, sem reivindicar evidência antes da saída válida.
+
+### Validation
+- Validação live final e limitações registradas em `docs/VALIDATION_NEXUS_6_0_ALPHA29.md`.
+- Continua sendo prerelease: checkpoints internos específicos das ferramentas Craft, pipeline completo de reconstrução e validação física ARM64 permanecem pendentes; não é a versão final completa.
+
+## [6.0.0-alpha28] - 2026-12-10
+
+### Added
+- Execução Craft em segundo plano por processos reais do bridge Termux autenticado, com identificador cancelável, status/logs e bloqueio de análise duplicada no mesmo caso.
+- Inventário controlado de artefatos por caso com caminho relativo, tipo, tamanho, SHA-256 e recusa de links/arquivos fora do workspace.
+- Exportação/compartilhamento controlado de artefatos pela interface, com download streaming de volta ao app e verificação de integridade SHA-256.
+- Servidor Termux 1.2.0 com leitura binária confinada ao workspace `nexus-re-cases` e hash de verificação.
+
+### Validation
+- 1.658 testes unitários por flavor sem falhas; validação live final e limitações registradas em `docs/VALIDATION_NEXUS_6_0_ALPHA28.md`.
+- Continua sendo prerelease: recuperação de processos após morte do bridge/servidor ainda é explicitamente limitada; não é a versão final completa.
+
+## [6.0.0-alpha27] - 2026-12-10
+
+### Added
+- Navegador persistente de investigações Craft: casos `nexus-re-cases` podem ser listados e reabertos no Reverse Engineering Studio sem repetir análises.
+- Evidências `.cany` passam a aparecer como registros navegáveis com operação, resumo, confiança, autoridade quando informada, cobertura e acesso ao detalhe resumido.
+- Nova ferramenta curada `craft_cases` para o agente verificar investigações anteriores antes de repetir trabalho.
+
+### Validation
+- Comparação de versões pela UI validada no emulador com evidência `core_archives_compare` real.
+- Análise de seções nativas pela UI validada no emulador com evidência `native_sections_list` real.
+- Esta continua sendo uma prerelease de engenharia reversa; validação física Galaxy A54 e fluxos avançados permanecem pendentes.
+
+## [6.0.0-alpha26] - 2026-12-10
+
+### Added
+- Primeira integração real NEXUS × Craft Anything: ponte CLI controlada, proxy MCP stdio autenticado, descoberta progressiva de toolsets e superfície curada `craft_*`.
+- Reverse Engineering Studio com modo simples/avançado, instalação pinada por SHA-256, análise APK/triage/nativo, comparação, evidências e ações MCP reais.
+- Anexos binários locais com hash/metadados, transferência streaming confinada para workspaces `nexus-re-cases` e cópias verificadas antes da análise.
+- Documentação de auditoria/integração, matriz de compatibilidade e NOTICE de atribuição Craft Anything.
+
+### Validation
+- Emulador Android x86_64/Termux: app analisou APK real via CLI e via MCP com evidência persistida; descoberta MCP retornou 17 toolsets; análise retornou `android_package_show` com assinatura v1/v2/v3 verificada.
+- Validação física Galaxy A54 ARM64 e integração completa de reconstrução/ferramentas pesadas continuam pendentes; esta não é a versão estável final.
+
 ## [6.0.0-alpha25] - 2026-12-10
 
 ### Universal Agent Platform alpha 25

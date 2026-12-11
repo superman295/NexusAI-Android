@@ -18,6 +18,11 @@ class AttachmentsColumnTest {
         assertEquals(list, AttachmentsColumn.decode(AttachmentsColumn.encode(list)))
     }
 
+    @Test fun binaryMetadataRoundTrips() {
+        val binary = Attachment.binary("a.apk", "app.apk", "/data/data/com.nexusai.android/files/attachments/a.apk", 123, "abc123")
+        assertEquals(listOf(binary), AttachmentsColumn.decode(AttachmentsColumn.encode(listOf(binary))))
+    }
+
     @Test fun sameFileTwiceGetsDistinctKeys() {
         val a = Attachment.text("notes.txt", "x")
         val b = Attachment.text("notes.txt", "x")

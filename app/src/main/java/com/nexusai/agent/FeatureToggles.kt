@@ -30,6 +30,7 @@ object FeatureToggles {
         Group("local_ai", "Local offline AI", "IA local offline", listOf("local_ai_")),
         Group("api", "Local API and webhooks", "API local e webhooks", listOf("local_api_", "webhook_")),
         Group("security", "Security scans", "Verificações de segurança", listOf("security_scan")),
+        Group("reverse", "Reverse engineering", "Engenharia reversa", listOf("craft_")),
         Group("minecraft", "Minecraft and LeviLauncher", "Minecraft e LeviLauncher", listOf("minecraft_", "bedrock_", "levilauncher_")),
         Group("background", "Background autonomous tasks", "Tarefas autônomas em segundo plano", listOf("bg_")),
         Group("workflows", "Workflow Builder", "Workflow Builder", listOf("workflow_")),

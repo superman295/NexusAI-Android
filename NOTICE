@@ -1,0 +1,18 @@
+NEXUS AI Android
+================
+
+This project integrates with and distributes a separately built command-line
+artifact of Craft Anything for Android/Termux in prerelease assets.
+
+Craft Anything
+Copyright 2026 ArtCraft Team and contributors
+Licensed under MIT OR Apache-2.0
+
+ArtCraft and Craft Anything names, marks and logos are not licensed for use as
+trademarks. This integration does not copy the upstream desktop application or
+repository wholesale; it uses the upstream CLI/MCP engine as an external tool
+and preserves attribution.
+
+Upstream repository: https://github.com/storytold/craft-anything
+Pinned audited upstream commit for the initial Android/NDK proof build:
+c4412fce8bdec458df093e0e1fcd2a2090105159

@@ -74,6 +74,33 @@ data class TermuxCommandResult(
 }
 
 @Serializable
+data class TermuxMcpBridgeResult(
+    val success: Boolean,
+    val httpCode: Int = 0,
+    val body: String = "",
+    val error: String = "",
+)
+
+@Serializable
+data class TermuxBinaryWriteResult(
+    val success: Boolean,
+    val path: String = "",
+    val bytes: Long = 0L,
+    val sha256: String = "",
+    val error: String = "",
+)
+
+@Serializable
+data class TermuxBinaryReadResult(
+    val success: Boolean,
+    val path: String = "",
+    val localPath: String = "",
+    val bytes: Long = 0L,
+    val sha256: String = "",
+    val error: String = "",
+)
+
+@Serializable
 data class TermuxProcessInfo(
     val id: String,
     val command: String,
@@ -82,6 +109,27 @@ data class TermuxProcessInfo(
     val running: Boolean,
     val startedAtMs: Long,
     val exitCode: Int? = null,
+    val recovered: Boolean = false,
+    val completionUnknown: Boolean = false,
+    val cancelled: Boolean = false,
+    val timedOut: Boolean = false,
+    val journalLimited: Boolean = false,
+    val queued: Boolean = false,
+)
+
+@Serializable
+data class TermuxProcessLog(
+    val id: String,
+    val running: Boolean,
+    val exitCode: Int?,
+    val stdout: String,
+    val stderr: String,
+    val recovered: Boolean = false,
+    val completionUnknown: Boolean = false,
+    val cancelled: Boolean = false,
+    val timedOut: Boolean = false,
+    val journalLimited: Boolean = false,
+    val queued: Boolean = false,
 )
 
 @Serializable

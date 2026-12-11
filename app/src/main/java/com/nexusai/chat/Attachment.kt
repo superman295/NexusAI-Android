@@ -8,7 +8,7 @@ import java.io.File
 import java.io.IOException
 import java.util.UUID
 
-enum class AttachmentKind { IMAGE, TEXT }
+enum class AttachmentKind { IMAGE, TEXT, BINARY }
 
 /**
  * Something the user attached to a message. An IMAGE is a downscaled JPEG the app copied into its own storage;
@@ -22,6 +22,9 @@ data class Attachment(
     val file: String? = null,
     val name: String? = null,
     val text: String? = null,
+    val path: String? = null,
+    val sizeBytes: Long? = null,
+    val sha256: String? = null,
     val id: String = UUID.randomUUID().toString(),
 ) {
     companion object {
@@ -33,6 +36,15 @@ data class Attachment(
         fun image(file: String, name: String? = null) = Attachment(AttachmentKind.IMAGE, file = file, name = name)
 
         fun text(name: String, text: String) = Attachment(AttachmentKind.TEXT, name = name, text = text.take(MAX_TEXT_CHARS))
+
+        fun binary(file: String, name: String, path: String, sizeBytes: Long, sha256: String) = Attachment(
+            AttachmentKind.BINARY,
+            file = file,
+            name = name,
+            path = path,
+            sizeBytes = sizeBytes,
+            sha256 = sha256,
+        )
 
         /** A new conversation's title: the text, or what was attached when the message is only that. */
         fun title(text: String, attachments: List<Attachment>, maxChars: Int = 30): String = when {

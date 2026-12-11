@@ -2,4 +2,5 @@
 <!-- Camera shots land here (TakePicture needs a content URI) before they are downscaled into files/attachments. -->
 <paths>
     <cache-path name="camera" path="camera/" />
+    <files-path name="craft_exports" path="craft-exports/" />
 </paths>

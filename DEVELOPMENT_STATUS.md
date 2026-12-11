@@ -1,3 +1,42 @@
+## 2026-12-10 — NEXUS 6.0.0-alpha30 validation candidate
+
+- Implementada integração inicial real do pipeline Craft Anything Study → Build → Check → Refine → Ready: configuração/inspeção de backends, início background gerenciado, leitura de `rebuild/craft.json` e superfícies `craft_rebuild_*`/UI.
+- Chaves do provedor ativo só são copiadas após confirmação explícita e passam pelo mapa de ambiente do bridge HTTP autenticado; nunca entram no texto shell persistido. A operação recusa fallback RUN_COMMAND.
+- Target/request são escritos como arquivos controlados dentro do caso e lidos pelo shell em runtime, evitando vazar pedidos/URLs no journal durável de processos.
+- Rebuild usa timeout background de 10 minutos. IDs estáveis agora incluem backend/stack, corrigindo falha real encontrada na validação: upstream não permite trocar `--build-with` em um projeto já criado, então uma nova variante de stack precisa de caso separado.
+- Validação controlada no emulador com backend determinístico `MockLocal`: comando manual Deep com alvo `.so` executou `core target triage`, Build e Checks, terminando `ready` upstream com mecânica/behavior ainda não medido; processo iniciado pela UI/APK final terminou exit 0, manifest `ready`, stack Python e checks build/app-screenshot passaram; caso `refinelive1` validou Refine real: primeiro build com SyntaxError, melhoria upstream e segundo ciclo de checks aprovado.
+- Limitação essencial: MockLocal prova orquestração/integração, não capacidade de modelo real nem fidelidade de reconstrução. Provedor real, validação física ARM64 e uso espontâneo em conversa permanecem pendentes.
+- Estado: alpha30 em validação local; não é a versão final completa da plataforma 6.0 nem a plataforma completa de engenharia reversa.
+
+## 2026-12-10 — NEXUS 6.0.0-alpha29 validation candidate
+
+- Servidor Termux atualizado para 1.3.0 com journal durável de processos background: metadados JSON, stdout/stderr em arquivos limitados, status de saída atômico, reconciliação por marcador de processo/PID e distinção explícita de conclusão desconhecida.
+- Processos background continuam independentes do processo servidor porque stdout/stderr vão diretamente para journal files; timeout, limite de journal e cancelamento observam o grupo de processos.
+- Validação live no emulador: processo Craft repetido `recovdone2` permaneceu running após reinício real do servidor e terminou exit 0 com log; `recovcraft` recuperado foi cancelado e terminou exit -15.
+- Implementada fila durável controlada: máximo de três processos background ativos; comandos `nexus-re-cases` excedentes entram em fila persistida, enquanto comandos não controlados, com env override ou texto secret-like são recusados em vez de persistidos.
+- Validação live da fila no emulador: `qlqueued` permaneceu queued após restart, iniciou quando uma vaga abriu e terminou exit 0 com `queued-live-ran`; comando não controlado foi recusado com exit 125.
+- Reverse Engineering Studio passa a distinguir queued/recovered/timed out/completion unknown/output-limit sem reivindicar evidência antes de saída válida.
+- Estado: alpha29 validada localmente neste ambiente; não é a versão final completa da plataforma 6.0 nem a plataforma completa de engenharia reversa.
+
+## 2026-12-10 — NEXUS 6.0.0-alpha28 validation candidate
+
+- Implementada execução Craft em segundo plano usando processos reais do bridge HTTP autenticado do Termux: `craft_bg_analyze`, `craft_bg_compare`, `craft_bg_status` e `craft_bg_cancel` expõem identificadores canceláveis, logs finais e evidência somente depois de saída bem-sucedida verificada.
+- Interface ganhou início/acompanhamento/cancelamento de análises em segundo plano e recusa de nova análise concorrente no mesmo caso, evitando escritas simultâneas no projeto `.cany`.
+- Implementado inventário controlado de artefatos do caso, sem seguir symlinks, com tipo/tamanho/hash e proteção contra caminhos fora de `nexus-re-cases`.
+- Implementada exportação/compartilhamento controlado: servidor Termux 1.2.0 lê binários apenas dentro do workspace controlado, o app baixa para armazenamento privado, verifica SHA-256 e compartilha por FileProvider.
+- Limitação honesta preservada: o registro de processos do servidor Termux é em memória; se o servidor/Android matar o bridge, a continuidade do processo não é inventada, embora evidências `.cany` persistam.
+- Validação unitária antes do build final: 1.658 testes/flavor, 0 falhas/erros, 1 skipped; validação live final registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA28.md`.
+- Estado: alpha28 validada localmente neste ambiente; não é a versão final completa da plataforma 6.0 nem a plataforma completa de engenharia reversa.
+
+## 2026-12-10 — NEXUS 6.0.0-alpha27 validation candidate
+
+- Implementado navegador persistente de investigações Craft no Reverse Engineering Studio: casos `.cany` existentes são listados automaticamente, podem ser reabertos sem repetir análise e exibem evidências resumidas navegáveis.
+- Adicionada ferramenta curada `craft_cases`, permitindo que o agente verifique investigações anteriores antes de repetir trabalho.
+- Evidências ausentes/incompletas não são inventadas: quando o resumo upstream omite autoridade, a UI informa explicitamente `not reported`/`não informado`.
+- Validação live do APK final no emulador: listagem automática de 10 casos, abertura de `apk-49d062319c9fe354` com evidência persistida e análise nativa `native_sections_list` em Deep mode retornando evidência real `ev_5085d3a7fbcf7aef52aabf080327229522e355e31e555aacd813299cdede7788`.
+- Validação final completa registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA27.md`: 1.655 testes/flavor, 0 falhas/erros, lint/build/assinatura/zipalign aprovados e atualização alpha26→alpha27 preservada no emulador.
+- Estado: alpha27 validada localmente neste ambiente; não é a versão final completa da plataforma 6.0 nem a plataforma completa de engenharia reversa.
+
 ## 2026-12-10 — NEXUS 6.0.0-alpha25 validation candidate
 
 - Corrigida lacuna de integridade em projetos: `ProjectWorkspaceStore.createOrImport` agora rejeita diretório canônico já importado dentro do mutex, cobrindo corridas entre UI/agente e aliases de caminho.
@@ -405,3 +444,34 @@ Final 3.0.0 validation: 1,347 unit tests passed (0 failures/errors, 1 skipped); 
 - Aplicadas correções principais B2-B6, B9-B12: confirmações/injeção/auditoria foram auditadas como já presentes; cancelamento e `Throwable` corrigidos; painel local passou a usar cookie HttpOnly; limites do servidor confirmados; ProGuard corrigido mantendo a regra ampla do osmdroid porque o encolhimento estreito tornou o R8 impraticável; wake word protegido; CI já exigido agora cobre os dois flavors.
 - B1 implementado com flavors `full`/`lite`; `full` preserva OCR offline e `lite` reduz dependência embutida usando Play Services.
 - B7 (divisão de arquivos muito grandes) e a remoção total de todos os `!!` ficam como refatoração estrutural posterior: não são correções funcionais seguras para aplicar em massa sem risco de regressão.
+
+## 2026-12-10 — Auditoria Craft Anything para Reverse Engineering Studio
+
+- Auditoria real do Craft Anything concluída no commit `c4412fce8bdec458df093e0e1fcd2a2090105159` e documentada em `docs/CRAFT_ANYTHING_AUDIT.md`.
+- Provas obtidas: CLI Linux executada; descoberta dinâmica com 336 comandos/capacidades; MCP stdio progressivo validado; APK NEXUS alpha25 analisado com evidências `.cany`.
+- Compatibilidade Android comprovada parcialmente: binário `aarch64-linux-android` compilado com NDK 27.2.12479018 e linker `/system/bin/linker64`; binário `x86_64-linux-android` executado no Termux do emulador.
+- No emulador/Termux, o Craft analisou o APK alpha25 e uma biblioteca ARM64 `.so` com exit 0 e evidências persistidas. Isto não é ainda integração NEXUS nem validação física ARM64.
+- Decisão técnica: iniciar por bridge CLI controlada e binário Android/NDK pinado; MCP progressivo completo exige adapter porque o NEXUS atual é HTTP/SSE-only, cacheia tools e limita 40 ferramentas por servidor.
+- Próximos passos: implementar prova de integração NEXUS→Craft, armazenamento de casos/evidências, anexos binários/APK, distribuição verificada do CLI Android e testes reais.
+
+## 2026-12-10 — Craft Anything alpha26 (núcleo inicial, não final)
+
+### Implementado
+- Ponte real NEXUS→Craft Anything em `com.nexusai.reverse`: CLI controlada, descoberta MCP progressiva, política conservadora de ferramentas, workspaces `nexus-re-cases`, evidências `.cany` e instalação pinada por SHA-256.
+- Proxy `/craft-mcp` no `termux-mcp-server` 1.1.0 para transformar o MCP stdio upstream em chamadas localhost autenticadas; endpoint binário streaming confinado a `nexus-re-cases` com SHA-256 e escrita atômica.
+- Anexos binários locais passaram a preservar caminho/tamanho/hash sem injetar bytes no contexto do modelo; orientação no histórico direciona `craft_analyze`/`craft_compare`.
+- Reverse Engineering Studio simples/avançado integrado ao hub; validação de UI descobriu e corrigiu um bug real em que o estado do motor nunca era atualizado após `craft_status`.
+- Documentação `docs/CRAFT_ANDROID_INTEGRATION.md` e `NOTICE` com atribuição/licença upstream.
+
+### Evidências de validação
+- Suíte completa final: 1.653 testes/flavor, 0 falhas, 0 erros, 1 skipped; `lintLiteRelease`, `lintFullRelease`, `assembleLiteRelease` e `assembleFullRelease` aprovados.
+- Testes Python do servidor endurecido: 5/5; proxy MCP live retornou `craft-anything`/`0.7.0` após hardening de reinicialização/serialização.
+- APK lite release alpha26 assinado/zipalinhado instalado in-place sobre alpha25 no emulador (`versionCode` 45→46), preservando assinatura esperada.
+- Reverse Engineering Studio no APK release final exibiu `Ready · craft-anything-cli 0.7.0` e analisou APK real em Deep mode com evidência `ev_295a43d40116ac8ecba212887ca1b292f929cd4790451dc6d568ea922507db84`.
+- Após publicação dos assets alpha26, `Install pinned CLI` baixou o asset x86_64 da release, verificou SHA-256 `7ab1d05990395abc6fc026e3ab09c1099c14405752950bbfadcf16b7edc6e8d0` e executou `craft-anything-cli 0.7.0` no Termux do emulador.
+- Em validações de implementação/debug: descoberta MCP retornou 17 toolsets/38 ferramentas visíveis; `android_package_show` via MCP retornou evidência persistida para APK real; proxy manual retornou evidência `ev_0700935907cf4d2091529d5c1009f9c250bb682f392f4b45d3e9474fae9f3e08`.
+- Comparação alpha24→alpha25 no Termux retornou evidência `ev_e21a762590fa0fa16817bb0e4a4250076cee560c05e5bf47c4c63c8171f63195` com 5 adicionados, 5 removidos, 8 alterados e 1.368 inalterados.
+- Relatório detalhado: `docs/VALIDATION_NEXUS_6_0_ALPHA26.md`.
+
+### Não concluído / não declarado
+- Não é a plataforma final completa de engenharia reversa. Galaxy A54 ARM64 físico, validação com assets pinados publicados, reconstrução Study→Build→Check→Refine→Ready, roteamento remoto dedicado, fila durável específica, ferramentas pesadas JADX/Apktool/Ghidra/Frida/adb/browser avançado e fluxo completo de jogos/web continuam pendentes ou bloqueados conforme a matriz.

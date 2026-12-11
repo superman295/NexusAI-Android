@@ -21,6 +21,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.security.MessageDigest
 import java.util.Base64
 import java.util.UUID
 
@@ -106,7 +107,7 @@ class AttachmentStore(context: Context) {
             when {
                 mime == "application/pdf" || name.endsWith(".pdf", ignoreCase = true) -> pdf(uri, name)
                 isText(mime, name) -> text(uri, name)
-                else -> Result.Refused(UNSUPPORTED)
+                else -> binary(uri, name)
             }
         } catch (e: CancellationException) {
             throw e
@@ -199,6 +200,58 @@ class AttachmentStore(context: Context) {
         return Result.Added(listOf(Attachment.text(if (cut) tr("$name (first 20,000 characters)", "$name (앞 20,000자)", "$name (primeiros 20.000 caracteres)") else name, text)))
     }
 
+    /**
+     * Stores an APK/ELF/archive/other binary without sending its bytes to the model. The metadata carries the
+     * app-private path and SHA-256 so local reverse-engineering tools can transfer it into a controlled workspace.
+     */
+    private fun binary(uri: Uri, name: String): Result {
+        val input = context.contentResolver.openInputStream(uri) ?: return Result.Refused(tr("Couldn't read the file", "파일을 읽지 못했어요", "Não foi possível ler o arquivo"))
+        val extension = name.substringAfterLast('.', "").lowercase().take(12).filter { it.isLetterOrDigit() }
+        val file = File(dir, "${UUID.randomUUID()}" + if (extension.isNotEmpty()) ".$extension" else ".bin")
+        val digest = MessageDigest.getInstance("SHA-256")
+        var size = 0L
+        var tooLarge = false
+        try {
+            input.buffered(256 * 1024).use { source ->
+                file.outputStream().buffered(256 * 1024).use { out ->
+                    val buf = ByteArray(256 * 1024)
+                    while (true) {
+                        val n = source.read(buf)
+                        if (n < 0) break
+                        if (size + n > MAX_BINARY_BYTES) {
+                            tooLarge = true
+                            break
+                        }
+                        out.write(buf, 0, n)
+                        digest.update(buf, 0, n)
+                        size += n
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            file.delete()
+            throw e
+        }
+        if (tooLarge) {
+            file.delete()
+            return Result.Refused(tr("This binary file is larger than 1 GiB", "이 바이너리 파일은 1GiB보다 커요", "Este arquivo binário é maior que 1 GiB"))
+        }
+        if (size == 0L) {
+            file.delete()
+            return Result.Refused(tr("This file is empty", "빈 파일이에요", "Este arquivo está vazio"))
+        }
+        val sha = digest.digest().joinToString("") { "%02x".format(it) }
+        val attachment = Attachment.binary(file.name, name, file.absolutePath, size, sha)
+        return Result.Added(
+            listOf(attachment),
+            tr(
+                "Binary file attached for local analysis; its bytes are not sent as chat text",
+                "로컬 분석용 바이너리 파일을 붙였어요. 바이트는 채팅 글자로 보내지 않아요",
+                "Arquivo binário anexado para análise local; os bytes não são enviados como texto da conversa",
+            ),
+        )
+    }
+
     private fun decode(source: ImageDecoder.Source): Attachment {
         // ImageDecoder applies the EXIF rotation; the target size keeps the aspect ratio either way.
         val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
@@ -254,6 +307,7 @@ class AttachmentStore(context: Context) {
     companion object {
         private const val TAG = "AttachmentStore"
         const val PDF_PAGES = 3
+        const val MAX_BINARY_BYTES = 1024L * 1024L * 1024L
         val USE_SIDE_BUTTON get() = tr("Use the side button sheet for the screen you just saw", "방금 본 화면은 측면 버튼 시트에서 쓰세요")
         val NEED_SERVICE get() = tr("Turn on the accessibility service to use the last screen", "방금 화면을 쓰려면 접근성 서비스를 켜 주세요")
         val UNSUPPORTED get() = tr("Only text or PDF files can be attached", "텍스트나 PDF 파일만 붙일 수 있어요")
