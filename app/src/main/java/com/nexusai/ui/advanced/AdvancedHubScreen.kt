@@ -110,6 +110,7 @@ private enum class HubTab(val en: String, val pt: String) {
     PROJECTS("Projects", "Projetos"),
     STUDIO("Creative Studio", "Estúdio criativo"),
     REVERSE("Reverse Engineering Studio", "Estúdio de engenharia reversa"),
+    EVOLUTION("Evolution Center", "Centro de evolução"),
     IDE("Files and IDE", "Arquivos e IDE"),
     TERMUX("Local terminal", "Terminal local"),
     REMOTE("Remote terminal", "Terminal remoto"),
@@ -138,7 +139,7 @@ private enum class HubSection(val en: String, val pt: String, val tabs: List<Hub
     TERMINAL("Terminal and execution", "Terminal e execução", listOf(HubTab.TERMUX, HubTab.REMOTE)),
     AUTOMATION("Tasks and automation", "Tarefas e automação", listOf(HubTab.ROUTINES, HubTab.WORKFLOWS, HubTab.BACKGROUND, HubTab.PERSISTENT)),
     TOOLS("Tools and creation", "Ferramentas e criação", listOf(HubTab.PLUGINS, HubTab.STUDIO, HubTab.REVERSE)),
-    MEMORY("Memory and security", "Memória e segurança", listOf(HubTab.MEMORY, HubTab.SECURITY)),
+    MEMORY("Memory and security", "Memória e segurança", listOf(HubTab.EVOLUTION, HubTab.MEMORY, HubTab.SECURITY)),
     ;
 
     fun label(): String = hubTr(en, pt)
@@ -164,6 +165,7 @@ private fun tabPurpose(tab: HubTab): String = when (tab) {
     HubTab.PERSISTENT -> hubTr("Create supervised long-term objectives awakened by schedules and events.", "Crie objetivos supervisionados de longo prazo despertados por agendas e eventos.")
     HubTab.STUDIO -> hubTr("Edit timelines, mix sound and export a verified MP4.", "Edite cenas, misture trilhas e exporte um MP4 verificado.")
     HubTab.REVERSE -> hubTr("Analyze authorized APKs, native libraries and artifacts with Craft Anything evidence, controlled cases and Clean room or Deep mode.", "Analise APKs, bibliotecas nativas e artefatos autorizados com evidências Craft Anything, casos controlados e modo Clean room ou Deep.")
+    HubTab.EVOLUTION -> hubTr("Inspect real learned experiences, adaptive harness versions, experiments and rollback controls.", "Inspecione experiências aprendidas reais, versões do harness adaptativo, experimentos e controles de reversão.")
     HubTab.PROJECTS -> hubTr("Open projects, plans, recovery points and validation flows.", "Abra projetos, planos, pontos de recuperação e validação.")
     HubTab.IDE -> hubTr("Edit code, inspect symbols, validate syntax and audit project security.", "Edite código, inspecione símbolos, valide sintaxe e audite segurança do projeto.")
     HubTab.GITHUB -> hubTr("Connect repositories, branches, commits, pull requests and Actions.", "Conecte repositórios, branches, commits, pull requests e Actions.")
@@ -195,6 +197,7 @@ private fun HubTab.searchTerms(): String = when (this) {
     HubTab.AGENTS -> "agentes subagentes equipe planner executor auditor delegar coordenar revisão tokens cancelar multiagente"
     HubTab.STUDIO -> "estúdio vídeo filme edição áudio timeline narração fotografia legenda reels mp4"
     HubTab.REVERSE -> "engenharia reversa apk dex binário elf so biblioteca nativa craft evidência decompilar comparar versões jogo arquivo"
+    HubTab.EVOLUTION -> "evolução aprendizado experiências harness estratégias adaptativo rollback experimentos memória operacional"
     HubTab.PROJECTS -> "minecraft bedrock addon build projeto checkpoint plano"
     HubTab.IDE -> "editor json xml código índice semântico arquivo sintaxe"
     HubTab.TERMUX -> "terminal shell comando android python processo docker container runtime runtimes execução manual"
@@ -280,6 +283,7 @@ fun AdvancedHubScreen(
                         HubTab.PROJECTS -> ProjectsTab()
                         HubTab.STUDIO -> com.nexusai.ui.studio.StudioScreen(onRunPromptInChat)
                         HubTab.REVERSE -> ReverseEngineeringStudioScreen()
+                        HubTab.EVOLUTION -> EvolutionCenterScreen()
                         HubTab.IDE -> IdeTab()
                         HubTab.TERMUX -> TermuxTab()
                         HubTab.REMOTE -> RemoteSshTab()

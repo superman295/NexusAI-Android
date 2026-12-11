@@ -1,5 +1,36 @@
 # Changelog — NEXUS AI
 
+## [6.0.0-alpha32] - 2026-12-10
+
+### Adicionado
+- O ciclo de evolução operacional agora usa transições reais de avaliação/teste: versões propostas/aprovadas/suspensas podem entrar em avaliação, avançar para teste controlado, ser rejeitadas/suspensas em falha e manter aprovação como decisão separada de segurança.
+- Ativação gradual de versões do harness adaptativo: orientação aprovada pode valer inicialmente apenas nos modos Adaptativo/Evolução profunda e depois ser ampliada explicitamente para todos os modos após validação.
+- O Evolution Center passa a mostrar histórico persistido de snapshots e comparação honesta por linhas com a versão anterior do harness.
+- Comandos adaptativos determinísticos em português funcionam sem credenciais de provedor para revisar aprendizado da semana, aprender com erros, rejeitar estratégia, comparar versões, propor skill reutilizável, ativar evolução profunda na conversa e analisar melhoria com dados medidos.
+- `adaptive_evolution_decide` expõe ações de avaliação/teste/rollout ao agente sem conceder novas permissões.
+
+### Segurança
+- Comandos adaptativos diretos usam formas imperativas estreitas e não contornam aprovação, orçamento, confirmação nem validação de superfícies executáveis; respostas locais de comando não são contadas como execuções de modelo.
+- Sucesso em teste nunca substitui aprovação explícita de componentes que exigem aprovação.
+
+## [6.0.0-alpha31] - 2026-12-10
+
+
+### Added
+- Adaptive Intelligence alpha inspired by Harness²: structured persistent operational memory, selective retrieval, eight editable harness surfaces, approval-gated evolution versions, snapshots and rollback.
+- Propose–Probe–Compose bounded parallel/sequential experiments using supervised read-only probe subagents, with token/time/tool-call/memory/cost limits and evidence-based scoring.
+- Objective self-evaluation, controlled error-recovery memory, recurring-workflow skill proposals, measured regression audit/reversal, EXPERIENCE.md import/export and background local consolidation.
+- Portuguese Evolution Center with real measured metrics, editing/deletion/privacy controls, budgets, activation/rollback and experiment/evaluation history.
+- Chat transparency for adaptive experiences used and newly registered memories/proposals.
+
+### Security
+- Adaptive content is unprivileged operational data, never security policy. Credential-like content is redacted/rejected; English and Portuguese prompt-injection patterns are quarantined.
+- Executable script/skill/plugin evolution requires validation and explicit approval; deletion of evidence suspends derived improvements; full wipe removes adaptive tables.
+
+### Validation
+- Final validation documented in `docs/VALIDATION_NEXUS_6_0_ALPHA31.md`: 1,693 tests per flavor with 0 failures/errors, lint/build/signature/zipalign passed, emulator update preserved schema v9, controlled no-cost failure produced Portuguese memory/proposal/evaluation, and force-stop/reopen preserved adaptive data.
+- This remains a prerelease: no physical ARM64 validation, no causal efficiency benchmark and no paid-provider Propose–Probe–Compose evidence; it is not proof of real-model self-evolution.
+
 ## [6.0.0-alpha30] - 2026-12-10
 
 ### Added

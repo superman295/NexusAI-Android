@@ -6,7 +6,7 @@ package com.nexusai.chat
  * [create] (as v3 does), so a new and an upgraded database end up with the same schema.
  */
 object ChatDbSchema {
-    const val VERSION = 8
+    const val VERSION = 9
 
     /** Version 2 as created: conversations and messages, with cards_json. */
     private val v2: List<String> = listOf(
@@ -96,6 +96,59 @@ object ChatDbSchema {
         "CREATE TABLE understand_calls (day TEXT PRIMARY KEY, n INTEGER NOT NULL, last_at INTEGER NOT NULL)",
     )
 
+
+
+    /**
+     * v9: NEXUS Adaptive Intelligence. Structured operational experiences, versioned evolution components,
+     * experiments, run/evaluation evidence and local learning settings. These tables never store provider keys;
+     * adaptive content is operational data and cannot alter the protected security core.
+     */
+    private val v9: List<String> = listOf(
+        "CREATE TABLE adaptive_experiences (id TEXT PRIMARY KEY, category TEXT NOT NULL, title TEXT NOT NULL, " +
+            "description TEXT NOT NULL, cue TEXT NOT NULL, lesson TEXT NOT NULL, evidence TEXT NOT NULL, " +
+            "confidence TEXT NOT NULL, status TEXT NOT NULL, task_origin TEXT NOT NULL, conversation_id INTEGER, " +
+            "project_id TEXT NOT NULL, provider TEXT NOT NULL, model TEXT NOT NULL, tools_json TEXT NOT NULL, " +
+            "environment TEXT NOT NULL, problem TEXT NOT NULL, solution TEXT NOT NULL, result TEXT NOT NULL, " +
+            "scope TEXT NOT NULL, version INTEGER NOT NULL, trust TEXT NOT NULL, tags_json TEXT NOT NULL, " +
+            "validation_json TEXT NOT NULL, embedding_json TEXT NOT NULL, use_count INTEGER NOT NULL DEFAULT 0, " +
+            "success_count INTEGER NOT NULL DEFAULT 0, failure_count INTEGER NOT NULL DEFAULT 0, " +
+            "active INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, " +
+            "content_hash TEXT NOT NULL UNIQUE)",
+        "CREATE INDEX idx_adaptive_experiences_lookup ON adaptive_experiences(active, category, provider, model, updated_at)",
+        "CREATE VIRTUAL TABLE adaptive_experiences_fts USING fts4(title, description, cue, lesson, evidence, tags)",
+        "CREATE TRIGGER adaptive_experiences_fts_insert AFTER INSERT ON adaptive_experiences BEGIN " +
+            "INSERT INTO adaptive_experiences_fts(docid, title, description, cue, lesson, evidence, tags) " +
+            "VALUES (new.rowid, new.title, new.description, new.cue, new.lesson, new.evidence, new.tags_json); END",
+        "CREATE TRIGGER adaptive_experiences_fts_update AFTER UPDATE ON adaptive_experiences BEGIN " +
+            "UPDATE adaptive_experiences_fts SET title = new.title, description = new.description, cue = new.cue, " +
+            "lesson = new.lesson, evidence = new.evidence, tags = new.tags_json WHERE docid = old.rowid; END",
+        "CREATE TRIGGER adaptive_experiences_fts_delete AFTER DELETE ON adaptive_experiences BEGIN " +
+            "DELETE FROM adaptive_experiences_fts WHERE docid = old.rowid; END",
+        "CREATE TABLE adaptive_evolution (id TEXT PRIMARY KEY, component_type TEXT NOT NULL, component_id TEXT NOT NULL, " +
+            "name TEXT NOT NULL, status TEXT NOT NULL, approval TEXT NOT NULL, version INTEGER NOT NULL, " +
+            "parent_version INTEGER, content TEXT NOT NULL, metadata_json TEXT NOT NULL, evidence_ids_json TEXT NOT NULL, " +
+            "metrics_json TEXT NOT NULL, requires_approval INTEGER NOT NULL, risk TEXT NOT NULL, active INTEGER NOT NULL, " +
+            "created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)",
+        "CREATE INDEX idx_adaptive_evolution_lookup ON adaptive_evolution(component_type, component_id, active, status)",
+        "CREATE TABLE adaptive_snapshots (id TEXT PRIMARY KEY, reason TEXT NOT NULL, state_json TEXT NOT NULL, created_at INTEGER NOT NULL)",
+        "CREATE TABLE adaptive_experiments (id TEXT PRIMARY KEY, task TEXT NOT NULL, mode TEXT NOT NULL, " +
+            "status TEXT NOT NULL, proposals_json TEXT NOT NULL, results_json TEXT NOT NULL, winner_probe_id TEXT NOT NULL, " +
+            "composed TEXT NOT NULL, score REAL NOT NULL, metadata_json TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)",
+        "CREATE TABLE adaptive_runs (id TEXT PRIMARY KEY, conversation_id INTEGER, task_hash TEXT NOT NULL, " +
+            "task_text TEXT NOT NULL, domain TEXT NOT NULL, provider TEXT NOT NULL, model TEXT NOT NULL, mode TEXT NOT NULL, " +
+            "status TEXT NOT NULL, started_at INTEGER NOT NULL, finished_at INTEGER, steps INTEGER NOT NULL, " +
+            "input_tokens INTEGER NOT NULL, output_tokens INTEGER NOT NULL, cost_usd REAL NOT NULL, tool_calls INTEGER NOT NULL, " +
+            "tools_json TEXT NOT NULL, files_json TEXT NOT NULL, error_category TEXT NOT NULL, summary TEXT NOT NULL, " +
+            "strategy_id TEXT NOT NULL, metadata_json TEXT NOT NULL)",
+        "CREATE INDEX idx_adaptive_runs_task ON adaptive_runs(task_hash, provider, model, finished_at)",
+        "CREATE TABLE adaptive_evaluations (id TEXT PRIMARY KEY, target_type TEXT NOT NULL, target_id TEXT NOT NULL, " +
+            "evaluator TEXT NOT NULL, dimension TEXT NOT NULL, result TEXT NOT NULL, quality REAL NOT NULL, " +
+            "reliability REAL NOT NULL, time_ms INTEGER NOT NULL, tokens INTEGER NOT NULL, cost_usd REAL NOT NULL, " +
+            "safety REAL NOT NULL, user_feedback TEXT NOT NULL, details TEXT NOT NULL, created_at INTEGER NOT NULL)",
+        "CREATE INDEX idx_adaptive_evaluations_target ON adaptive_evaluations(target_type, target_id, created_at)",
+        "CREATE TABLE adaptive_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)",
+    )
+
     /** On upgrade only: notifications from the last 48 hours wait for analysis, older ones are skipped. */
     private val v8Seed: List<String> = listOf(
         "INSERT INTO notification_facts (key, posted_at, status, ready_at) SELECT key, posted_at, " +
@@ -104,7 +157,7 @@ object ChatDbSchema {
     )
 
     /** The current schema, for a fresh install: the same statements an upgrade runs, so both end up equal. */
-    val create: List<String> = v2 + v3 + v4 + v5 + v6 + v7 + v8
+    val create: List<String> = v2 + v3 + v4 + v5 + v6 + v7 + v8 + v9
 
     /**
      * After deleting everything (Settings "모든 데이터 지우기"): merges the full-text segments so deleted text
@@ -113,6 +166,7 @@ object ChatDbSchema {
     val compact: List<String> = listOf(
         "INSERT INTO messages_fts(messages_fts) VALUES('optimize')",
         "INSERT INTO memories_fts(memories_fts) VALUES('optimize')",
+        "INSERT INTO adaptive_experiences_fts(adaptive_experiences_fts) VALUES('optimize')",
         "VACUUM",
     )
 
@@ -126,6 +180,7 @@ object ChatDbSchema {
         6 to v6,
         7 to v7,
         8 to v8 + v8Seed,
+        9 to v9,
     )
 
     /** The statements that take a database from [from] to [to], in order. */

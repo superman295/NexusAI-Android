@@ -1323,7 +1323,13 @@ class ToolExecutor(
         return ToolResult(prefix + text, masked, null, null)
     }
 
-    private fun error(reason: String) = ToolResult("ERROR: $reason", null, null, null)
+    private fun error(reason: String): ToolResult {
+        val plan = runCatching { com.nexusai.adaptive.AutoRecoveryPlanner.plan(reason, "FAILED", 1) }.getOrNull()
+        val guidance = if (plan != null && plan.category in setOf("rate_limit", "authentication", "timeout", "resource_limit", "compile_or_build", "network", "permission")) {
+            "\nAdaptive recovery (${plan.category}): ${plan.action} Stop now=${plan.stop}; maxAttempts=${plan.maxAttempts}."
+        } else ""
+        return ToolResult("ERROR: $reason$guidance", null, null, null)
+    }
 
     private fun cancelled() = ToolResult("CANCELLED by user", null, null, null)
 

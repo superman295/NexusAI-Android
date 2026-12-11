@@ -111,6 +111,23 @@ object UniversalToolCatalog {
         "nexus_code_status" to Curated(UniversalToolEnvironment.FILES, UniversalToolRisk.READ_ONLY, emptyList(), listOf("authorized project files"), 30_000),
         "nexus_code_diff" to Curated(UniversalToolEnvironment.FILES, UniversalToolRisk.READ_ONLY, emptyList(), listOf("termux git when repository"), 30_000),
         "nexus_code_finish" to Curated(UniversalToolEnvironment.FILES, UniversalToolRisk.READ_ONLY, emptyList(), listOf("project verification evidence"), 30_000),
+        "adaptive_status" to Curated(UniversalToolEnvironment.INTERNAL, UniversalToolRisk.READ_ONLY, emptyList(), emptyList(), 15_000),
+        "adaptive_experience_save" to Curated(UniversalToolEnvironment.INTERNAL, UniversalToolRisk.LOCAL_CHANGE, emptyList(), listOf("structured adaptive memory"), 15_000),
+        "adaptive_experience_search" to Curated(UniversalToolEnvironment.INTERNAL, UniversalToolRisk.READ_ONLY, emptyList(), listOf("structured adaptive memory"), 15_000),
+        "adaptive_experience_manage" to Curated(UniversalToolEnvironment.INTERNAL, UniversalToolRisk.LOCAL_CHANGE, listOf("explicit confirmation for deletion"), emptyList(), 15_000),
+        "adaptive_experience_export_md" to Curated(UniversalToolEnvironment.INTERNAL, UniversalToolRisk.READ_ONLY, emptyList(), listOf("structured adaptive memory"), 15_000),
+        "adaptive_experience_import_md" to Curated(UniversalToolEnvironment.INTERNAL, UniversalToolRisk.SECURITY_SENSITIVE, listOf("prompt-injection quarantine"), emptyList(), 15_000),
+        "adaptive_evolution_list" to Curated(UniversalToolEnvironment.INTERNAL, UniversalToolRisk.READ_ONLY, emptyList(), emptyList(), 15_000),
+        "adaptive_evolution_propose" to Curated(UniversalToolEnvironment.INTERNAL, UniversalToolRisk.LOCAL_CHANGE, emptyList(), listOf("validated adaptive evidence"), 15_000),
+        "adaptive_evolution_decide" to Curated(UniversalToolEnvironment.INTERNAL, UniversalToolRisk.SECURITY_SENSITIVE, listOf("explicit user confirmation for approval"), emptyList(), 15_000),
+        "adaptive_evolution_activate" to Curated(UniversalToolEnvironment.INTERNAL, UniversalToolRisk.SECURITY_SENSITIVE, listOf("explicit user confirmation"), emptyList(), 15_000),
+        "adaptive_evolution_rollback" to Curated(UniversalToolEnvironment.INTERNAL, UniversalToolRisk.LOCAL_CHANGE, listOf("explicit user confirmation"), emptyList(), 15_000),
+        "adaptive_regression_audit" to Curated(UniversalToolEnvironment.INTERNAL, UniversalToolRisk.LOCAL_CHANGE, listOf("explicit user confirmation"), listOf("measured adaptive run history"), 20_000),
+        "adaptive_recovery_plan" to Curated(UniversalToolEnvironment.INTERNAL, UniversalToolRisk.READ_ONLY, emptyList(), listOf("adaptive error memory"), 15_000),
+        "adaptive_evaluations" to Curated(UniversalToolEnvironment.INTERNAL, UniversalToolRisk.READ_ONLY, emptyList(), listOf("objective evaluation records"), 15_000),
+        "adaptive_settings" to Curated(UniversalToolEnvironment.INTERNAL, UniversalToolRisk.SECURITY_SENSITIVE, listOf("explicit confirmation before DEEP paid-provider experimentation"), emptyList(), 15_000),
+        "adaptive_experiment_start" to Curated(UniversalToolEnvironment.MIXED, UniversalToolRisk.EXTERNAL_WRITE, listOf("explicit user confirmation", "configured provider quota"), listOf("supervised probe subagents"), 30_000),
+        "adaptive_experiment_status" to Curated(UniversalToolEnvironment.INTERNAL, UniversalToolRisk.READ_ONLY, emptyList(), listOf("adaptive experiment store"), 130_000),
     )
 
     fun descriptor(spec: ToolSpec): UniversalToolDescriptor {

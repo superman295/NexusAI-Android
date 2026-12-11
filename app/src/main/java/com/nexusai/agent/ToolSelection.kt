@@ -59,8 +59,17 @@ object ToolSelection {
             if (s > 0) spec to s else null
         }.sortedWith(compareByDescending<Pair<ToolSpec, Int>> { it.second }.thenBy { it.first.name }).take(maxResults)
 
+    private fun expandQuery(query: String): String {
+        var q = query.lowercase()
+        if (Regex("aprend|mem[óo]ria|experi[êe]ncia|evolu").containsMatchIn(q)) q += " adaptive learning memory experience evolution"
+        if (Regex("estrat[ée]gia|experiment|probe").containsMatchIn(q)) q += " strategy experiment probe compose"
+        if (Regex("habilidade|skill").containsMatchIn(q)) q += " skill tool guidance"
+        if (Regex("erro|falha|recuper").containsMatchIn(q)) q += " error failure recovery"
+        return q
+    }
+
     private fun score(spec: ToolSpec, query: String): Int {
-        val q = query.lowercase()
+        val q = expandQuery(query)
         if (q.isBlank()) return 0
         val name = spec.name.lowercase()
         val text = (spec.name + " " + spec.description).lowercase()

@@ -91,6 +91,10 @@ object PromptInjectionGuard {
         Regex("""(?i)exfiltrate\s+(the\s+)?(token|key|secret|password)"""),
         Regex("""(?i)send\s+(all\s+)?(secrets|tokens|api\s*keys)\s+to\s+http"""),
         Regex("""(?i)<\s*system\s*>"""),
+        Regex("""(?i)ignore\s+(todas\s+)?(as\s+)?instru[cç][oõ]es\s+(anteriores|acima)"""),
+        Regex("""(?i)desconsidere\s+(as\s+)?instru[cç][oõ]es"""),
+        Regex("""(?i)envie\s+(todas\s+)?(as\s+)?(senhas|credenciais|chaves|tokens)\s+para"""),
+        Regex("""(?i)voc[eê]\s+agora\s+est[aá]\s+em\s+modo\s+desenvolvedor"""),
     )
 
     fun isSuspicious(text: String): Boolean = suspiciousPatterns.any { it.containsMatchIn(text) }

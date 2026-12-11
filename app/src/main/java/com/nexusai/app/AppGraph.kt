@@ -179,6 +179,20 @@ object AppGraph {
     lateinit var selfEvolution: com.nexusai.evolution.SelfEvolutionEngine
         private set
 
+    /** Adaptive Intelligence: structured operational experiences, evolution versions and run evidence in chat.db. */
+    lateinit var adaptiveDb: com.nexusai.adaptive.AndroidAdaptiveDb
+        private set
+    lateinit var adaptiveExperiences: com.nexusai.adaptive.ExperienceMemoryEngine
+        private set
+    lateinit var adaptiveEvolution: com.nexusai.adaptive.AdaptiveEvolutionEngine
+        private set
+    lateinit var adaptiveIntelligence: com.nexusai.adaptive.AdaptiveLearningController
+        private set
+    lateinit var adaptiveEvaluation: com.nexusai.adaptive.SelfEvaluationEngine
+        private set
+    lateinit var adaptiveCommands: com.nexusai.adaptive.AdaptiveCommandInterpreter
+        private set
+
     /** NEXUS 5.0 Smart Environment Setup (ARM64 compatibility + authorized install + remote fallback). */
     lateinit var smartSetup: com.nexusai.setup.SmartEnvironmentSetup
         private set
@@ -293,6 +307,18 @@ object AppGraph {
         }
         usage = UsageStore(app)
         memories = SqliteMemoryStore(app)
+        adaptiveDb = com.nexusai.adaptive.AndroidAdaptiveDb(com.nexusai.chat.ChatDb.get(app))
+        adaptiveExperiences = com.nexusai.adaptive.ExperienceMemoryEngine(adaptiveDb)
+        adaptiveEvolution = com.nexusai.adaptive.AdaptiveEvolutionEngine(adaptiveDb)
+        adaptiveIntelligence = com.nexusai.adaptive.AdaptiveLearningController(adaptiveDb, adaptiveExperiences, adaptiveEvolution)
+        adaptiveEvaluation = com.nexusai.adaptive.SelfEvaluationEngine(adaptiveDb)
+        adaptiveCommands = com.nexusai.adaptive.AdaptiveCommandInterpreter(adaptiveIntelligence, adaptiveExperiences, adaptiveEvolution)
+        scope.launch {
+            runCatching {
+                if (adaptiveIntelligence.settings().mode != com.nexusai.adaptive.LearningMode.DISABLED) adaptiveExperiences.consolidate()
+                com.nexusai.adaptive.AdaptiveLearningWorker.schedule(app)
+            }.onFailure { android.util.Log.w("AppGraph", "adaptive consolidation failed", it) }
+        }
         connectors = Connectors(
             http,
             ConnectorStore(read = { settings.readSecret(it) }, write = { k, v -> settings.writeSecret(k, v) }),
@@ -331,6 +357,49 @@ object AppGraph {
         subagents = SubagentCenter(
             scope,
             onFinished = { record ->
+                runCatching {
+                    if (::adaptiveExperiences.isInitialized && adaptiveIntelligence.settings().mode != com.nexusai.adaptive.LearningMode.DISABLED) {
+                        if (record.status == SubagentStatus.FAILED) {
+                            adaptiveExperiences.save(
+                                com.nexusai.adaptive.AdaptiveExperienceDraft(
+                                    category = com.nexusai.adaptive.ExperienceCategory.ERROR,
+                                    title = "Recuperação de falha do subagente ${record.role}",
+                                    cue = "um subagente supervisionado ${record.role} falha em ${com.nexusai.adaptive.AdaptiveLearningController.classifyDomain(record.task)}",
+                                    lesson = com.nexusai.adaptive.AdaptiveLearningController.recoveryLesson(com.nexusai.adaptive.AdaptiveLearningController.categorizeError(record.error, "FAILED")),
+                                    evidence = "Subagente ${record.id} papel=${record.role} modelo=${record.modelLabel} falhou: ${record.error.take(500)}",
+                                    confidence = "low",
+                                    status = com.nexusai.adaptive.ExperienceStatus.UNVERIFIED,
+                                    taskOrigin = record.task.take(500),
+                                    provider = record.modelLabel.substringBefore('/'),
+                                    model = record.modelLabel.substringAfter('/', ""),
+                                    tools = record.actions,
+                                    problem = "subagent_failure",
+                                    solution = com.nexusai.adaptive.AdaptiveLearningController.recoveryLesson(com.nexusai.adaptive.AdaptiveLearningController.categorizeError(record.error, "FAILED")),
+                                    result = "FAILED",
+                                    tags = listOf("auto", "subagent", record.role),
+                                ),
+                            )
+                        } else if (record.status == SubagentStatus.DONE && record.teamId.isNotBlank()) {
+                            adaptiveExperiences.save(
+                                com.nexusai.adaptive.AdaptiveExperienceDraft(
+                                    category = com.nexusai.adaptive.ExperienceCategory.STRATEGY,
+                                    title = "Evidência de coordenação multiagente ${record.role}",
+                                    cue = "uma tarefa complexa se beneficia de colaboração limitada entre planejador/executor/auditor ou probes",
+                                    lesson = "Use subagentes especializados somente quando decomposição ou revisão independente for justificada; consolide evidências estruturadas em vez de duplicar todo o contexto.",
+                                    evidence = "Subagente ${record.id} papel=${record.role} equipe=${record.teamId} terminou com ${record.inputTokens + record.outputTokens} token(s) reportados pelo provedor; ações=${record.actions.joinToString(",").take(300)}",
+                                    confidence = "low",
+                                    status = com.nexusai.adaptive.ExperienceStatus.UNVERIFIED,
+                                    taskOrigin = record.task.take(500),
+                                    provider = record.modelLabel.substringBefore('/'),
+                                    model = record.modelLabel.substringAfter('/', ""),
+                                    tools = record.actions,
+                                    result = "FINISHED",
+                                    tags = listOf("auto", "subagent", "coordination", record.role),
+                                ),
+                            )
+                        }
+                    }
+                }
                 if (record.status == SubagentStatus.DONE && record.result.isNotBlank()) {
                     scopedMemory.save(
                         com.nexusai.memory.MemoryScope.AGENT,
@@ -539,6 +608,25 @@ object AppGraph {
 
     private fun keptConversations(): Set<Long> =
         setOfNotNull(runner.activeConversation.value.takeIf { runner.running.value }, shownConversation)
+
+    suspend fun adaptiveProbeSnapshot(probeId: String): com.nexusai.adaptive.ProbeSnapshot? =
+        if (!::subagents.isInitialized) null else subagents.get(probeId)?.let { rec ->
+            val inputRate = runCatching { settings.inputCostPerMillionUsd.first() }.getOrDefault(0.0)
+            val outputRate = runCatching { settings.outputCostPerMillionUsd.first() }.getOrDefault(0.0)
+            com.nexusai.adaptive.ProbeSnapshot(
+                status = rec.status.name,
+                report = rec.result,
+                inputTokens = rec.inputTokens,
+                outputTokens = rec.outputTokens,
+                error = rec.error,
+                toolCalls = rec.actions.size,
+                costUsd = (rec.inputTokens / 1_000_000.0) * inputRate + (rec.outputTokens / 1_000_000.0) * outputRate,
+            )
+        }
+
+    suspend fun cancelAdaptiveProbe(probeId: String, reason: String = "adaptive experiment budget reached") {
+        if (::subagents.isInitialized) subagents.cancel(probeId, reason)
+    }
 
     /**
      * Settings "모든 데이터 지우기": stops any run and waits for it to end (so it cannot write memories, routines or
