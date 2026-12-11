@@ -1,3 +1,12 @@
+## 2026-12-11 — NEXUS 6.0.0-alpha32 validated prerelease
+
+- Implementado ciclo operacional real de avaliação/teste no Evolution Manager: `IN_EVALUATION` e `IN_TEST` agora têm transições persistidas, metadados de veredito, rejeição/suspensão em falha e aprovação explícita separada da aprovação de teste.
+- Implementada ativação gradual honesta: versões aprovadas podem ser expostas inicialmente apenas nos modos Adaptativo/Evolução profunda (`rollout_scope=adaptive_deep`) e depois ampliadas explicitamente para todos os modos.
+- Evolution Center passou a exibir histórico persistido de snapshots, escopo de exposição e comparação real por linhas com a versão anterior; a ferramenta adaptativa do agente também expõe avaliação/teste/rollout sem novas permissões.
+- Implementados comandos naturais determinísticos em português que funcionam sem provedor para aprendizado semanal, aprendizado com erro, rejeição de estratégia, comparação de versões, proposta de skill, evolução profunda por conversa e análise objetiva; respostas locais não são contadas como execuções de modelo.
+- Validação final registrada em `docs/VALIDATION_NEXUS_6_0_ALPHA32.md`: 1.698 testes/flavor (0 falhas/erros), lint/build/assinatura/zipalign aprovados, update alpha31→alpha32 sem wipe, comandos live no chat sem provedor e fluxo avaliação→teste→ativação gradual validado no emulador com snapshot persistido após force-stop.
+- Estado: alpha32 validada localmente como prerelease de governança/evolução adaptativa; não é a versão final completa nem prova de autoevolução com modelo real. Prova física ARM64, benchmark causal e experimentos/troca com provedores reais continuam pendentes.
+
 ## 2026-12-10 — NEXUS 6.0.0-alpha31 validated prerelease
 
 - Implementada camada Adaptive Intelligence inspirada no Harness² sem retreinar pesos: schema SQLite v9, memória estruturada de experiências, recuperação seletiva por domínio/modelo/projeto, blocos explicitamente não privilegiados e captura real de execuções no AgentRunner.

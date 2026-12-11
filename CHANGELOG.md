@@ -1,6 +1,20 @@
 # Changelog — NEXUS AI
 
+## [6.0.0-alpha32] - 2026-12-10
+
+### Adicionado
+- O ciclo de evolução operacional agora usa transições reais de avaliação/teste: versões propostas/aprovadas/suspensas podem entrar em avaliação, avançar para teste controlado, ser rejeitadas/suspensas em falha e manter aprovação como decisão separada de segurança.
+- Ativação gradual de versões do harness adaptativo: orientação aprovada pode valer inicialmente apenas nos modos Adaptativo/Evolução profunda e depois ser ampliada explicitamente para todos os modos após validação.
+- O Evolution Center passa a mostrar histórico persistido de snapshots e comparação honesta por linhas com a versão anterior do harness.
+- Comandos adaptativos determinísticos em português funcionam sem credenciais de provedor para revisar aprendizado da semana, aprender com erros, rejeitar estratégia, comparar versões, propor skill reutilizável, ativar evolução profunda na conversa e analisar melhoria com dados medidos.
+- `adaptive_evolution_decide` expõe ações de avaliação/teste/rollout ao agente sem conceder novas permissões.
+
+### Segurança
+- Comandos adaptativos diretos usam formas imperativas estreitas e não contornam aprovação, orçamento, confirmação nem validação de superfícies executáveis; respostas locais de comando não são contadas como execuções de modelo.
+- Sucesso em teste nunca substitui aprovação explícita de componentes que exigem aprovação.
+
 ## [6.0.0-alpha31] - 2026-12-10
+
 
 ### Added
 - Adaptive Intelligence alpha inspired by Harness²: structured persistent operational memory, selective retrieval, eight editable harness surfaces, approval-gated evolution versions, snapshots and rollback.
